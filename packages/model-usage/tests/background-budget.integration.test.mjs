@@ -4,7 +4,7 @@ import { mkdtemp, rm } from 'node:fs/promises';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { openSqliteStorage } from '../../../plugins/storage/sqlite/dist/index.js';
-import { createBackgroundBudgetService, createModelUsageService } from '@hh/model-usage';
+import { createBackgroundBudgetService, createModelUsageService } from '@hi-harness/model-usage';
 
 const context = {
   scope: { tenantId: 't', accountId: 'a', agentId: 'g' },
@@ -166,6 +166,41 @@ test('pause notification requires a denied admission and is claimed once per acc
     await f.budget.claimPauseNotification(context, (await f.budget.snapshot(context)).cycleStart),
     true,
   );
+});
+
+test('a user pause holds every admission until resumed, across Agents, restarts and cycle resets', async (t) => {
+  const f = await fixture(t);
+  const paused = await f.budget.update(context, { paused: true });
+  assert.equal(paused.pausedByUser, true);
+  assert.equal(paused.allowed, true, 'the budget itself still allows background work');
+  const held = { allowed: false, reason: 'background_paused_by_user' };
+  const otherAgent = { ...context, scope: { ...context.scope, agentId: 'other' } };
+  for (const agent of [context, otherAgent])
+    assert.deepEqual(await f.budget.checkAdmission(agent), held);
+  assert.equal(await f.budget.canStart(context), false);
+  assert.equal(await f.budget.claimPauseNotification(context, paused.cycleStart), false);
+
+  await f.budget.update(context, { limit: null });
+  assert.deepEqual(await f.budget.checkAdmission(context), held);
+  await f.budget.update(context, { limit: 100_000_000 });
+  const unreadableUsage = createBackgroundBudgetService({
+    storage: f.storage,
+    usage: {
+      async accountTotals() {
+        throw new Error('usage query failed');
+      },
+    },
+    now: () => Date.parse('2026-11-25T00:00:00Z'),
+  });
+  assert.deepEqual(await unreadableUsage.checkAdmission(context), held);
+
+  await f.restart();
+  f.setTime('2026-11-26T00:00:00Z');
+  assert.equal((await f.budget.snapshot(context)).pausedByUser, true);
+  assert.deepEqual(await f.budget.checkAdmission(context), held);
+  const resumed = await f.budget.update(context, { paused: false });
+  assert.equal(resumed.pausedByUser, false);
+  assert.deepEqual(await f.budget.checkAdmission(context), { allowed: true });
 });
 
 test('switching to unlimited resumes admission and uses normal execution policy during a usage query failure', async (t) => {

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { renderToStaticMarkup } from 'react-dom/server';
-import type { ChatMessage, ConversationArtifact } from '@hh/contracts';
+import type { ChatMessage, ConversationArtifact } from '@hi-harness/contracts';
 import { ArtifactPreviewContent, artifactsByMessage } from './artifact-cards.js';
 
 const artifact: ConversationArtifact = {

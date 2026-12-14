@@ -21,6 +21,8 @@ export interface BackgroundBudgetUpdate {
   remindersEnabled?: boolean;
   /** Local HH:mm, default 08:00. Editing does not clear existing spend. */
   resetTime?: string;
+  /** Holds every new automatic start for the account until the user resumes. */
+  paused?: boolean;
 }
 export interface BackgroundBudgetSnapshot {
   limit: BackgroundBudgetLimit;
@@ -42,6 +44,8 @@ export interface BackgroundBudgetSnapshot {
   allowed: boolean;
   /** A real background admission was denied in this cycle. */
   pausedThisCycle?: boolean;
+  /** The user paused automatic work; budget fields still describe the cycle. */
+  pausedByUser: boolean;
   mergeLevel: BackgroundBudgetMergeLevel;
   mergeWindowMs: number;
   reminderStage: BackgroundBudgetReminderStage;
@@ -56,6 +60,7 @@ export type BackgroundBudgetDenialSnapshot = Pick<
 };
 
 export type BackgroundPause =
+  | { reason: 'background_paused_by_user'; budget?: never }
   | { reason: 'background_budget_unavailable'; budget?: never }
   | { reason: 'background_budget_exhausted'; budget?: BackgroundBudgetDenialSnapshot };
 export type BackgroundPauseReason = BackgroundPause['reason'];
@@ -89,7 +94,11 @@ export function backgroundPauseChanged(
 }
 
 export function isBackgroundPauseReason(reason: unknown): reason is BackgroundPauseReason {
-  return reason === 'background_budget_unavailable' || reason === 'background_budget_exhausted';
+  return (
+    reason === 'background_paused_by_user' ||
+    reason === 'background_budget_unavailable' ||
+    reason === 'background_budget_exhausted'
+  );
 }
 
 export interface BackgroundBudgetService {

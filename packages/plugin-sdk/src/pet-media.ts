@@ -1,4 +1,4 @@
-import { petAssetsMaxBytes } from '@hh/contracts';
+import { petAssetsMaxBytes } from '@hi-harness/contracts';
 import sax from 'sax';
 
 const svgNamespace = 'http://www.w3.org/2000/svg';

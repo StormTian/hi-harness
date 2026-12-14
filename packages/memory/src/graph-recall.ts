@@ -6,7 +6,7 @@ import {
   type MemoryFact,
   type MemoryLinkType,
   type MemoryQueryAnalysis,
-} from '@hh/contracts';
+} from '@hi-harness/contracts';
 import type { StoredMemoryFact, StoredMemoryFactHit } from './memory-api.js';
 import { tokenizeMemoryText } from './chunking.js';
 import { entityAliases, groundedPersonNames, normalizeEntityName } from './links.js';

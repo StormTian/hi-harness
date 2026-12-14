@@ -1,11 +1,11 @@
 import { isAbsolute } from 'node:path';
-import { isLocalExecutableFile, withPrivateTempDirectory } from '@hh/fs';
-import { ApplicationError, assertDataScope, type RequestContext } from '@hh/contracts';
-import type { CodexOptions } from '@hh/harness-adapter/harness/codex';
-import type { Harness, RunResult } from '@hh/harness-adapter';
-import type { ConfiguredRuntimeHost } from '@hh/runtime';
-import { startCodexNativeTiming, createLogger } from '@hh/observability';
-import { captureHarnessPrompt, captureTokenUsage } from '@hh/model-usage';
+import { isLocalExecutableFile, withPrivateTempDirectory } from '@hi-harness/fs';
+import { ApplicationError, assertDataScope, type RequestContext } from '@hi-harness/contracts';
+import type { CodexOptions } from '@hi-harness/harness-adapter/harness/codex';
+import type { Harness, RunResult } from '@hi-harness/harness-adapter';
+import type { ConfiguredRuntimeHost } from '@hi-harness/runtime';
+import { startCodexNativeTiming, createLogger } from '@hi-harness/observability';
+import { captureHarnessPrompt, captureTokenUsage } from '@hi-harness/model-usage';
 import { createCodexInferenceConnection } from './codex-inference.js';
 import type { RuntimeHarnessOptions } from './harnesses-api.js';
 type InferenceInput = Parameters<ConfiguredRuntimeHost['complete']>[2];

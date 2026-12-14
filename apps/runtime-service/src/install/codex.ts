@@ -1,4 +1,4 @@
-import type { CodexLoginStatus } from '@hh/contracts';
+import type { CodexLoginStatus } from '@hi-harness/contracts';
 import { execFile, spawn } from 'node:child_process';
 import { createRequire } from 'node:module';
 import { basename, dirname, isAbsolute, join } from 'node:path';
@@ -20,7 +20,7 @@ import {
   localFileSize,
   readLocalConfigText,
   writePrivateTextFile,
-} from '@hh/fs';
+} from '@hi-harness/fs';
 import { z } from 'zod';
 import { installEnvironment } from './environment.js';
 const exec = promisify(execFile);
@@ -98,17 +98,20 @@ async function fetchRelease(
   source: ReleaseSource,
   githubVersion?: string,
   timeout = 7000,
+  signal?: AbortSignal,
 ): Promise<Release | null> {
+  if (signal?.aborted) return null;
   let metadata: Release;
   try {
     const url =
       source === 'openai'
         ? openaiReleases + '/channels/latest'
         : githubReleases + (githubVersion ? '/tags/rust-v' + githubVersion : '/latest');
+    const timeoutSignal = AbortSignal.timeout(timeout);
     const response = await fetch(url, {
       headers: { accept: source === 'openai' ? 'application/json' : 'application/vnd.github+json' },
       redirect: 'error',
-      signal: AbortSignal.timeout(timeout),
+      signal: signal ? AbortSignal.any([signal, timeoutSignal]) : timeoutSignal,
     });
     if (!response.ok) return null;
     const release = releaseSchema.parse(await response.json());
@@ -131,6 +134,7 @@ async function fetchRelease(
   } catch {
     return null;
   }
+  if (signal?.aborted) return null;
   // Failure to refresh the optional cache does not invalidate a verified response.
   await writePrivateTextFile(releaseCache(directory), JSON.stringify(metadata) + '\n').catch(
     () => undefined,
@@ -151,9 +155,12 @@ async function cachedRelease(directory: string, file = releaseCache(directory)) 
   }
 }
 
-export async function releaseForStatus(directory: string) {
+export async function releaseForStatus(directory: string, signal?: AbortSignal) {
   const latest =
-    (await fetchRelease(directory, 'openai')) ?? (await fetchRelease(directory, 'github'));
+    (await fetchRelease(directory, 'openai', undefined, 7000, signal)) ??
+    (await fetchRelease(directory, 'github', undefined, 7000, signal));
+  if (signal?.aborted)
+    return { release: null, recommendedVersion: null, latestVersionIsCached: false };
   if (latest)
     return { release: latest, recommendedVersion: latest.version, latestVersionIsCached: false };
   // Pre-Universal metadata can still display a version, but cannot authorize a download.

@@ -18,6 +18,8 @@ Run `./hh install @example/clock@1.2.3` from the Runtime product directory, `hh.
 
 **Install only packages you trust.** The Runtime uses the public npm registry with install scripts disabled. The extension and its dependencies run as Node code with the Runtime's OS privileges. SDK grants do not sandbox that code. File paths, URLs, aliases and version ranges are rejected.
 
+For TypeScript plugins, install `@hi-harness/plugin-sdk` with npm. Wrap the default export below in `defineExtension({ ... })` from that package to type-check the manifest and get completion on `ctx`. For a channel, use `defineChannel`. A UI can import `PluginUiModule` with `import type` from `@hi-harness/plugin-sdk/browser`. Plain JavaScript plugins can export the same object directly.
+
 Include the following `package.json` and compiled `index.js` in the npm archive. For a named export, set `hhPlugin.export`. Entries are package-relative JavaScript files.
 
 ```json
@@ -192,7 +194,7 @@ Provider presets and protocol adapters are plugin-scoped extension points. Inter
 Pass additional presets to `mediaModelForm({ services, ... })`; the same declaration supports image, ASR and TTS lists. Presets with an existing normalized URL override its label for this plugin only. Other plugins and built-in defaults are unchanged.
 
 ```ts
-import { mediaModelForm, type MediaService } from '@hh/plugin-sdk/browser';
+import { mediaModelForm, type MediaService } from '@hi-harness/plugin-sdk/browser';
 
 const services: MediaService[] = [
   { name: 'Example gateway', url: 'https://models.example/v1', kinds: ['image', 'asr', 'tts'] },

@@ -1,5 +1,5 @@
-import type { PetCatalogItem } from '@hh/contracts';
-import { localizePluginDisplay } from '@hh/plugin-sdk/browser';
+import type { PetCatalogItem } from '@hi-harness/contracts';
+import { localizePluginDisplay } from '@hi-harness/plugin-sdk/browser';
 import { desktopLanguage } from '../../i18n/locale.js';
 
 export function petText(

@@ -1,11 +1,14 @@
-import { createNativePlugin, type NativePluginResults } from '@hh/harness-adapter/native-plugins';
+import {
+  createNativePlugin,
+  type NativePluginResults,
+} from '@hi-harness/harness-adapter/native-plugins';
 import { isAbsolute } from 'node:path';
-import { readTextFile, readTextFileSync } from '@hh/fs';
-import { FileSessionBindings, type HookName, type Json } from '@hh/harness-adapter/driver';
-import { eventDispatchTools, type ToolResult } from '@hh/contracts';
-import type { RuntimeExtensionDefinition } from '@hh/runtime';
+import { readTextFile, readTextFileSync } from '@hi-harness/fs';
+import { FileSessionBindings, type HookName, type Json } from '@hi-harness/harness-adapter/driver';
+import { eventDispatchTools, type ToolResult } from '@hi-harness/contracts';
+import type { RuntimeExtensionDefinition } from '@hi-harness/runtime';
 import type { NativeRuntimeConnection } from './harnesses-api.js';
-import { createToolExtension } from '@hh/runtime';
+import { createToolExtension } from '@hi-harness/runtime';
 
 type BuiltPlugin<K extends string> = NativePluginResults[K & keyof NativePluginResults];
 

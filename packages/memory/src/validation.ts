@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { ApplicationError, SourceConversationSchema } from '@hh/contracts';
+import { ApplicationError, SourceConversationSchema } from '@hi-harness/contracts';
 import { recentRecallOptionsSchema } from './recent.js';
 
 export const memoryId = z.string().regex(/^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$/);

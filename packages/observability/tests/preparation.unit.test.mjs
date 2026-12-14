@@ -5,7 +5,7 @@ import {
   observePreparation,
   observePreparationSync,
   observeSqliteQueue,
-} from '@hh/observability';
+} from '@hi-harness/observability';
 
 test('base compiler reports concurrent work, counts and event loop time while waiting', async () => {
   const timing = createPreparationTiming();

@@ -4,7 +4,7 @@ import type {
   RecentJsonlChunk,
   RecentJsonlFormat,
   RecentMemoryPage,
-} from '@hh/contracts';
+} from '@hi-harness/contracts';
 
 export interface RecentJsonlStore {
   importBatch(

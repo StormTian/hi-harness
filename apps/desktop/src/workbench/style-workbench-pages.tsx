@@ -1,5 +1,5 @@
 import { FeedbackToast } from '../renderer/ui/result-toast.js';
-import type { HhTheme } from '@hh/design-tokens';
+import type { HhTheme } from '@hi-harness/design-tokens';
 import { useEffect, useId, useRef, useState, type KeyboardEvent } from 'react';
 import { Icon } from '../renderer/ui/components.js';
 import { workbenchColorModeRequest } from '../renderer/app/desktop-color-mode.js';

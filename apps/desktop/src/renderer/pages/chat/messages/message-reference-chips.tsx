@@ -1,7 +1,7 @@
 import { t } from '../../../i18n/locale.js';
 import { UserMessage as AttachmentMessage } from './message-markdown.js';
 import { Fragment } from 'react';
-import type { ChatMessage, MessageReference, SessionReferenceSource } from '@hh/contracts';
+import type { ChatMessage, MessageReference, SessionReferenceSource } from '@hi-harness/contracts';
 import { messageReferences, referenceDisplayTitle } from './message-references.js';
 import { referenceSegments } from '../references/reference-draft.js';
 import { UserMessageText } from './user-message-text.js';

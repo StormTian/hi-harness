@@ -9,7 +9,7 @@ import type {
   DecisionModelConfiguration,
   DesktopDecisionContribution,
   SaveDecisionModelConfiguration,
-} from '@hh/contracts';
+} from '@hi-harness/contracts';
 import { client } from '../../host/chat-client.js';
 import { UiSelect } from '../../ui/ui-select.js';
 

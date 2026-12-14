@@ -1,5 +1,5 @@
-import { ApplicationError } from '@hh/contracts';
-import { readMediaResponse } from '@hh/plugin-sdk';
+import { ApplicationError } from '@hi-harness/contracts';
+import { readMediaResponse } from '@hi-harness/plugin-sdk';
 
 type Connection = { baseUrl: string; model: string; headers: Record<string, string> };
 const imageLimit = 16 * 1024 * 1024;

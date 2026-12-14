@@ -397,7 +397,12 @@ export interface DriverPort {
   ): Promise<ControlReceipt | void>;
   validateExtension?(extension: Extension): void;
   create(snapshot: Snapshot): Promise<string>;
-  resume(nativeId: string, snapshot: Snapshot): Promise<void>;
+  resume(
+    nativeId: string,
+    snapshot: Snapshot,
+    /** Recompute this binding's fingerprint with the model recorded at native session creation. */
+    fingerprintForModel?: (model?: ModelSelection) => string,
+  ): Promise<void>;
   /** Create a distinct native conversation preserving the source history. Never start a turn. */
   fork?(nativeId: string, snapshot: Snapshot): Promise<string>;
   /** Replace the system instructions of an idle native session in place. */

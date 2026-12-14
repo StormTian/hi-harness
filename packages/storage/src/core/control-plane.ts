@@ -13,7 +13,7 @@ import {
   type StorageInstancesResult,
   type StorageInstancesSnapshot,
   type StorageInstanceView,
-} from '@hh/contracts';
+} from '@hi-harness/contracts';
 import type { StorageFormatRegistration } from './backend.js';
 import {
   createStorageRetirementManager,

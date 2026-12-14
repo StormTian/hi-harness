@@ -6,13 +6,13 @@ import {
   type IdeaMaterial,
   type PrepareFollowup,
   type ToolOrigin,
-} from '@hh/contracts';
-import type { ConversationService } from '@hh/conversations';
-import type { SchedulerService } from '@hh/scheduler';
-import type { SqliteStorageHandle } from '@hh/storage';
+} from '@hi-harness/contracts';
+import type { ConversationService } from '@hi-harness/conversations';
+import type { SchedulerService } from '@hi-harness/scheduler';
+import type { SqliteStorageHandle } from '@hi-harness/storage';
 import { createGoalFollowups, activeGoalFollowups, ownedGoalFollowup } from './followups.js';
 import { followupCopy } from './followup-copy.js';
-import { createPromptService } from '@hh/prompts';
+import { createPromptService } from '@hi-harness/prompts';
 import type { GoalTaskService } from './operations.js';
 type FollowupDraft = GoalFollowupDraft<JsonValue>;
 export interface LegacyFollowupSource {

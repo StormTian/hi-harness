@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { WebSocketServer } from 'ws';
-import { Harness } from '@hh/harness-adapter';
-import { OpenClawDriver } from '@hh/harness-driver-openclaw';
+import { Harness } from '@hi-harness/harness-adapter';
+import { OpenClawDriver } from '@hi-harness/harness-driver-openclaw';
 async function gateway(action, run, hello = {}) {
   const server = new WebSocketServer({ port: 0, host: '127.0.0.1' });
   await new Promise((r) => server.once('listening', r));

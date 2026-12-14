@@ -1,4 +1,9 @@
-import { formatTaskTime, taskTimeState, type Task, type TaskTimeBucket } from '@hh/contracts';
+import {
+  formatTaskTime,
+  taskTimeState,
+  type Task,
+  type TaskTimeBucket,
+} from '@hi-harness/contracts';
 
 /** 注入只需要任务定义与时间，不要求完整的 Task。 */
 export interface DisplayTask {

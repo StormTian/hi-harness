@@ -15,9 +15,9 @@ import {
   type AuthorizationStatus,
   type JsonValue,
   type RequestContext,
-} from '@hh/contracts';
-import type { ChannelPluginFactory } from '@hh/plugin-sdk';
-import { readOptionalTextFile, writePrivateTextFile, removePrivateFile } from '@hh/fs';
+} from '@hi-harness/contracts';
+import type { ChannelPluginFactory } from '@hi-harness/plugin-sdk';
+import { readOptionalTextFile, writePrivateTextFile, removePrivateFile } from '@hi-harness/fs';
 import { projectAccess, readProject, projectRequest } from './project.js';
 import { applicationCatalog, presentation } from './catalog.js';
 import { activityPreview, activityTitle, displayFields } from './activity.js';

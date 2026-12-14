@@ -1,4 +1,4 @@
-# @hh/memory
+# @hi-harness/memory
 
 本地记忆资源库，向写入方和消费方提供独立接口。模块接收原文，进行结构分块、关键词索引、可配置向量化及LLM 图谱抽取；召回返回原文片段、UTF-16 来源范围与完整图谱证据。它不采集业务数据、不把结果自动注入聊天，也不修改现有 AGENT.md/USER.md。
 
@@ -6,9 +6,9 @@
 
 Runtime 通过有待办记录的投影把已提交结果接到下述 Store；生成和索引的失败分别记录。见[接入指南](../../docs/api/memory-store-integration.md)。
 
-生成器使用 `memory.organize@1.19.0` 一次返回 JSON 数组，直接执行 add、edit、merge、conflict 操作。Codex CLI 用 `operations` 包装数组。旧候选对象仅供兼容，继续经 `memory.adjudicate@1.13.0` 逐条复核。
+生成器使用 `memory.organize@1.21.0` 一次返回 JSON 数组，直接执行 add、edit、merge、conflict 操作。Codex CLI 用 `operations` 包装数组。旧候选对象仅供兼容，继续经 `memory.adjudicate@1.13.0` 逐条复核。
 
-自动提炼按本机 o200k_base 估算每次输入，最多 100,000 Token，同时按模型上下文为输出和消息封装预留空间。隔离 Codex CLI 另计协议预留。相同信源会话尽量保持完整，超长正文按原始 Unicode 文本拆分。真实用量取模型回执。每条新操作必须引用本批 sourceId 与连续原文 quote，日期按原消息时区解析。
+自动提炼按本机 o200k_base 估算每次输入，最多 100,000 Token，同时按模型上下文为输出和消息封装预留空间。隔离 Codex CLI 另计协议预留。相同信源会话尽量保持完整，超长正文按原始 Unicode 文本拆分。真实用量取模型回执。每条新操作必须引用本批 sourceId 与连续原文 quote，日期按原消息时区解析。核对引文时全角与半角标点、英文大小写视为相同，保存的仍是原文片段；找不到引文的候选单独丢弃并记日志，本批没有任何候选能核对到原文时整批失败重试。
 
 新证据的置信度 a 由模型给出。用户确认或世界事实 0.8–0.95，本人言行推断 0.6–0.8，他人言行推断 0.4–0.6。合并为 c + a × (1 − c)，冲突保留新结论并把旧分降至 c × (1 − a)。编辑同一记忆时只计一次新证据。重复或早于已有证据的材料不重复调整。
 
@@ -26,6 +26,10 @@ SQLite 迁移 36 重建列表索引，手工记录和有来源的生成记录不
 
 用户偏好需要直接用户证据。单次行为可形成限定场景的假设，不要求跨会话或动作逐字重复。未晋升的偏好可以检索，不据此修改 USER.md。
 
+`recentFollowupSources(context, conversationId)` 读取当前助手的主聊直接输入和近期事件事实。主聊取自跨会话合计最多 40 条、16,000 字节的缓存，包括未形成长期记忆的提问，排除 Goal、平台代发和已撤销的偏好证据。事件事实只查最新 8 条观察，保留适用于本人、来源均为外部事件且仍有效的已确认事实，排除私聊、冲突和已知 Goal 来源。返回原始事件 ID、记忆 ID、观察内容和最近一条引文的来源时间。索引不可用时只返回主聊输入。
+
+`memory.organize` 在已有生成请求中提取用户明确要求复用的特定项目核对方法。使用非全局的 `user` 记忆，`check_scope` 取自本人引文中的事项名称或编号。字段缺失或没有引文支持时不启用专项核对。主聊另取最近 8 条用户记忆，只有证据全部来自本主聊且仍然有效的已确认方法可参与匹配。用当前正文替代同一方法的旧证据，引用最新来源。更正前的引文留在记忆详情。
+
 `experience` 从会话提取我（hi harness Agent）实际参与的一件事，以 Agent 第一人称连贯总结背景目标、实际处理与关键转折、结果及未完成部分；用户和第三方行动保留原主体。仅收到任务、工具调用或一句成功标签不构成经历，进行中、失败和未知结果不包装成成功，助手自述保留 reported。叙事与事项识别由模型规则和逐候选复核约束，不以固定文本前缀代替语义审核。
 
 编辑原有记忆时保留 ID 和创建时间，累计来源与引文。人工创建、编辑的记忆与不同范围的记录不能用作自动编辑目标。
@@ -36,10 +40,10 @@ SQLite 生成记录、Wiki、客户端来源列表保留每条来源的会话定
 
 近期消息使用 `createRecentMemoryService(storage.recentMemory, storage.recentJsonl)`。可信接收方写入后即可关键词召回；提炼方通过领取和确认接口消费窗口。长期召回可显式追加单独的近期消息结果，详见[短期消息接入](../../docs/api/recent-memory-integration.md)。 调用方选定的 JSONL 窗口可以分批导入本地 SQLite，按导入 ID 分页读取或删除，详见[JSONL 接入](../../docs/api/recent-jsonl.md)。
 
-`src/api.ts` 导出 `MemoryService` 和公共 DTO。使用 `createMemoryService({storage, config, embedding?, graph?, reranker?, authorizeGoal?, onError?})` 创建服务，返回 Promise；完成初始化后才能对外接收请求。`storage` 由 bootstrap 调用 `@hh/memory/sqlite` 的 `attachMemorySqlite` 显式装配。该适配器负责长期和短期 Memory 的专用 SQL，并复用 `@hh/storage` 的同一连接、串行队列、关闭生命周期和0016–0021 迁移。模型依赖由 bootstrap 通过 `createEmbeddingProvider` / `createGraphExtractor` / `createMemoryReranker` 显式装配。
+`src/api.ts` 导出 `MemoryService` 和公共 DTO。使用 `createMemoryService({storage, config, embedding?, graph?, reranker?, authorizeGoal?, onError?})` 创建服务，返回 Promise；完成初始化后才能对外接收请求。`storage` 由 bootstrap 调用 `@hi-harness/memory/sqlite` 的 `attachMemorySqlite` 显式装配。该适配器负责长期和短期 Memory 的专用 SQL，并复用 `@hi-harness/storage` 的同一连接、串行队列、关闭生命周期和0016–0021 迁移。模型依赖由 bootstrap 通过 `createEmbeddingProvider` / `createGraphExtractor` / `createMemoryReranker` 显式装配。
 
 - `upsert(context, input)`：原文、配置、分块、FTS 与模型加工任务事务接收，按 operationId 幂等和 expectedRevision 并发控制；关键词立即可查，向量和图谱异步处理。
-- `recall(context, input)`：keyword/vector/graph/hybrid 模式；召回前用规则识别 query 的时间窗口与 current/history/causal 意图并随结果返回，有时间窗口时 hybrid 增加 temporal 通道；默认混合召回后调用 JEV 过滤。
+- `recall(context, input)`：keyword/vector/graph/hybrid 模式；召回前用规则识别 query 的时间窗口与 current/history/causal 意图并随结果返回，有时间窗口时 hybrid 增加 temporal 通道；默认混合召回后调用 JEV 过滤。传入对话 context 时，少于 8 个词的短追问连同 context 检索；短问题带有 context 未出现的缩写或代码（两个大写字母，或字母与数字、`_.:/-` 组合）时只按原问题检索。
 - `get(context, memoryId)`：当前原文、来源、配置、revision 和每路索引状态，或不含原文的删除墓碑。
 - `remove(context, input)`：使正文和派生索引失效，保存单调递增的墓碑 revision；旧任务不能复活资源。
 - `status(context)`：当前作用域的能力、模型版本、重建状态与队列统计。
@@ -93,7 +97,7 @@ Mac 安装版由桌面宿主装配模型，包含关键词检索及可选的在�
 
 图谱整理（`maintain` / `maintenance`）在后台复核实体合并候选和跨资料因果候选，结论记录在存储层，召回、浏览、冲突检测和抽取复用实体时套用。可手动请求；图谱抽取写入新事实、队列处理完后，也会自动整理对应 Agent。自动整理距该 Agent 上次整理开始满 24 小时才运行（记录在进程内，重启后首批新事实即可触发），先经过后台预算准入，用量记为后台。状态的 `trigger` 区分手动和自动。同一个 Agent 同时只跑一次，不监听空闲状态。抽取时会把已有的同名实体交给模型复用。见接口文档 7.1。
 
-记忆生成及图谱生成/复核可由应用注入 `@hh/model-usage` 切面。直连 HTTP、模型设置和隔离 Codex Profile 的原始用量在解析业务输出前捕获，统一归 memory_generation；本地 Embedding 不估算 LLM Token。
+记忆生成及图谱生成/复核可由应用注入 `@hi-harness/model-usage` 切面。直连 HTTP、模型设置和隔离 Codex Profile 的原始用量在解析业务输出前捕获，统一归 memory_generation；本地 Embedding 不估算 LLM Token。
 
 远程 Embedding 可向 createEmbeddingProvider / 记忆生成服务注入用量切面；查询、文档和事实向量请求透传当前 RequestContext，每个 HTTP 批次独立采集输入消耗，输出记为 0。本地向量不计远端消耗。
 

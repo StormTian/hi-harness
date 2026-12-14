@@ -1,9 +1,9 @@
 import { execFile } from 'node:child_process';
 import { dirname, join } from 'node:path';
-import { ChannelError, type ChannelPreparationProgress } from '@hh/contracts';
+import { ChannelError, type ChannelPreparationProgress } from '@hi-harness/contracts';
 import { promisify } from 'node:util';
-import { installPrivateDirectory, hashLocalFile, isLocalExecutableFile } from '@hh/fs';
-import type { ChannelDesktopSetup } from '@hh/plugin-sdk';
+import { installPrivateDirectory, hashLocalFile, isLocalExecutableFile } from '@hi-harness/fs';
+import type { ChannelDesktopSetup } from '@hi-harness/plugin-sdk';
 
 const exec = promisify(execFile);
 const windows = process.platform === 'win32';

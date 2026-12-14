@@ -16,7 +16,7 @@ import type {
   RunTrigger,
   SaveConversationArtifactsInput,
   SavedConversationArtifact,
-} from '@hh/contracts';
+} from '@hi-harness/contracts';
 import type { ConversationRunUpdate } from './ports.js';
 
 export interface ExternalMessageInput {
@@ -30,9 +30,9 @@ export interface DeliverMessageInput {
   eventAdmission?: { runId: string | null };
   /** 仅控制聊天展示：省略显示 text，非空替换文案，空串隐藏无引用消息；模型仍使用 text。 */
   displayText?: string;
-  eventReference?: import('@hh/contracts').MessageEventReference;
-  references?: import('@hh/contracts').MessageReference[];
-  quote?: import('@hh/contracts').MessageQuote;
+  eventReference?: import('@hi-harness/contracts').MessageEventReference;
+  references?: import('@hi-harness/contracts').MessageReference[];
+  quote?: import('@hi-harness/contracts').MessageQuote;
   conversationId: string;
   clientMessageId: string;
   text: string;
@@ -42,7 +42,7 @@ export interface DeliverMessageInput {
   steer?: false;
   trigger?: RunTrigger;
   sourceRef?: string;
-  cardResponse?: import('@hh/contracts').CardResponse;
+  cardResponse?: import('@hi-harness/contracts').CardResponse;
 }
 export type DeliveryReceipt = {
   message: MessageView;
@@ -74,15 +74,17 @@ export interface ConversationService {
     conversationId: string,
     origin: 'hh' | 'external',
   ): Promise<void>;
-  sidechatFolders(context: RequestContext): Promise<import('@hh/contracts').SidechatFolder[]>;
+  sidechatFolders(
+    context: RequestContext,
+  ): Promise<import('@hi-harness/contracts').SidechatFolder[]>;
   manageSidechats(
     context: RequestContext,
-    command: import('@hh/contracts').SidechatCommand,
+    command: import('@hi-harness/contracts').SidechatCommand,
   ): Promise<void>;
   outputMessages(
     context: RequestContext,
-    query: import('@hh/contracts').OutputMessageQuery,
-  ): Promise<import('@hh/contracts').OutputMessage[]>;
+    query: import('@hi-harness/contracts').OutputMessageQuery,
+  ): Promise<import('@hi-harness/contracts').OutputMessage[]>;
   /** Persist the product association without resuming or executing native context. */
   bindConversation(
     context: RequestContext,
@@ -99,7 +101,7 @@ export interface ConversationService {
   ): Promise<ConversationView>;
   submitCard(
     context: RequestContext,
-    input: import('@hh/contracts').CardResponse & { conversationId: string },
+    input: import('@hi-harness/contracts').CardResponse & { conversationId: string },
   ): Promise<DeliveryReceipt>;
   deliver(context: RequestContext, input: DeliverMessageInput): Promise<DeliveryReceipt>;
   /** Atomically returns/creates the unique main conversation of the selected Agent. */
@@ -112,14 +114,19 @@ export interface ConversationService {
     context: RequestContext,
     conversationId: string,
     profileId: string,
-    model?: import('@hh/contracts').RuntimeModelSelection | null,
-    permission?: import('@hh/contracts').RuntimePermission | null,
-    sidechatDefault?: import('@hh/contracts').RuntimeModelSelection,
+    model?: import('@hi-harness/contracts').RuntimeModelSelection | null,
+    permission?: import('@hi-harness/contracts').RuntimePermission | null,
+    sidechatDefault?: import('@hi-harness/contracts').RuntimeModelSelection,
   ): Promise<void>;
-  /** Compatibility entry: creates the main conversation only when absent; never a second one. */
+  /** Create a conversation once per client key. A draft can resolve its initial model before writing. */
   create(
     context: RequestContext,
-    input: { clientConversationId: string; title: string; historyProfileId?: string },
+    input: {
+      clientConversationId: string;
+      title: string;
+      historyProfileId?: string;
+      prepareHistoryModel?: () => Promise<import('@hi-harness/contracts').RuntimeModelSelection>;
+    },
   ): Promise<ConversationView>;
   /** One-time, trusted upgrade of saved model preferences under the existing Runtime profiles. */
   upgradeModels(
@@ -139,17 +146,31 @@ export interface ConversationService {
   presentArtifacts(
     context: RequestContext,
     input: SaveConversationArtifactsInput,
-    call: { origin: import('@hh/contracts').ToolOrigin; callId: string },
+    call: { origin: import('@hi-harness/contracts').ToolOrigin; callId: string },
   ): Promise<SavedConversationArtifact[]>;
   listArtifacts(
     context: RequestContext,
     conversationId: string,
-  ): Promise<import('@hh/contracts').ConversationArtifact[]>;
+  ): Promise<import('@hi-harness/contracts').ConversationArtifact[]>;
+  /** Authorized internal lookup for progress media/attachment validation without exposing private tables. */
+  getArtifactSource(
+    context: RequestContext,
+    conversationId: string,
+    artifactId: string,
+  ): Promise<{
+    id: string;
+    conversationId: string;
+    title?: string;
+    path?: string;
+    subtype?: string;
+    fileRoot?: string;
+  } | null>;
   previewArtifact(
     context: RequestContext,
     conversationId: string,
     artifactId: string,
-  ): Promise<import('@hh/contracts').ArtifactPreview>;
+    purpose?: 'progress',
+  ): Promise<import('@hi-harness/contracts').ArtifactPreview>;
   send(
     context: RequestContext,
     input: SendMessageInput & { trigger?: RunTrigger },
@@ -176,7 +197,7 @@ export interface ConversationService {
       conversationId: string;
       runId: string;
       requestId: string;
-      answers: import('@hh/contracts').RuntimeUserInputAnswers;
+      answers: import('@hi-harness/contracts').RuntimeUserInputAnswers;
     },
   ): Promise<MessageView>;
   steer(context: RequestContext, input: SendMessageInput & { runId: string }): Promise<MessageView>;

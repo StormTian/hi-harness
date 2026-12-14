@@ -10,7 +10,7 @@ import {
   openSqliteStorage,
 } from '../../../plugins/storage/sqlite/dist/index.js';
 import { openLegacyV1Fixture } from '../../../tests/support/legacy-v1-fixture.mjs';
-import { createModelUsageService } from '@hh/model-usage';
+import { createModelUsageService } from '@hi-harness/model-usage';
 
 const context = {
   scope: { tenantId: 'tenant', accountId: 'alice', agentId: 'agent' },

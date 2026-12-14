@@ -5,13 +5,13 @@ import os from 'node:os';
 import path from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import test from 'node:test';
-import { PA_MAIN_SCHEMA_SQL } from '@hh/sqlite-store-shared';
+import { PA_MAIN_SCHEMA_SQL } from '@hi-harness/sqlite-store-shared';
 import {
   agentStreamKey,
   EVENT_COLLECTIONS,
   StorageManager,
   TopologyCoordinator,
-} from '@hh/storage';
+} from '@hi-harness/storage';
 import {
   computeAgentDirName,
   createSqliteV2Backend,

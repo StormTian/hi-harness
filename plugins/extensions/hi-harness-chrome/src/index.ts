@@ -1,6 +1,7 @@
-import type { PluginDefinition } from '@hh/plugin-sdk';
+import type { PluginDefinition } from '@hi-harness/plugin-sdk';
 import { browserToolDefinition } from './definition.js';
 export { browserToolDefinition };
+export { browserActivityChannel, browserActivityManifest } from './activity.js';
 export const hiHarnessChromePlugin = {
   manifest: {
     id: 'hi-harness-chrome',
@@ -25,3 +26,5 @@ export const hiHarnessChromePlugin = {
   // The distribution binds the declared tool to its local connection when one is installed.
   async create() {},
 } satisfies PluginDefinition;
+
+export const hiHarnessChromeManifest = hiHarnessChromePlugin.manifest;

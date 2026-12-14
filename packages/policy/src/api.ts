@@ -1,4 +1,4 @@
-import type { RequestContext, RunOwner } from '@hh/contracts';
+import type { RequestContext, RunOwner } from '@hi-harness/contracts';
 export interface ActionRequest {
   owner: RunOwner;
   action: string;

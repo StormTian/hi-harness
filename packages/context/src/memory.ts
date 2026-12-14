@@ -6,9 +6,9 @@ import {
   prepareAgentWorkspace,
   readOptionalTextFile,
   updatePrivateTextFile,
-} from '@hh/fs';
-import { createPromptService } from '@hh/prompts';
-import { ApplicationError, type AgentDefinition } from '@hh/contracts';
+} from '@hi-harness/fs';
+import { createPromptService } from '@hi-harness/prompts';
+import { ApplicationError, type AgentDefinition } from '@hi-harness/contracts';
 
 /** Main-chat memory files in the PA workspace: hi bot's persona and what hi bot knows about the user. */
 export const memoryFiles = { agent: 'AGENT.md', user: 'USER.md' } as const;

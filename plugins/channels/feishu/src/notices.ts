@@ -1,5 +1,5 @@
-import { ChannelError } from '@hh/contracts';
-import type { ChannelPluginContext, ChannelWorkerContext } from '@hh/plugin-sdk';
+import { ChannelError } from '@hi-harness/contracts';
+import type { ChannelPluginContext, ChannelWorkerContext } from '@hi-harness/plugin-sdk';
 import { z } from 'zod';
 import type { FeishuIdentity } from './cli.js';
 import { normalizeNotice } from './docs.js';

@@ -1,5 +1,5 @@
 import { AsyncLocalStorage } from 'node:async_hooks';
-import type { RequestContext } from '@hh/contracts';
+import type { RequestContext } from '@hi-harness/contracts';
 
 export const conversationObservation = new AsyncLocalStorage<{
   context: RequestContext;

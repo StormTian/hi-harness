@@ -723,3 +723,50 @@ test('selectRuntime session initialization does not compile historical non-user 
   assert.equal(compileInputs[0].continuationOnly, true);
   assert.equal(runtimes.sessions.at(-1)?.context.runtime?.model?.id, 'model-b');
 });
+
+test('rejects a model switch on an OpenClaw side chat bound by its first turn', async (t) => {
+  const runtimes = fakeRuntimes();
+  const openclaw = { profileId: 'openclaw', kind: 'openclaw', hostId: 'local' };
+  runtimes.list = () => [openclaw];
+  runtimes.historySources = () => [openclaw];
+  runtimes.sidechatSources = () => [openclaw];
+  const storage = await openSqliteStorage({ dataRoot: await directory(t) });
+  const bundle = createRuntimeConversationService({
+    storage,
+    runtimes,
+    runtimeProfileId: 'openclaw',
+    pollIntervalMs: 15,
+  });
+  t.after(async () => {
+    await bundle.close();
+    await storage.close();
+  });
+
+  // A normal side chat has no imported historySession; the first turn persists the native
+  // binding in conversation-runtime-sessions, which is what the resume path reads.
+  const draft = await bundle.chat.createHistoryDraft(owner, 'openclaw', randomUUID());
+  const id = draft.conversationId;
+  const { turn } = await bundle.conversations.send(owner, {
+    conversationId: id,
+    clientMessageId: randomUUID(),
+    text: 'first turn',
+  });
+  await eventually(async () =>
+    (await bundle.conversations.snapshot(owner, id)).turns.some(
+      (entry) => entry.turnId === turn.turnId && entry.state === 'succeeded',
+    ),
+  );
+
+  // The persisted binding, not historySession, must make the switch a rejection (issue #312).
+  await assert.rejects(
+    bundle.chat.selectRuntime(owner, id, {
+      profileId: 'openclaw',
+      model: { id: 'other-model', provider: 'other-provider' },
+    }),
+    (error) => {
+      assert.equal(error.code, 'invalid_request');
+      assert.match(error.message, /cannot switch models/i);
+      return true;
+    },
+  );
+});

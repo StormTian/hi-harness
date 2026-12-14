@@ -1,9 +1,12 @@
-import type { OpenCodePluginInput } from '@hh/harness-driver-opencode/contract';
-import type { NativeToolContext, OpenCodePluginHooks } from '@hh/harness-driver-opencode/contract';
-export type { OpenCodePluginHooks } from '@hh/harness-driver-opencode/contract';
+import type { OpenCodePluginInput } from '@hi-harness/harness-driver-opencode/contract';
+import type {
+  NativeToolContext,
+  OpenCodePluginHooks,
+} from '@hi-harness/harness-driver-opencode/contract';
+export type { OpenCodePluginHooks } from '@hi-harness/harness-driver-opencode/contract';
 import { z } from 'zod';
-import type { Extension, Json, Snapshot } from '@hh/harness-adapter/driver';
-import { NativeExtensionHost } from '@hh/harness-adapter/driver';
+import type { Extension, Json, Snapshot } from '@hi-harness/harness-adapter/driver';
+import { NativeExtensionHost } from '@hi-harness/harness-adapter/driver';
 
 /** Convert the supported JSON Schema vocabulary without silently dropping constraints. */
 function schema(value: Json, references: Map<string, z.ZodType>): z.ZodType {

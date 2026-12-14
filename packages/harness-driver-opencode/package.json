@@ -1,5 +1,5 @@
 {
-  "name": "@hh/harness-driver-opencode",
+  "name": "@hi-harness/harness-driver-opencode",
   "version": "0.0.0",
   "private": true,
   "type": "module",
@@ -34,7 +34,7 @@
     "typecheck": "tsc --build --pretty false"
   },
   "dependencies": {
-    "@hh/harness-adapter": "workspace:*",
+    "@hi-harness/harness-adapter": "workspace:*",
     "zod": "4.1.8"
   },
   "devDependencies": {

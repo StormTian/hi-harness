@@ -3,7 +3,7 @@ import {
   type Harness,
   type RunResult,
   type TokenUsage,
-} from '@hh/harness-adapter';
+} from '@hi-harness/harness-adapter';
 
 /** One product inference request; connection lifetime remains with Host. */
 export async function runHarnessInference(

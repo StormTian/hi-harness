@@ -1,16 +1,17 @@
 import { FeedbackToast } from '../../ui/result-toast.js';
 import { desktopLanguage, t } from '../../i18n/locale.js';
 import { LoadingLabel } from '../../ui/loading.js';
-import { taskDisplayState, taskStatusOrder } from './task-status.js';
+import { taskDisplayState, taskProgressPreview, taskStatusOrder } from './task-status.js';
 import { TaskStatusChip } from './task-status-chip.js';
 import { TaskConfirmationPanel } from '../chat/cards/task-confirmation.js';
-import { useState } from 'react';
-import type { GoalEditResult } from '@hh/client-sdk';
+import { useEffect, useRef, useState } from 'react';
+import type { GoalEditResult } from '@hi-harness/client-sdk';
 import { TextArea } from '@heroui/react/textarea';
 import { TaskEditor, TaskConditions, type TaskActions } from './goal-task-editor.js';
-import type { Goal, Task } from '@hh/contracts';
+import type { Goal, Task } from '@hi-harness/contracts';
 import { taskUrgency } from './task-time.js';
 import { Icon } from '../../ui/components.js';
+import { findScrollParent } from './goal-updates.js';
 
 function deliveryWarning(result: GoalEditResult<unknown>) {
   const destinations = result.notificationUnconfirmed;
@@ -202,6 +203,143 @@ export function GoalRules({
   );
 }
 
+export function GoalTaskPreviewList({
+  tasks,
+  counts,
+  loading,
+  failed,
+  hasMore,
+  onMore,
+  onReload,
+  onSelectTask,
+  restoreTask,
+}: {
+  tasks: readonly Task[];
+  counts?: readonly import('@hi-harness/contracts').TaskGroupCount[] | undefined;
+  loading?: boolean | undefined;
+  failed?: boolean | undefined;
+  hasMore?: boolean | undefined;
+  onMore?: (() => void) | undefined;
+  onReload?: (() => void) | undefined;
+  onSelectTask(task: Task, scrollTop: number): void;
+  restoreTask?: { taskId: string; scrollTop: number; seq: number } | undefined;
+}) {
+  const sectionRef = useRef<HTMLElement>(null);
+  const restoredSeqRef = useRef(0);
+
+  useEffect(() => {
+    if (!restoreTask || restoreTask.seq <= restoredSeqRef.current) return;
+    if (!tasks.some((item) => item.taskId === restoreTask.taskId)) return;
+    const frame = requestAnimationFrame(() => {
+      const section = sectionRef.current;
+      if (!section?.isConnected) return;
+      restoredSeqRef.current = restoreTask.seq;
+      const scroller = findScrollParent(section);
+      if (scroller === window) {
+        window.scrollTo({ top: restoreTask.scrollTop, behavior: 'instant' as ScrollBehavior });
+      } else {
+        (scroller as HTMLElement).scrollTop = restoreTask.scrollTop;
+      }
+      const selector = `[data-goal-task-row="${CSS.escape(restoreTask.taskId)}"]`;
+      section.querySelector<HTMLButtonElement>(selector)?.focus({ preventScroll: true });
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [restoreTask, tasks]);
+
+  const rank = (task: Task) => taskStatusOrder.indexOf(taskDisplayState(task.state));
+  const ordered = [...tasks].sort((a, b) => rank(a) - rank(b));
+  const done = counts?.reduce((n, row) => n + (row.state === 'done' ? row.count : 0), 0);
+  const total = counts?.reduce((n, row) => n + row.count, 0);
+
+  return (
+    <section ref={sectionRef} className="goal-detail-tasks" aria-label={t('desktop.task.title')}>
+      <div className="goal-section-heading">
+        <h3>{t('desktop.task.title')}</h3>
+        {counts && total !== undefined && total > 0 && (
+          <span>
+            {done} / {total}
+            {t('desktop.task.completed')}
+          </span>
+        )}
+      </div>
+      {loading && tasks.length === 0 ? (
+        <p role="status">
+          <LoadingLabel>{t('settings.App.loading')}</LoadingLabel>
+        </p>
+      ) : failed && tasks.length === 0 ? (
+        <button type="button" className="pill" onClick={onReload}>
+          {t('desktop.items.reload')}
+        </button>
+      ) : !tasks.length ? (
+        <p className="goal-detail-empty">{t('desktop.task.empty')}</p>
+      ) : (
+        <ul className="goal-detail-task-list">
+          {ordered.map((task) => {
+            const progressPreview = taskProgressPreview(task);
+            const waiting = task.state === 'open' && task.blockedBy.length > 0;
+            const urgency = taskUrgency(task);
+            return (
+              <li key={task.taskId}>
+                <button
+                  type="button"
+                  className="goal-task-row tab-card"
+                  data-goal-task-row={task.taskId}
+                  onClick={() => {
+                    const scroller = findScrollParent(sectionRef.current);
+                    const scrollTop =
+                      scroller === window ? window.scrollY : (scroller as HTMLElement).scrollTop;
+                    onSelectTask(task, scrollTop);
+                  }}
+                >
+                  <span className="goal-task-row-main">
+                    <span className="goal-task-row-top">
+                      <TaskStatusChip state={task.state} waiting={waiting} />
+                    </span>
+                    <span className="goal-task-row-title">
+                      {urgency.label && (
+                        <span
+                          className={`task-urgency task-urgency-${urgency.tone}`}
+                          data-ui-tooltip={urgency.label}
+                          aria-label={urgency.label}
+                          role="img"
+                        />
+                      )}
+                      {task.title}
+                    </span>
+                    {progressPreview && (
+                      <span className="goal-task-progress">{progressPreview}</span>
+                    )}
+                    {waiting && (
+                      <span className="goal-task-dependency">
+                        {t('desktop.goal.waitingOn')}
+                        {task.blockedBy
+                          .map(
+                            (id) =>
+                              tasks.find((item) => item.taskId === id)?.title ??
+                              t('desktop.task.dependencies'),
+                          )
+                          .join('、')}
+                      </span>
+                    )}
+                  </span>
+                  <span className="goal-task-row-chevron" aria-hidden="true">
+                    <Icon name="chevron" />
+                  </span>
+                </button>
+              </li>
+            );
+          })}
+        </ul>
+      )}
+      {hasMore && onMore && (
+        <button type="button" className="pill goal-detail-task-more" onClick={onMore}>
+          {t('settings.refinement.loadMore')}
+        </button>
+      )}
+    </section>
+  );
+}
+
 export function GoalTasks({
   counts,
   tasks,
@@ -210,7 +348,7 @@ export function GoalTasks({
 }: {
   tasks: readonly Task[];
   actions: TaskActions;
-  counts?: readonly import('@hh/contracts').TaskGroupCount[] | undefined;
+  counts?: readonly import('@hi-harness/contracts').TaskGroupCount[] | undefined;
   onChanged(result?: import('./goal-task-editor.js').TaskSaveResult): void;
 }) {
   const [editing, setEditing] = useState<Task | 'new'>();
@@ -263,6 +401,7 @@ export function GoalTasks({
       {!tasks.length && <p className="goal-detail-empty">{t('desktop.task.empty')}</p>}
       <ul className="goal-task-list">
         {ordered.map((task) => {
+          const progressPreview = taskProgressPreview(task);
           const waiting = task.state === 'open' && task.blockedBy.length > 0;
           const urgency = taskUrgency(task);
           const meta = task.createdAt
@@ -299,6 +438,9 @@ export function GoalTasks({
                       )}
                       {task.title}
                     </span>
+                    {progressPreview && (
+                      <span className="goal-task-progress">{progressPreview}</span>
+                    )}
                     {waiting && (
                       <span className="goal-task-dependency">
                         {t('desktop.goal.waitingOn')}

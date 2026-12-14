@@ -98,3 +98,21 @@ test('the English notice formats a midnight reset as 00:00 in the budget timezon
   assert.match(html, /11,032,800 of 10,000,000 tokens/);
   assert.match(html, /00:00:00 \(Asia\/Shanghai\)/);
 });
+
+test('a user pause notice links back to the switch in both languages', () => {
+  const notice = () =>
+    renderToStaticMarkup(
+      <BackgroundBudgetNotice pause={{ reason: 'background_paused_by_user' }} />,
+    );
+  language = 'en';
+  initializeLanguage();
+  const english = notice();
+  assert.match(english, /Automatic work is paused/);
+  assert.match(english, /href="#background-budget"[^>]*>Resume</);
+  assert.doesNotMatch(english, /budget used up|unavailable/);
+  language = 'zh-CN';
+  initializeLanguage();
+  const chinese = notice();
+  assert.match(chinese, /自动工作已暂停/);
+  assert.match(chinese, />前往恢复</);
+});

@@ -1,9 +1,13 @@
-import { currentModelUsageSource } from '@hh/model-usage';
-import { captureModelPrompt, captureModelResponse, type ModelUsageService } from '@hh/model-usage';
+import { currentModelUsageSource } from '@hi-harness/model-usage';
+import {
+  captureModelPrompt,
+  captureModelResponse,
+  type ModelUsageService,
+} from '@hi-harness/model-usage';
 import { randomUUID } from 'node:crypto';
-import type { RequestContext } from '@hh/contracts';
-import { createLogger } from '@hh/observability';
-import type { StorageService } from '@hh/storage';
+import type { RequestContext } from '@hi-harness/contracts';
+import { createLogger } from '@hi-harness/observability';
+import type { StorageService } from '@hi-harness/storage';
 import {
   isMemoryRecallEligible,
   type MemoryEmbeddingConfig,

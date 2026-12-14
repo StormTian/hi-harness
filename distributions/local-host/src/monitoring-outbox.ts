@@ -10,10 +10,10 @@ import {
   readLocalConfigText,
   removeDirectory,
   writePrivateTextFile,
-} from '@hh/fs';
-import type { DesktopDiagnosticSubmission } from '@hh/contracts';
-import { redactDiagnostics } from '@hh/diagnostics';
-import { createLogger } from '@hh/observability';
+} from '@hi-harness/fs';
+import type { DesktopDiagnosticSubmission } from '@hi-harness/contracts';
+import { redactDiagnostics } from '@hi-harness/diagnostics';
+import { createLogger } from '@hi-harness/observability';
 import {
   diagnosticSession,
   reportOwnerSchema,

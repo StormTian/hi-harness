@@ -6,8 +6,8 @@ import type {
   Observation,
   NativeSessionBindings,
   Snapshot,
-} from '@hh/harness-adapter/driver';
-import type { HistoryMetadata } from '@hh/harness-adapter/driver';
+} from '@hi-harness/harness-adapter/driver';
+import type { HistoryMetadata } from '@hi-harness/harness-adapter/driver';
 export interface CodexHistoryIdentity extends HistoryMetadata {
   id: string;
   name?: string | null | undefined;

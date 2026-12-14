@@ -14,7 +14,7 @@ import { LanguageSettings } from '../settings/language-settings.js';
 import { LoadingLabel } from '../../ui/loading.js';
 import { useLaunchContent } from '../../app/launch-content.js';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
-import type { AccountSessionView, AccountView, AgentView } from '@hh/contracts';
+import type { AccountSessionView, AccountView, AgentView } from '@hi-harness/contracts';
 import {
   accountRequest,
   desktopIdentity,

@@ -1,4 +1,4 @@
-import type { DataScope } from '@hh/contracts';
+import type { DataScope } from '@hi-harness/contracts';
 
 export interface LocalAgentSettings {
   /** Default Agent's display name. Other Agents retain their directory name. */

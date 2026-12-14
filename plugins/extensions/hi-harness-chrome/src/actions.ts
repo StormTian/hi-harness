@@ -1,9 +1,9 @@
 import { createHash } from 'node:crypto';
 import { setImmediate } from 'node:timers/promises';
-import { ApplicationError } from '@hh/contracts';
+import { ApplicationError } from '@hi-harness/contracts';
 import { isDeepStrictEqual } from 'node:util';
-import type { MessageView, RequestContext, Task, OutputService, ToolOrigin } from '@hh/contracts';
-import type { SqliteStorage, StorageTransaction, StoredRecord } from '@hh/storage';
+import type { MessageView, RequestContext, Task } from '@hi-harness/contracts';
+import type { SqliteStorage, StorageTransaction, StoredRecord } from '@hi-harness/storage';
 import { pageAddress } from './browser-state.js';
 
 export type BrowserCommand =
@@ -40,7 +40,7 @@ function passageKey(source: Source) {
       .digest('hex')
   );
 }
-export function browserTaskReceipt(action: BrowserAction, task: Task) {
+function browserTaskReceipt(action: BrowserAction, task: Task) {
   const original = [action.note, action.source?.quote, action.source?.title, action.source?.url]
     .filter(Boolean)
     .join('\n\n');
@@ -56,66 +56,6 @@ export function browserTaskReceipt(action: BrowserAction, task: Task) {
     source: action.source,
     updatedAt: task.updatedAt,
   };
-}
-export async function deliverBrowserTaskEdit(
-  ctx: RequestContext,
-  edit: { before: Task; task: Task; origin: ToolOrigin },
-  actions: ReturnType<typeof createBrowserActions>,
-  outputs: Pick<OutputService, 'request' | 'observePresence'>,
-  changed: (
-    ctx: RequestContext,
-    receipt: ReturnType<typeof browserTaskReceipt>,
-  ) => Promise<string[]>,
-) {
-  const { task, before, origin } = edit;
-  // Isolated runs return their summary to the owning conversation through its existing handoff.
-  if (origin.freshBackground || task.worker !== 'agent') return;
-  const decided =
-    task.state === 'awaiting_confirmation' &&
-    !!task.confirmation &&
-    task.confirmation.confirmationId !== before.confirmation?.confirmationId;
-  if (!decided && !(task.state === 'done' && before.state !== 'done')) return;
-  const action = await actions.byTask(ctx, task.taskId);
-  if (
-    !action ||
-    action.conversationId !== task.conversationId ||
-    action.conversationId !== origin.conversationId
-  )
-    return;
-  const receipt = browserTaskReceipt(action, task);
-  const headline =
-    action.language === 'zh-CN'
-      ? decided
-        ? '待你确认'
-        : '待办已完成'
-      : decided
-        ? 'Your decision is needed'
-        : 'Task completed';
-  const text = [headline + ' · ' + task.title, receipt.question, receipt.context, receipt.summary]
-    .filter(Boolean)
-    .join('\n\n');
-  const visible = await changed(ctx, receipt);
-  for (const id of visible)
-    outputs.observePresence(ctx, {
-      deviceId: 'browser:' + id,
-      observedAt: Date.now(),
-      foreground: true,
-      active: true,
-      taskId: task.taskId,
-    });
-  await outputs.request(
-    ctx,
-    {
-      reason: 'task_followup',
-      content: { type: 'text', text: text.slice(0, 12000) },
-      itemRef: { type: 'task', id: task.taskId },
-      changeSummary: task.title,
-      ...(action.source?.url && action.source.url.length <= 512
-        ? { evidenceRefs: [action.source.url] }
-        : {}),
-    },
-    { origin, callId: 'browser-task-receipt:' + task.taskId + ':' + task.revision },
-  );
 }
 function legacySelection(message: MessageView) {
   if (
@@ -141,14 +81,6 @@ function legacySelection(message: MessageView) {
     /* A previous version could truncate the attached data. */
   }
 }
-export async function browserTaskReceiptKey(
-  storage: Pick<SqliteStorage, 'tasks' | 'transaction'>,
-  ctx: RequestContext,
-  task: Task,
-) {
-  const action = await createBrowserActions(storage).byTask(ctx, task.taskId);
-  if (action) return 'browser-task:' + task.taskId + ':' + task.revision;
-}
 export function createBrowserActions(storage: Pick<SqliteStorage, 'tasks' | 'transaction'>) {
   const bucket = (ctx: RequestContext) =>
     'browser-actions-' + createHash('sha256').update(ctx.principalId).digest('hex');
@@ -160,12 +92,8 @@ export function createBrowserActions(storage: Pick<SqliteStorage, 'tasks' | 'tra
     });
   }
   async function indexTask(tx: StorageTransaction, name: string, entry: BrowserAction) {
-    if (!entry.taskId) return;
-    const links = name + '-tasks',
-      taskKey = 'task:' + entry.taskId;
-    if (!(await tx.get(links, taskKey)))
-      await tx.put(links, { id: taskKey, expectedRevision: null, value: entry.id });
-    if (!entry.source) return;
+    if (!entry.taskId || !entry.source) return;
+    const links = name + '-tasks';
     const id = passageKey(entry.source),
       previous = await tx.get<string>(links, id);
     if (previous) {
@@ -238,7 +166,6 @@ export function createBrowserActions(storage: Pick<SqliteStorage, 'tasks' | 'tra
         if (!finished) await setImmediate();
       }
     },
-    byTask: (ctx: RequestContext, taskId: string) => linked(ctx, 'task:' + taskId),
     async receipt(ctx: RequestContext, query: { id: string } | { source: Source }) {
       const action =
         'source' in query

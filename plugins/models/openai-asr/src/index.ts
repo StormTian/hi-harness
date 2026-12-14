@@ -1,14 +1,14 @@
 import { basename, extname, isAbsolute, relative, sep } from 'node:path';
 import { z } from 'zod';
-import { ApplicationError } from '@hh/contracts';
-import { readWorkspaceBytes, WorkspaceReadError } from '@hh/fs';
+import { ApplicationError } from '@hi-harness/contracts';
+import { readWorkspaceBytes, WorkspaceReadError } from '@hi-harness/fs';
 import {
   readMediaResponse,
   registerSpeechInput,
   speechProvider,
   registerMediaModelSettings,
   type PluginDefinition,
-} from '@hh/plugin-sdk';
+} from '@hi-harness/plugin-sdk';
 
 const formats: Record<string, string> = {
   '.wav': 'audio/wav',

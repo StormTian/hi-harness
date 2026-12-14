@@ -48,7 +48,7 @@ test(
     await mkdir(join(directory, 'distributions'));
     await json('distribution.json', {
       directory: 'apps/runtime-service',
-      package: '@hh/runtime-service',
+      package: '@hi-harness/runtime-service',
     });
     await mkdir(join(directory, 'scripts/dev'), { recursive: true });
     for (const name of [
@@ -90,7 +90,7 @@ assert.deepEqual(process.argv.slice(2), [resolve('apps/runtime-service/dist/harn
     };
     await json('packages/fixture/tsconfig.json', project);
     await json('packages/fixture/package.json', {
-      name: '@hh/build-fixture',
+      name: '@hi-harness/build-fixture',
       type: 'module',
       exports: { '.': { types: './dist/index.d.ts', import: './dist/index.js' } },
     });
@@ -99,25 +99,25 @@ assert.deepEqual(process.argv.slice(2), [resolve('apps/runtime-service/dist/harn
       references: [{ path: '../../packages/fixture' }],
     });
     await json('apps/runtime-service/package.json', {
-      name: '@hh/runtime-service',
+      name: '@hi-harness/runtime-service',
       type: 'module',
       exports: { './config-paths': './src/config-paths.js' },
-      dependencies: { '@hh/build-fixture': 'workspace:*' },
+      dependencies: { '@hi-harness/build-fixture': 'workspace:*' },
     });
     await mkdir(join(directory, 'apps/runtime-service/src'), { recursive: true });
     await cp(
       join(root, 'apps/runtime-service/src/config-paths.js'),
       join(directory, 'apps/runtime-service/src/config-paths.js'),
     );
-    await mkdir(join(directory, 'node_modules/@hh'), { recursive: true });
+    await mkdir(join(directory, 'node_modules/@hi-harness'), { recursive: true });
     await symlink(
       join(directory, 'apps/runtime-service'),
-      join(directory, 'node_modules/@hh/runtime-service'),
+      join(directory, 'node_modules/@hi-harness/runtime-service'),
       process.platform === 'win32' ? 'junction' : 'dir',
     );
     await symlink(
       join(directory, 'packages/fixture'),
-      join(directory, 'node_modules/@hh/build-fixture'),
+      join(directory, 'node_modules/@hi-harness/build-fixture'),
       process.platform === 'win32' ? 'junction' : 'dir',
     );
     await symlink(
@@ -126,7 +126,7 @@ assert.deepEqual(process.argv.slice(2), [resolve('apps/runtime-service/dist/harn
       process.platform === 'win32' ? 'junction' : 'dir',
     );
     const main = (name) =>
-      `import { ${name} } from '@hh/build-fixture';
+      `import { ${name} } from '@hi-harness/build-fixture';
 declare const process: { once(event: string, listener: () => void): void };
 console.log('fixture-ready:' + ${name});
 const timer = setInterval(() => {}, 1000);

@@ -26,6 +26,7 @@ async function layout(file) {
   return html;
 }
 const html = await layout('index.html'),
+  peoplePage = await layout('contributors.html'),
   demoPage = await layout('demo-page.html'),
   blogPage = await layout('blog/layout.html');
 const copy = JSON.parse(await readFile(new URL('copy.json', source), 'utf8'));
@@ -46,6 +47,8 @@ for (const locale of ['en', 'zh']) {
     lang: zh ? 'zh-CN' : 'en',
     blogUrl: zh ? '/zh/blog/' : '/blog/',
     blogCurrent: '',
+    contributorsUrl: zh ? '/zh/contributors/' : '/contributors/',
+    peopleCurrent: '',
     docsUrl: zh ? '/docs/zh/' : '/docs/',
     artDir: zh ? 'zh/' : '',
     homeUrl: zh ? '/zh/' : '/',
@@ -58,6 +61,16 @@ for (const locale of ['en', 'zh']) {
   await mkdir(dir, { recursive: true });
   await writeFile(new URL('index.html', dir), fill(html, values));
   await buildBlog({ dir, locale, template: blogPage, values });
+  const peopleDir = new URL('contributors/', dir);
+  await mkdir(peopleDir, { recursive: true });
+  await writeFile(
+    new URL('index.html', peopleDir),
+    fill(peoplePage, {
+      ...values,
+      peopleCurrent: 'aria-current="page"',
+      controls: controls({ english: '/contributors/', chinese: '/zh/contributors/', zh }),
+    }),
+  );
   const demoDir = new URL('demo/', dir);
   await mkdir(demoDir, { recursive: true });
   await writeFile(

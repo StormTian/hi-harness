@@ -8,8 +8,8 @@ import {
   type JsonValue,
   type ToolOrigin,
   type CardPayload,
-} from '@hh/contracts';
-export { genericFormSchema } from '@hh/contracts';
+} from '@hi-harness/contracts';
+export { genericFormSchema } from '@hi-harness/contracts';
 
 const option = z.union([
   z.string(),

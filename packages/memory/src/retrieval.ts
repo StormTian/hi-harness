@@ -8,7 +8,7 @@ import {
   type MemorySource,
   type RecallChannelStatus,
   type RequestContext,
-} from '@hh/contracts';
+} from '@hi-harness/contracts';
 import type {
   MemorySearchFilter,
   MemoryStore,
@@ -82,6 +82,21 @@ const SHORT_QUERY_TERMS = 8;
 const GTE_HYBRID_VECTOR_FLOOR = 0.75;
 const GTE_HYBRID_KEYWORD_FLOOR = 0.03;
 
+/** Latin words and codes as written, so case still tells an acronym from an ordinary word. */
+const writtenWords =
+  /(?:(?!\p{Script=Han})[\p{L}\p{N}_])+(?:[.:/-](?:(?!\p{Script=Han})[\p{L}\p{N}_])+)*/gu;
+
+/** An acronym, code or identifier (two capitals, or letters joined with digits or _.:/-) the context never mentions. */
+function introducesIdentifier(query: string, context: string): boolean {
+  const known = new Set(tokenizeMemoryText(context));
+  return Array.from(query.normalize('NFKC').matchAll(writtenWords), ([word]) => word).some(
+    (word) =>
+      /\p{L}/u.test(word) &&
+      /\p{Lu}.*\p{Lu}|\d|[_.:/-]/u.test(word) &&
+      !known.has(word.toLowerCase()),
+  );
+}
+
 const hitKey = (hit: StoredMemoryHit) =>
   `${hit.memoryId}\u0000${hit.revision}\u0000${hit.chunk.chunkId}`;
 const notRequested = (): RecallChannelStatus => ({ state: 'not_requested' });
@@ -153,11 +168,14 @@ export async function recallMemory(
     options.config.retrieval.maxCandidatesPerChannel,
   );
   // A short follow-up ("发布") names too little to search on, so it borrows the conversation
-  // context; a full question searches on its own words, where context only dilutes the ranking.
+  // context. A full question, or a short one that brings up a new acronym or code ("RSI 是什么口径"),
+  // searches on its own words, where unrelated context only dilutes the ranking.
   // The relevance selector sees the context either way; dates are read from the query alone.
   const ownTerms = tokenizeMemoryText(input.query);
   const searchText =
-    input.context && ownTerms.length < SHORT_QUERY_TERMS
+    input.context &&
+    ownTerms.length < SHORT_QUERY_TERMS &&
+    !introducesIdentifier(input.query, input.context)
       ? `${input.context}\n${input.query}`
       : input.query;
   const queryTerms = searchText === input.query ? ownTerms : tokenizeMemoryText(searchText);

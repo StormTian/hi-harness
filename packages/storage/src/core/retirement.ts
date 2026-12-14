@@ -2,8 +2,8 @@ import {
   ApplicationError,
   defaultStorageRetirementSchedule,
   type StorageRetirementSchedule,
-} from '@hh/contracts';
-import { verifyAndCleanupPrivateDirectory, verifyAndCleanupPrivateFile } from '@hh/fs';
+} from '@hi-harness/contracts';
+import { verifyAndCleanupPrivateDirectory, verifyAndCleanupPrivateFile } from '@hi-harness/fs';
 import type { HybridPeerQueue } from './hybrid-peer-queue.js';
 import {
   appendOperationReceipt,

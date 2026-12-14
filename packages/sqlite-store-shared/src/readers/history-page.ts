@@ -1,4 +1,4 @@
-import type { JsonValue } from '@hh/contracts';
+import type { JsonValue } from '@hi-harness/contracts';
 
 export type Position = [number, string, number, number];
 export interface Hit {

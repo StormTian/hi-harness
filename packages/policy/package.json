@@ -1,5 +1,5 @@
 {
-  "name": "@hh/policy",
+  "name": "@hi-harness/policy",
   "version": "0.0.0",
   "private": true,
   "type": "module",
@@ -17,8 +17,8 @@
     "typecheck": "tsc --build --pretty false"
   },
   "dependencies": {
-    "@hh/contracts": "workspace:*",
-    "@hh/storage": "workspace:*"
+    "@hi-harness/contracts": "workspace:*",
+    "@hi-harness/storage": "workspace:*"
   },
   "devDependencies": {
     "@types/node": "22.20.5"

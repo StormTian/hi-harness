@@ -27,7 +27,7 @@ if (process.platform !== 'win32' || process.arch !== 'x64')
   throw new Error('Build the Windows package on Windows x64.');
 const manifestFile = JSON.parse(await readFile(join(distributionRoot, 'package.json'), 'utf8'));
 const { artifactPrefix } = manifestFile.hhWindowsBuild;
-const compact = distribution.package === '@hh/distribution-public';
+const compact = distribution.package === '@hi-harness/distribution-public';
 const stageOnly = process.argv.length === 3 && process.argv[2] === '--stage';
 const withSetup = process.argv[2] === '--exe';
 const setupFlavor = withSetup ? process.argv[3] : undefined;
@@ -38,7 +38,7 @@ if (!stageOnly && process.argv.length !== (testSigning ? 4 : withSetup ? 3 : 2))
   throw new Error(
     'Usage: pnpm package:win [--stage] or pnpm package:win:exe [--local-candidate | --test-zip]',
   );
-if (testZip && distribution.package !== '@hh/distribution-public')
+if (testZip && distribution.package !== '@hi-harness/distribution-public')
   throw new Error('--test-zip requires the public distribution.');
 const publisher = process.env.HH_MSIX_PUBLISHER?.trim();
 if (!publisher?.startsWith('CN=') || /[\r\n]/.test(publisher))
@@ -231,7 +231,7 @@ run(
     '-e',
     compact
       ? "require('./dist/selected-harnesses.cjs'); require('./dist/selected-plugins.cjs')"
-      : "require('./node_modules/@hh/harness-adapter/dist/selected-harnesses.cjs')",
+      : "require('./node_modules/@hi-harness/harness-adapter/dist/selected-harnesses.cjs')",
   ],
   app,
 );

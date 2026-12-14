@@ -3,8 +3,8 @@ import {
   backgroundPauseFor,
   type EventRecord,
   type RequestContext,
-} from '@hh/contracts';
-import type { EventDeliveryMetadata, StorageTransaction } from '@hh/storage';
+} from '@hi-harness/contracts';
+import type { EventDeliveryMetadata, StorageTransaction } from '@hi-harness/storage';
 import type { EventDependencies } from './ports.js';
 import { flushInboxes } from './inbox.js';
 import {

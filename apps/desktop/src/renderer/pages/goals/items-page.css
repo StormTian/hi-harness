@@ -166,11 +166,24 @@
 .item-assignee {
   --hh-icon-size: var(--hh-font-size-sm);
   display: inline-flex;
+  flex: 0 1 auto;
   min-width: 0;
   max-width: 100%;
   align-items: center;
   gap: var(--spacing);
-  overflow-wrap: anywhere;
+  white-space: nowrap;
+}
+.item-card-description:has(> .item-preview) .item-assignee {
+  max-width: 50%;
+}
+.item-assignee > svg {
+  flex: none;
+}
+.item-assignee-label {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 .item-card-divider {
   flex: none;
@@ -179,6 +192,7 @@
   background: var(--line);
 }
 .item-preview {
+  flex: 1 1 0;
   min-width: 0;
   display: -webkit-box;
   -webkit-box-orient: vertical;

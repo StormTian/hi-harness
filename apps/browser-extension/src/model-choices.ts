@@ -1,4 +1,4 @@
-import type { RuntimeModel, RuntimeModelSelection } from '@hh/contracts/model';
+import type { RuntimeModel, RuntimeModelSelection } from '@hi-harness/contracts/model';
 
 export const runtimeModelKey = (model: RuntimeModelSelection) =>
   model.configurationId ??

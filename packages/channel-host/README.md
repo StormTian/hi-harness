@@ -1,4 +1,4 @@
-# @hh/channel-host
+# @hi-harness/channel-host
 
 渠道请求通过权限检查后，命中注册项的 `managementHttp.path` 的 POST 会交给渠道管理处理器，适配器尚未启动也可调用。普通查询和设置更新仍通过已连接的适配器处理。
 
@@ -17,6 +17,8 @@ Host 每秒检查旧调度路径的整轮截止时间和 90 秒无进展期限�
 渠道插件装配与连接生命周期。接收 PluginDefinition<ChannelAdapter>，通过 create(context) 提供 publish/checkpoint、静态参数和 AbortSignal；start/stop/sync/receive 保留渠道自己的协议。
 
 连接、checkpoint 与调用队列按 tenant/account/Agent 及主体/connectionId 隔离；注册可固定 scope；macOS 插件供各账号/PA 连接，采集端用当前登录身份上报，宿主按认证 scope 保存事件。hh.json 禁用的插件不能新连接；共享 PluginRegistry 统一目录，不接管渠道生命周期。
+
+已安装来源用固定连接 ID 采集或断开时，可指定预期插件 ID；宿主在启动或断开连接前核对归属，显式配置的连接与自动装配的可选来源同名时保留显式配置。
 
 用户点击连接时，宿主先测试已有授权。缺少授权或读取权限时，由渠道打开授权流程。渠道可用 `continue` 表示应用准备完毕，用户再次点击后进入授权。渠道可在连接失败时列出待批权限的来源 ID，详情页按来源名称显示。断开、重试或关闭均取消在途授权，包括等待提供方返回跳转地址的阶段。
 

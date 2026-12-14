@@ -52,7 +52,7 @@ Public production builds initialize Mixpanel on launch and send events to the EU
 - `screen_viewed` records the visible page when it changes. Chat, goal chat and sidechat have separate page names. Settings categories use their navigation IDs.
 - `query_sent` counts a validated manual send, including a follow-up or a request from Activity. It records the sending page and query type. Message text, account IDs, conversation IDs and URLs are excluded. The chat API returns a conversation snapshot, so the event omits `result_count`.
 
-The renderer publishes `onAppOpened`, `onScreenViewed` and `onQuerySent` through the `DesktopAnalytics` contract in `@hh/contracts`. To select another provider, set `hhDesktopAnalytics.entry` in the distribution package to a TypeScript module exporting `createDesktopAnalytics`. hi harness selects `@hh/observability-mixpanel`. The optional `endpoint` grants the native client access to a specific HTTPS path. Omit it for a local adapter.
+The renderer publishes `onAppOpened`, `onScreenViewed` and `onQuerySent` through the `DesktopAnalytics` contract in `@hi-harness/contracts`. To select another provider, set `hhDesktopAnalytics.entry` in the distribution package to a TypeScript module exporting `createDesktopAnalytics`. hi harness selects `@hi-harness/observability-mixpanel`. The optional `endpoint` grants the native client access to a specific HTTPS path. Omit it for a local adapter.
 
 Vite development runs and distributions without `hhDesktopAnalytics` skip analytics. After building the desktop app, run `node --test tests/desktop/desktop-analytics.platform.test.mjs` with Chrome installed. The test captures SDK requests locally and blocks network delivery.
 

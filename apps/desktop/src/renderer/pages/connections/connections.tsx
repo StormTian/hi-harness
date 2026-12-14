@@ -1,4 +1,5 @@
-import { FeedbackToast } from '../../ui/result-toast.js';
+import { FeedbackToast, useResultToast } from '../../ui/result-toast.js';
+import { copyRequest } from '../chat/event-reference.js';
 import { ConnectionDialog as Drawer } from './connection-dialog.js';
 export { useChannelAuthorization } from './channel-authorization.js';
 import { useFocusVisible } from 'react-aria';
@@ -7,7 +8,7 @@ import { Chip } from '@heroui/react/chip';
 import { connectionFailure as failure, useChannelAuthorization } from './channel-authorization.js';
 import { presentation, hasSetup, setupHost } from '../../app/desktop-presentation.js';
 import { OverlayPresence } from '../../ui/overlay-presence.js';
-import { localizeChannelPresentation } from '@hh/plugin-sdk/browser';
+import { localizeChannelPresentation } from '@hi-harness/plugin-sdk/browser';
 import { ApplicationPicker, ConnectionSettings } from './channel-settings.js';
 import { CapabilityDirectory } from './channel-capabilities.js';
 import { ConnectionState } from './connection-progress.js';
@@ -27,13 +28,14 @@ import type {
   ChannelIdentity,
   ChannelIcon,
   PluginUiView,
-} from '@hh/contracts';
+} from '@hi-harness/contracts';
 import { client } from '../../host/chat-client.js';
 import { desktopIdentity } from '../../host/account-client.js';
 import { Icon, type IconName } from '../../ui/components.js';
 import { composePluginUi, PluginSurface, PluginTabs } from '../plugins/plugin-ui.js';
 import { NotificationApplicationList } from '../settings/notification-subscriptions.js';
 import {
+  activateFileReference,
   nativeDesktop,
   notificationStatus,
   notificationSourcePicker,
@@ -145,11 +147,22 @@ export function prefetchOnboardingConnections() {
   return snapshot;
 }
 
+const chromeExtensionsUrl = 'chrome://extensions';
+
+function isMacPlatform() {
+  return (
+    nativeDesktop ||
+    (typeof navigator !== 'undefined' &&
+      !windowsHost() &&
+      /mac/i.test(navigator.platform || navigator.userAgent))
+  );
+}
+
 type BrowserPairing = Awaited<ReturnType<typeof client.browserPairingState>>;
 function browserPairingAction(state: BrowserPairing) {
   if (state.corrupt) return 'repair';
   if (state.authorized && !state.connected) return 'revoke';
-  if (state.waiting) return 'connect';
+  if (state.waiting) return 'approve';
   if (state.connected) return 'revoke';
   return state.ready ? 'wait' : 'connect';
 }
@@ -161,24 +174,40 @@ function BrowserPairingRow() {
     waiting: false,
     ready: false,
   });
+  const [loaded, setLoaded] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<'read' | 'action'>();
   const [details, setDetails] = useState(false);
+  const [pathCopied, setPathCopied] = useState(false);
+  const { showToast, dismissToast, toast } = useResultToast();
+  const busyRef = useRef(false);
+  const mountedRef = useRef(true);
+  const actionGeneration = useRef(0);
   useEffect(() => {
-    if (busy) return;
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+      actionGeneration.current += 1;
+    };
+  }, []);
+  useEffect(() => {
     let active = true;
     let reading = false;
     async function refresh() {
-      if (reading || document.visibilityState !== 'visible') return;
+      if (busyRef.current || reading || document.visibilityState !== 'visible') return;
       reading = true;
       try {
         const next = await client.browserPairingState();
         if (active) {
           setState({ available: true, ...next });
+          setLoaded(true);
           setError((previous) => (previous === 'read' ? undefined : previous));
         }
       } catch {
-        if (active) setError((previous) => previous ?? 'read');
+        if (active) {
+          setLoaded(true);
+          setError((previous) => previous ?? 'read');
+        }
       } finally {
         reading = false;
       }
@@ -194,13 +223,27 @@ function BrowserPairingRow() {
       window.removeEventListener('focus', refresh);
       window.clearInterval(timer);
     };
-  }, [busy, state.ready, state.waiting]);
+  }, [state.ready, state.waiting]);
   if (state.available === false) return null;
 
   const action = browserPairingAction(state);
   const restoreFailed = state.authorized && !state.connected;
+  function openDetails() {
+    actionGeneration.current += 1;
+    setPathCopied(false);
+    dismissToast();
+    setDetails(true);
+  }
+  function closeDetails() {
+    actionGeneration.current += 1;
+    setDetails(false);
+    setPathCopied(false);
+    dismissToast();
+  }
   async function activate() {
-    if (busy || action === 'wait') return;
+    if (busyRef.current || action === 'wait') return;
+    if ((action === 'connect' || action === 'approve') && !details) openDetails();
+    busyRef.current = true;
     setBusy(true);
     setError(undefined);
     try {
@@ -208,8 +251,10 @@ function BrowserPairingRow() {
       // connection can always be revoked without first restoring or refreshing it.
       if (!restoreFailed) {
         const latest = await client.browserPairingState();
+        if (!mountedRef.current) return;
         if (latest.available === false || browserPairingAction(latest) !== action) {
           setState(latest);
+          setLoaded(true);
           return;
         }
       }
@@ -218,11 +263,60 @@ function BrowserPairingRow() {
       } else {
         await client.pairBrowser(desktopLanguage());
       }
-      setState({ available: true, ...(await client.browserPairingState()) });
+      const next = await client.browserPairingState();
+      if (mountedRef.current) {
+        setState({ available: true, ...next });
+        setLoaded(true);
+      }
     } catch {
-      setError('action');
+      if (mountedRef.current) setError('action');
     } finally {
-      setBusy(false);
+      busyRef.current = false;
+      if (mountedRef.current) setBusy(false);
+    }
+  }
+  async function copyExtensionPath() {
+    if (!state.extensionPath) return;
+    const generation = ++actionGeneration.current;
+    try {
+      await copyRequest(state.extensionPath);
+      if (mountedRef.current && actionGeneration.current === generation) {
+        setPathCopied(true);
+        showToast(t('browser.extensionPathCopied'));
+      }
+    } catch {
+      if (mountedRef.current && actionGeneration.current === generation) {
+        setPathCopied(false);
+        showToast(t('browser.extensionPathCopyFailed'), 'danger');
+      }
+    }
+  }
+  async function revealExtensionFolder() {
+    if (!state.extensionPath) return;
+    const generation = ++actionGeneration.current;
+    try {
+      const outcome = await activateFileReference(state.extensionPath);
+      if (mountedRef.current && actionGeneration.current === generation && outcome === 'copied') {
+        setPathCopied(true);
+        showToast(t('browser.extensionPathCopied'));
+      }
+    } catch {
+      if (mountedRef.current && actionGeneration.current === generation) {
+        showToast(t('browser.openExtensionFolderFailed'), 'danger');
+      }
+    }
+  }
+  async function copyExtensionsAddress() {
+    const generation = ++actionGeneration.current;
+    try {
+      await copyRequest(chromeExtensionsUrl);
+      if (mountedRef.current && actionGeneration.current === generation) {
+        showToast(t('browser.extensionsAddressCopied'));
+      }
+    } catch {
+      if (mountedRef.current && actionGeneration.current === generation) {
+        showToast(t('browser.extensionsAddressCopyFailed'), 'danger');
+      }
     }
   }
   const [status, instructions] = error
@@ -249,11 +343,13 @@ function BrowserPairingRow() {
           : 'settings.connections.connecting'
       : action === 'repair'
         ? 'browser.repair'
-        : action === 'wait'
-          ? 'browser.pending'
-          : action === 'revoke'
-            ? 'browser.revoke'
-            : 'settings.connections.connect',
+        : action === 'approve'
+          ? 'browser.approve'
+          : action === 'wait'
+            ? 'browser.pending'
+            : action === 'revoke'
+              ? 'browser.revoke'
+              : 'settings.connections.connect',
   );
   const button = (
     <Button
@@ -266,6 +362,10 @@ function BrowserPairingRow() {
       {actionLabel}
     </Button>
   );
+  const loadTemplate = t(isMacPlatform() ? 'browser.installLoadMac' : 'browser.installLoadOther', {
+    extensionsUrl: '{extensionsUrl}',
+  });
+  const [loadBefore, loadAfter = ''] = loadTemplate.split('{extensionsUrl}');
   return (
     <>
       <SettingsListRow
@@ -274,12 +374,68 @@ function BrowserPairingRow() {
         description={status ? `${status} · ${scope}` : scope}
         ready={state.connected && !state.waiting}
         action={button}
-        onOpen={() => setDetails(true)}
+        onOpen={openDetails}
       />
       {details && (
-        <Drawer title={title} onClose={() => setDetails(false)}>
+        <Drawer title={title} className="browser-pairing-dialog" onClose={closeDetails}>
+          {toast}
           <p>{t('browser.scopeDetail')}</p>
-          <p>{instructions ?? status ?? t('browser.instructions')}</p>
+          <div className="browser-pairing-status">
+            <strong>{status ?? t('browser.unpaired')}</strong>
+            {instructions && <p>{instructions}</p>}
+          </div>
+          <ol className="browser-install-guide">
+            <li className="browser-install-step">
+              {state.extensionPath ? (
+                <>
+                  <span>{t('browser.installCopyStep')}</span>
+                  <div className="browser-path-box">
+                    <code className="browser-path-code">{state.extensionPath}</code>
+                    <div className="browser-path-actions">
+                      <Button
+                        variant="secondary"
+                        size="sm"
+                        onPress={() => void copyExtensionPath()}
+                      >
+                        {t(
+                          pathCopied ? 'browser.extensionPathCopied' : 'browser.copyExtensionPath',
+                        )}
+                      </Button>
+                      {nativeDesktop && (
+                        <Button
+                          variant="ghost"
+                          size="sm"
+                          onPress={() => void revealExtensionFolder()}
+                        >
+                          {t('browser.showInFinder')}
+                        </Button>
+                      )}
+                    </div>
+                  </div>
+                </>
+              ) : !loaded ? (
+                <span>{t('browser.installLoadingFolder')}</span>
+              ) : error === 'read' ? (
+                <span>{t('browser.installFolderUnavailable')}</span>
+              ) : (
+                <span>{t('browser.installMissingFolder')}</span>
+              )}
+            </li>
+            <li className="browser-install-step">
+              <span>
+                {loadBefore}
+                <button
+                  type="button"
+                  className="browser-inline-link"
+                  onClick={() => void copyExtensionsAddress()}
+                >
+                  {chromeExtensionsUrl}
+                </button>
+                {loadAfter}
+              </span>
+            </li>
+            <li>{t('browser.installPairStep')}</li>
+          </ol>
           <div className="channel-detail-footer">{button}</div>
         </Drawer>
       )}
@@ -882,7 +1038,15 @@ export function ConnectionsPanel({
       );
     if (!signedIn(item) && management) {
       return (
-        <ConnectionState app={app} title={app.name} description={app.description}>
+        <ConnectionState
+          app={app}
+          title={app.name}
+          description={
+            item.state === 'reauthorization_required'
+              ? t('connection.managedAuthorizationRejected')
+              : app.description
+          }
+        >
           <PluginSurface
             item={management}
             session={session}

@@ -4,7 +4,7 @@ import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import test from 'node:test';
 import { createRuntimeHost } from '../../apps/runtime-service/dist/harnesses.js';
-import { runHarnessInference } from '@hh/execution';
+import { runHarnessInference } from '@hi-harness/execution';
 import { createRuntimeModelSettings } from '../../packages/runtime/dist/index.js';
 import { openSqliteStorage } from '../../plugins/storage/sqlite/dist/index.js';
 import { piCli } from '../fixtures/pi-cli.mjs';
@@ -62,7 +62,8 @@ test('stock Pi titles use the opening profile credential and expose no native to
         hostId: 'host',
         kind: 'pi',
         principalId: 'owner',
-        historySidechat: true,
+        sidechat: true,
+        nativeHistory: true,
         driver: { kind: 'pi', options: { ...piCli, cwd } },
       },
     ],

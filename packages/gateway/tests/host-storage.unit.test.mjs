@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { randomBytes } from 'node:crypto';
 import { Readable } from 'node:stream';
 import { describe, it } from 'node:test';
-import { ApplicationError } from '@hh/contracts';
+import { ApplicationError } from '@hi-harness/contracts';
 import { createHostStorageHandler, hostStoragePath, startGateway } from '../dist/index.js';
 
 function createMockRequest({

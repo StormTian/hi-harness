@@ -2,7 +2,7 @@ import { FeedbackToast } from '../../ui/result-toast.js';
 import { t } from '../../i18n/locale.js';
 import { LoadingLabel } from '../../ui/loading.js';
 import { useEffect, useState } from 'react';
-import type { ComputerUseAppGrant } from '@hh/contracts';
+import type { ComputerUseAppGrant } from '@hi-harness/contracts';
 import { client } from '../../host/chat-client.js';
 import { SettingsFormCopy, SettingsFormRow } from './settings-form-row.js';
 

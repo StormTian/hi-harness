@@ -14,7 +14,7 @@ import {
   type PetSequence,
   type PetAction,
   type PetCatalogItem,
-} from '@hh/contracts';
+} from '@hi-harness/contracts';
 import { petAssetURL } from './pet-client.js';
 import { petPoseAt } from './pet-playback.js';
 

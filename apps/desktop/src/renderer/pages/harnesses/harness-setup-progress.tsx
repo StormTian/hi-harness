@@ -1,5 +1,5 @@
 import { useSyncExternalStore } from 'react';
-import type { RuntimeKind } from '@hh/contracts';
+import type { RuntimeKind } from '@hi-harness/contracts';
 import { desktopIdentity } from '../../host/account-client.js';
 import { client } from '../../host/chat-client.js';
 import { t } from '../../i18n/locale.js';

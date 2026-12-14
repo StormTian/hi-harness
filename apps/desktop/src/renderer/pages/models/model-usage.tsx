@@ -21,8 +21,8 @@ import {
   type ModelUsageReport,
   type ModelUsageTotals,
   type ModelUsageGroup,
-} from '@hh/contracts';
-import { sumUsageTotals } from '@hh/model-usage/totals';
+} from '@hi-harness/contracts';
+import { sumUsageTotals } from '@hi-harness/model-usage/totals';
 import { client } from '../../host/chat-client.js';
 import './model-usage.css';
 import { DateInput } from '../../ui/date-input.js';

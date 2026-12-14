@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { ApplicationError } from '@hh/contracts';
+import { ApplicationError } from '@hi-harness/contracts';
 import { parseMemoryConfiguration } from '../dist/config.js';
 import { recallMemory } from '../dist/retrieval.js';
 

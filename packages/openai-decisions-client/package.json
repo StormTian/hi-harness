@@ -1,5 +1,5 @@
 {
-  "name": "@hh/openai-decisions-client",
+  "name": "@hi-harness/openai-decisions-client",
   "version": "0.0.0",
   "private": true,
   "type": "module",
@@ -17,10 +17,10 @@
     "typecheck": "tsc --build --pretty false"
   },
   "dependencies": {
-    "@hh/contracts": "workspace:*",
+    "@hi-harness/contracts": "workspace:*",
     "zod": "4.1.12",
-    "@hh/plugin-sdk": "workspace:*",
-    "@hh/prompts": "workspace:*",
-    "@hh/model-usage": "workspace:*"
+    "@hi-harness/plugin-sdk": "workspace:*",
+    "@hi-harness/prompts": "workspace:*",
+    "@hi-harness/model-usage": "workspace:*"
   }
 }

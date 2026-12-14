@@ -5,7 +5,7 @@ import { OverlayPresence } from '../../ui/overlay-presence.js';
 import { t } from '../../i18n/locale.js';
 import { LoadingLabel } from '../../ui/loading.js';
 import { useEffect, useRef, useState, type DragEvent } from 'react';
-import type { SkillPackage, SkillSummary } from '@hh/client-sdk';
+import type { SkillPackage, SkillSummary } from '@hi-harness/client-sdk';
 import { client } from '../../host/chat-client.js';
 import { Drawer } from '../../ui/components.js';
 import { UiEmptyState } from '../../ui/ui-empty-state.js';
@@ -20,9 +20,11 @@ function sourceLabel(id: string) {
   return synced?.id === id ? synced.label : id;
 }
 function skillDescription(skill: SkillSummary) {
-  return skill.source === 'builtin' && skill.name === 'hh-goal'
-    ? t('settings.skills.goalSkillDescription')
-    : skill.description;
+  if (skill.source === 'builtin' && skill.name === 'hh-goal')
+    return t('settings.skills.goalSkillDescription');
+  if (skill.source === 'builtin' && skill.name === 'hh-troubleshoot')
+    return t('settings.skills.troubleshootSkillDescription');
+  return skill.description;
 }
 const maxSkillBytes = 1024 * 1024;
 

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { createMemoryService } from '@hh/memory/generation';
+import { createMemoryService } from '@hi-harness/memory/generation';
 import { createMemoryProcessing } from '../dist/bootstrap/memory/memory-processing.js';
 
 const context = {

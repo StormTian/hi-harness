@@ -44,7 +44,7 @@ import {
   type InstallableHarnessKind,
   type RuntimeKind,
   type RuntimeModelSelection,
-} from '@hh/contracts';
+} from '@hi-harness/contracts';
 import { desktopIdentity } from '../../host/account-client.js';
 import { client, runtimeConnection } from '../../host/chat-client.js';
 import { Drawer, Icon } from '../../ui/components.js';
@@ -52,7 +52,7 @@ import { createPortal } from 'react-dom';
 import { RuntimeModelList } from '../models/runtime-models.js';
 import { SettingsFormDialog } from '../settings/settings-form-dialog.js';
 import { SettingsListRow } from '../settings/settings-list-row.js';
-import type { CodexCliAvailability, CodexLoginStatus } from '@hh/contracts';
+import type { CodexCliAvailability, CodexLoginStatus } from '@hi-harness/contracts';
 import { codexReleaseLabel, codexStatusSummary } from './codex-status.js';
 
 export const harnessLabels = {

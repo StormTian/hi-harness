@@ -1,4 +1,4 @@
-import { serveChannelWorker } from '@hh/plugin-sdk/channel-worker';
+import { serveChannelWorker } from '@hi-harness/plugin-sdk/channel-worker';
 import type { FeishuIdentity } from './cli.js';
 import { collectDocs } from './docs.js';
 import { collectMail } from './mail.js';

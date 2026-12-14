@@ -6,7 +6,7 @@ import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { loadInstalledPlugins } from '@hh/plugin-sdk';
+import { loadInstalledPlugins } from '@hi-harness/plugin-sdk';
 import { readConfig, startRuntimeService } from '../../apps/runtime-service/dist/index.js';
 import { runtimeMemoryConfiguration } from '../../apps/runtime-service/dist/launch/memory-configuration.js';
 import {

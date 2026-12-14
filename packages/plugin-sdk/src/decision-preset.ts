@@ -1,4 +1,4 @@
-import type { DesktopDecisionContribution } from '@hh/contracts';
+import type { DesktopDecisionContribution } from '@hi-harness/contracts';
 
 /** Resolve a saved alias against installed providers, retaining explicitly configured models. */
 export function resolveDecisionPreset<T extends { provider: string; model?: unknown }>(

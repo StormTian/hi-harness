@@ -8,6 +8,7 @@ export type ErrorCode =
   | 'local_data_conflict'
   | 'codex_thread_busy'
   | 'sidechat_running'
+  | 'sidechat_model_required'
   | 'cursor_expired'
   | 'unavailable'
   | 'unknown_outcome'

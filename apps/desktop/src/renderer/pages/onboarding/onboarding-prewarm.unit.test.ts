@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test, { after, before } from 'node:test';
 import { setImmediate } from 'node:timers/promises';
-import { runtimeKinds, type ChatProfile, type RuntimeKind } from '@hh/contracts';
+import { runtimeKinds, type ChatProfile, type RuntimeKind } from '@hi-harness/contracts';
 
 const originalWindow = Object.getOwnPropertyDescriptor(globalThis, 'window');
 const originalBroadcastChannel = Object.getOwnPropertyDescriptor(globalThis, 'BroadcastChannel');

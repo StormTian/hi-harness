@@ -1,6 +1,11 @@
 import { isDeepStrictEqual } from 'node:util';
-import type { DecisionContext, DecisionInput, DecisionQuestion, DecisionTag } from '@hh/contracts';
-import { createPromptService } from '@hh/prompts';
+import type {
+  DecisionContext,
+  DecisionInput,
+  DecisionQuestion,
+  DecisionTag,
+} from '@hi-harness/contracts';
+import { createPromptService } from '@hi-harness/prompts';
 
 /** Compile a caller-owned snapshot; this does not read or modify goal/session state. */
 export async function compileDecisionContext(

@@ -1,5 +1,10 @@
-import type { MessageView, OutputMessage, OutputMessageQuery, RequestContext } from '@hh/contracts';
-import { dataScopeKey } from '@hh/contracts';
+import type {
+  MessageView,
+  OutputMessage,
+  OutputMessageQuery,
+  RequestContext,
+} from '@hi-harness/contracts';
+import { dataScopeKey } from '@hi-harness/contracts';
 import type { ConversationRows } from './conversation-rows.js';
 
 function visible(m: MessageView, query: OutputMessageQuery) {

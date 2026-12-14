@@ -1,4 +1,4 @@
-import { ChannelError, type JsonValue, type ToolDefinition } from '@hh/contracts';
+import { ChannelError, type JsonValue, type ToolDefinition } from '@hi-harness/contracts';
 import { z } from 'zod';
 import { mailbox, mailSendSchema } from './mail.js';
 

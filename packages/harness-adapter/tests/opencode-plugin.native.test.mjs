@@ -148,7 +148,10 @@ for (const mode of ['standalone', 'bridge'])
             npm: '@ai-sdk/openai-compatible',
             name: 'Synthetic',
             options: { baseURL, apiKey: 'synthetic' },
-            models: { fixture: { name: 'fixture', limit: { context: 32768, output: 1024 } } },
+            models: {
+              fixture: { name: 'fixture', limit: { context: 32768, output: 1024 } },
+              alternate: { name: 'alternate', limit: { context: 32768, output: 1024 } },
+            },
           },
         },
         permission: { '*': 'deny', probe: 'allow' },
@@ -217,7 +220,10 @@ for (const mode of ['standalone', 'bridge'])
           })),
         );
         if (bridge) h.mount(extension);
-        const session = await h.createConversation();
+        const options = bridge
+          ? { purpose: 'sidechat', model: { id: 'fixture', provider: 'fixture' } }
+          : {};
+        const session = await h.createConversation(options);
         const result = await h.run(session.id, 'Call probe and return its nonce.');
         assert.equal(result.status, 'completed');
         assert.equal(result.text, nonce);
@@ -273,12 +279,29 @@ for (const mode of ['standalone', 'bridge'])
             }),
           );
           h.mount(extension);
-          await h.resumeSession(session);
+          await h.resumeSession(session, options);
           const recalled = await h.run(session.id, 'Recall the previous nonce.');
           assert.equal(recalled.status, 'completed');
           assert.equal(recalled.text, nonce);
-          await verifyNativeFailures(h, session.id, fault);
           await h.closeSession(session.id);
+
+          const nextOptions = { ...options, model: { id: 'alternate', provider: 'fixture' } };
+          await assert.rejects(
+            h.continueConversation(session.nativeId, { ...nextOptions, toolNames: [] }),
+            /configuration mismatch/,
+          );
+          const switched = await h.continueConversation(session.nativeId, nextOptions);
+          const next = await h.run(switched.id, 'Recall the previous nonce with the new model.');
+          assert.equal(switched.nativeId, session.nativeId);
+          assert.equal(next.status, 'completed');
+          assert.equal(next.text, nonce);
+          assert.ok(
+            requests.some(
+              (body) => body.model === 'alternate' && JSON.stringify(body.messages).includes(nonce),
+            ),
+          );
+          await verifyNativeFailures(h, switched.id, fault);
+          await h.closeSession(switched.id);
         }
       } catch (error) {
         throw new Error(output, { cause: error });

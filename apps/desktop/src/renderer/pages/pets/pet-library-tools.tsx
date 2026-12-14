@@ -5,7 +5,7 @@ import { petText } from './pet-text.js';
 import { desktopLanguage, t } from '../../i18n/locale.js';
 import { LoadingLabel } from '../../ui/loading.js';
 import { useEffect, useRef, useState } from 'react';
-import { petZipMaxBytes, type PetCatalogItem } from '@hh/contracts';
+import { petZipMaxBytes, type PetCatalogItem } from '@hi-harness/contracts';
 import { client } from '../../host/chat-client.js';
 import { desktopIdentity } from '../../host/account-client.js';
 import { petBridge, type PetState } from './pet-client.js';

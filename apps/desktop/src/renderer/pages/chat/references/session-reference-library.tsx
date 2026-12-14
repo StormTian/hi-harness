@@ -3,7 +3,7 @@ import { referenceDisplayTitle } from '../messages/message-references.js';
 import { desktopLanguage, t } from '../../../i18n/locale.js';
 import { Fragment, useEffect, useRef, useState } from 'react';
 import { Checkbox } from '@heroui/react/checkbox';
-import type { SessionReferenceSource } from '@hh/contracts';
+import type { SessionReferenceSource } from '@hi-harness/contracts';
 import { Drawer, Icon } from '../../../ui/components.js';
 import { UiSearchField } from '../../../ui/ui-search-field.js';
 import {

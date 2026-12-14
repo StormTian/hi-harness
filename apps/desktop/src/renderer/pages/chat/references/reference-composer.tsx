@@ -7,7 +7,7 @@ import {
   type KeyboardEvent,
   type Ref,
 } from 'react';
-import type { MessageReference } from '@hh/contracts';
+import type { MessageReference } from '@hi-harness/contracts';
 import {
   referenceClipboardText,
   referenceDeleteRange,

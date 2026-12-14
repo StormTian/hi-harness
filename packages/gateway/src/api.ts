@@ -3,10 +3,10 @@ import type {
   AccountLoginResult,
   GatewayStatus,
   RequestContext,
-} from '@hh/contracts';
-import type { ConversationService } from '@hh/conversations';
-import type { PluginHost } from '@hh/plugin-sdk';
-import type { AgentDirectory, AccountAuthentication } from '@hh/identity';
+} from '@hi-harness/contracts';
+import type { ConversationService } from '@hi-harness/conversations';
+import type { PluginHost } from '@hi-harness/plugin-sdk';
+import type { AgentDirectory, AccountAuthentication } from '@hi-harness/identity';
 
 export interface GatewayOptions {
   host: string;
@@ -19,13 +19,15 @@ export interface GatewayOptions {
 }
 
 export interface GatewayDependencies {
-  outputs?: import('@hh/contracts').OutputService;
+  outputs?: import('@hi-harness/contracts').OutputService;
   attentionReads?: Pick<
-    ReturnType<typeof import('@hh/notifications').createAttentionReadReceipts>,
+    ReturnType<typeof import('@hi-harness/notifications').createAttentionReadReceipts>,
     'annotate' | 'subscribe'
   >;
   conversations: ConversationService;
-  readAttention?(context: RequestContext): Promise<import('@hh/contracts').AttentionSnapshot>;
+  readAttention?(
+    context: RequestContext,
+  ): Promise<import('@hi-harness/contracts').AttentionSnapshot>;
   authenticate(token: string, agentId?: string): Promise<RequestContext>;
   agents?: AgentDirectory;
   accounts?: AccountAuthentication;
@@ -46,10 +48,10 @@ export interface GatewayDependencies {
     input: { conversationId: string; clientMessageId: string; text: string },
     action: 'install' | 'update' | 'uninstall',
   ): Promise<void>;
-  pets?: import('@hh/plugin-sdk').PetCatalogPort;
+  pets?: import('@hi-harness/plugin-sdk').PetCatalogPort;
   resolvePetArchive?(
     context: RequestContext,
-    reference: import('@hh/contracts').PetReleaseReference,
+    reference: import('@hi-harness/contracts').PetReleaseReference,
   ): Promise<{ bytes: Uint8Array; pluginId: string; version: string }>;
   /** Explicit admin decision; ordinary authenticated callers do not inherit management access. */
   authorizePluginManagement?(context: RequestContext): Promise<void>;

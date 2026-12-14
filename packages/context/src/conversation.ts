@@ -1,11 +1,11 @@
-import { observePreparation, observePreparationSync } from '@hh/observability';
+import { observePreparation, observePreparationSync } from '@hi-harness/observability';
 import { trace, SpanStatusCode, type Span } from '@opentelemetry/api';
 import { createHash, randomUUID } from 'node:crypto';
 import { dirname, join } from 'node:path';
-import { eventIdFromRequestId } from '@hh/contracts/event-id';
-import { prepareAgentWorkspace, readLocalConfigText, readOptionalTextFile } from '@hh/fs';
-import { createPromptService } from '@hh/prompts';
-import { enabledSkills, type Skill } from '@hh/skills';
+import { eventIdFromRequestId } from '@hi-harness/contracts/event-id';
+import { prepareAgentWorkspace, readLocalConfigText, readOptionalTextFile } from '@hi-harness/fs';
+import { createPromptService } from '@hi-harness/prompts';
+import { enabledSkills, type Skill } from '@hi-harness/skills';
 import { ensureMemory, isCurrentAgentDefault, memoryFiles, memoryMaxChars } from './memory.js';
 import { readEnterpriseContext } from './enterprise-context.js';
 import { restoredHistory, restoredHistoryMaxChars, writeTranscript } from './transcript.js';
@@ -37,7 +37,7 @@ import {
   type MessageView,
   type RequestContext,
   type RunTrigger,
-} from '@hh/contracts';
+} from '@hi-harness/contracts';
 
 export function goalEventMaterial(batch: DecidedEventsBatch & { summary?: string }): string {
   const events = batch.events.map(({ event }) => ({
@@ -55,7 +55,7 @@ async function observeAction<T>(
 ): Promise<T> {
   let span: Span | undefined;
   try {
-    span = trace.getTracer('@hh/context').startSpan('conversation.context.' + name);
+    span = trace.getTracer('@hi-harness/context').startSpan('conversation.context.' + name);
   } catch {
     /* Observation is optional. */
   }
@@ -92,7 +92,6 @@ export async function compileConversationContext(
     /** Trusted runtime-selected skill source. */
     additionalSkillWorkspace?: string;
     goalContext?: GoalContext;
-    goalProgressReminder?: boolean;
     activeGoals?: readonly { goalId: string; title: string; description: string }[];
     /** Main session only: this conversation's open Tasks, conversation-owned human Tasks, and Goals with due Tasks. */
     taskBoard?: {
@@ -237,7 +236,6 @@ export async function compileConversationContext(
   } = snapshot;
   const {
     goalPrompt,
-    progressReminder,
     goalContinuation,
     messageReminder,
     pendingHumanInputs,
@@ -271,9 +269,6 @@ export async function compileConversationContext(
       activeGoals?.text,
       taskBoard ? `<system-reminder>\n${taskBoard.trim()}\n</system-reminder>` : undefined,
       goalPrompt ? `<system-reminder>\n${goalPrompt.text}\n</system-reminder>` : undefined,
-      progressReminder
-        ? `<system-reminder>\n${progressReminder.text.trim()}\n</system-reminder>`
-        : undefined,
       turn.text,
     ]
       .filter(Boolean)
@@ -285,7 +280,6 @@ export async function compileConversationContext(
     continuation: [
       hostReminder([
         goalContinuation,
-        progressReminder?.text.trim(),
         eventMaterial,
         reminder?.text.trim(),
         personaReminder?.text.trim(),
@@ -682,7 +676,7 @@ export async function compileConversationContext(
     const recipient = input.goalContext
       ? `Goal Session「${input.goalContext.goal.title}」 · Goal ID: ${input.goalContext.goal.goalId} · Conversation ID: ${input.conversation.conversationId}`
       : `${input.conversation.purpose === 'goal' ? 'Goal Session' : 'Main Session'} · Conversation ID: ${input.conversation.conversationId}`;
-    const [{ goalPrompt, progressReminder, goalContinuation }, inputLabel, incoming, queuedPrompt] =
+    const [{ goalPrompt, goalContinuation }, inputLabel, incoming, queuedPrompt] =
       await Promise.all([
         goalState,
         input.trigger.steering
@@ -776,7 +770,6 @@ export async function compileConversationContext(
         : '';
     return {
       goalPrompt,
-      progressReminder,
       goalContinuation,
       messageReminder,
       pendingHumanInputs,
@@ -785,19 +778,12 @@ export async function compileConversationContext(
     };
   }
   async function renderGoalState() {
-    const [goalPrompt, progressReminder, delta] = await Promise.all([
+    const [goalPrompt, delta] = await Promise.all([
       input.goalContext
         ? createPromptService().render({
             id: 'goal.session',
             version: '1.3.0',
             variables: { goal: renderGoalContext(input.goalContext, { now, timezone }) },
-          })
-        : undefined,
-      goalSnapshot && input.goalProgressReminder && !previousGoal && !input.trigger.steering
-        ? createPromptService().render({
-            id: 'goal.progress-reminder',
-            version: '1.1.0',
-            variables: {},
           })
         : undefined,
       goalChanges
@@ -818,7 +804,7 @@ export async function compileConversationContext(
           ? `Current hi harness state: ${input.trigger.steering ? 'No reliable baseline for this addition. The snapshot alone does not indicate an edit.' : 'Initial or rebuilt snapshot. It does not by itself indicate a change.'}\n${goalPrompt.text}`
           : undefined
         : delta?.text;
-    return { goalPrompt, progressReminder, goalContinuation };
+    return { goalPrompt, goalContinuation };
   }
   async function restoreHistory() {
     // Only used when the native session is new; a live session already holds this history.

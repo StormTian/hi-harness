@@ -1,4 +1,4 @@
-import type { OAuthProvider } from '@hh/plugin-sdk';
+import type { OAuthProvider } from '@hi-harness/plugin-sdk';
 
 export interface SecretStore {
   read(key: string): Promise<string | null>;

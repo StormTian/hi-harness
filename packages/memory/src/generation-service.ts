@@ -1,17 +1,17 @@
-import type { ModelUsageService } from '@hh/model-usage';
+import type { ModelUsageService } from '@hi-harness/model-usage';
 import {
   readOptionalTextFile,
   removePrivateFile,
   updatePrivateTextFile,
   writePrivateTextFile,
-} from '@hh/fs';
-import { ApplicationError, type RequestContext } from '@hh/contracts';
-import { createLogger } from '@hh/observability';
-import { createPromptService } from '@hh/prompts';
+} from '@hi-harness/fs';
+import { ApplicationError, type EventRecord, type RequestContext } from '@hi-harness/contracts';
+import { createLogger } from '@hi-harness/observability';
+import { createPromptService } from '@hi-harness/prompts';
 import { randomUUID } from 'node:crypto';
 import { dirname, join, relative, resolve as resolvePath, sep } from 'node:path';
 import { z } from 'zod';
-import type { StorageService, StorageTransaction, StoredRecord } from '@hh/storage';
+import type { StorageService, StorageTransaction, StoredRecord } from '@hi-harness/storage';
 import {
   manualSchema,
   adjudicationResultSchema,
@@ -152,6 +152,47 @@ function recentUserSources(sources: readonly MemorySource[]): MemorySource[] {
     if (selected.length === 40) break;
   }
   return selected;
+}
+
+/** Mixed evidence can carry private or Goal-only context into an otherwise public fact. */
+function followupSource(
+  memory: MemoryDocument,
+  state: MemoryState,
+  now: number,
+  direct: (source: MemorySource) => boolean,
+) {
+  if (
+    (memory.type !== 'observation' && memory.type !== 'user') ||
+    memory.origin !== 'memory-compress' ||
+    memory.applicability !== 'user' ||
+    memory.certainty !== 'confirmed' ||
+    (memory.confidence !== undefined && memory.confidence < 0.8) ||
+    memory.uncertainty ||
+    (memory.validFrom && Date.parse(memory.validFrom) > now) ||
+    (memory.validTo && Date.parse(memory.validTo) <= now) ||
+    state.removed[memory.memoryId] ||
+    state.superseded[memory.memoryId] ||
+    state.conflicts.some(({ memoryIds }) => memoryIds.includes(memory.memoryId)) ||
+    !memory.sources.every((source) =>
+      memory.type === 'user'
+        ? direct(source) && source.sourceId.startsWith('message:')
+        : source.role === 'event' &&
+          source.origin === 'event' &&
+          source.sourceId.startsWith('event:') &&
+          !source.goalId &&
+          !source.conversationId &&
+          source.sourceConversation?.kind !== 'direct',
+    )
+  )
+    return;
+
+  let last: MemorySource | undefined;
+  for (const { sourceId, quote } of memory.evidence) {
+    const source = memory.sources.find((item) => item.sourceId === sourceId);
+    if (!source || !quote.trim()) return;
+    if (!last || Date.parse(source.sourceTime) > Date.parse(last.sourceTime)) last = source;
+  }
+  return last;
 }
 
 function compactExistingContext(
@@ -840,6 +881,86 @@ export function createMemoryService(
         await flushWiki(context);
       }
     },
+    async recentFollowupSources(context, conversationId) {
+      return storage.transaction(context, async (tx) => {
+        const state = (await tx.get<MemoryState>('memory-state', 'current'))?.value ?? emptyState();
+        const direct = (source: MemorySource) =>
+          source.conversationId === conversationId &&
+          !source.goalId &&
+          source.role === 'user' &&
+          source.origin === 'session' &&
+          source.preferenceEligible === true &&
+          !state.retiredPreferenceSources?.includes(source.sourceId) &&
+          !state.retiredPreferenceEvidence?.includes(fingerprint([source.sourceId, source.text]));
+        const messages = (state.attentionSources ?? [])
+          .filter(direct)
+          .map(({ sourceId, text, sourceTime }) => ({ sourceId, text, createdAt: sourceTime }));
+
+        // A missing index must never turn an event into a full document scan.
+        if (!tx.wikiPage) return messages;
+        const query = {
+          limit: 8,
+          offset: 0,
+          includeCounts: false,
+          superseded: Object.keys(state.superseded),
+        };
+        const observationsPage = await tx.wikiPage({ ...query, type: 'observation' });
+        const userPage = await tx.wikiPage({ ...query, type: 'user' });
+        const documents = await tx.getMany<MemoryDocument>('memory-documents', [
+          ...observationsPage.ids,
+          ...userPage.ids,
+        ]);
+        const now = Date.now();
+        const covered = new Set<string>();
+        const checks = [];
+        const candidates = [];
+        for (const { value: memory } of documents) {
+          const source = followupSource(memory, state, now, direct);
+          if (memory.type === 'user') {
+            // Use a check once, with its current wording. Earlier quotes remain in the Wiki.
+            if (!memory.checkScope) continue;
+            for (const ref of memory.evidence) covered.add(ref.sourceId);
+            if (source)
+              checks.push({
+                checkScope: memory.checkScope,
+                sourceId: source.sourceId,
+                text: memory.content,
+                createdAt: source.sourceTime,
+                memoryId: memory.memoryId,
+              });
+          } else if (source) candidates.push({ source, memory });
+        }
+        const personal = [...messages.filter((m) => !covered.has(m.sourceId)), ...checks];
+        if (!candidates.length) return personal;
+
+        // Older event memories do not retain routing targets. Check every contributing event.
+        const ids = candidates.flatMap(({ memory }) =>
+          memory.sources.map(({ sourceId }) => sourceId.slice('event:'.length)),
+        );
+        const events = await tx.getMany<EventRecord>('events', [...new Set(ids)]);
+        const originals = new Map(events.map(({ id, value }) => ['event:' + id, value]));
+        const observations = candidates
+          .filter(({ memory }) =>
+            memory.sources.every(({ sourceId, sourceConversation }) => {
+              const record = originals.get(sourceId);
+              if (!record) return sourceConversation?.kind === 'group';
+              const target = record.received.event.target;
+              if (target && (target.type !== 'main_session' || target.id !== conversationId))
+                return false;
+              return !record.evaluation?.decisions.some(
+                (d) => d.target.type === 'goal_session' && (d.tag === 'do' || d.tag === 'wait'),
+              );
+            }),
+          )
+          .map(({ memory, source }) => ({
+            sourceId: source.sourceId,
+            text: memory.content,
+            createdAt: source.sourceTime,
+            memoryId: memory.memoryId,
+          }));
+        return [...personal, ...observations];
+      });
+    },
     async scopedPreferences(context, triggerText) {
       return storage.transaction(context, async (tx) => {
         const state = (await tx.get<MemoryState>('memory-state', 'current'))?.value;
@@ -1039,6 +1160,9 @@ export function createMemoryService(
           { rule: EvaluatedPreference; requestedTarget: string | null }
         >();
         const proposalKeys = new Set<string>();
+        // Candidates whose quotes cannot be found in their sources; the rest of the batch still counts.
+        const ungrounded = new Set<string>();
+        let grounded = 0;
         const removedTarget = (path: string) => {
           const doc = operations?.docs.get(path);
           return doc && forgottenIds.has(doc.memoryId);
@@ -1057,7 +1181,8 @@ export function createMemoryService(
             operations?.byKey.delete(key);
             continue;
           }
-          if (proposalKeys.has(key) || all.has(key)) throw new Error('memory_duplicate_key');
+          if (proposalKeys.has(key) || ungrounded.has(key) || all.has(key))
+            throw new Error('memory_duplicate_key');
           if (memory.type === 'experience') {
             if (memory.certainty === 'inferred')
               throw new Error('memory_experience_must_not_be_inferred');
@@ -1081,14 +1206,27 @@ export function createMemoryService(
             Date.parse(memory.validFrom) > Date.parse(memory.validTo)
           )
             throw new Error('memory_invalid_time_interval');
-          const evidence = memory.evidence.flatMap((ref) => {
-            for (const source of evidenceSources) {
-              if (source.sourceId !== ref.sourceId) continue;
+          const evidence: { sourceId: string; quote: string }[] = [];
+          const cited = memory.evidence.every((ref) =>
+            evidenceSources.some((source) => {
+              if (source.sourceId !== ref.sourceId) return false;
               const quotes = groundQuote(ref.quote, source.text);
-              if (quotes) return quotes.map((quote) => ({ sourceId: ref.sourceId, quote }));
-            }
-            throw new Error('memory_invalid_evidence');
-          });
+              for (const quote of quotes ?? []) evidence.push({ sourceId: ref.sourceId, quote });
+              return Boolean(quotes);
+            }),
+          );
+          if (!cited) {
+            ungrounded.add(key);
+            skipped++;
+            operations?.byKey.delete(key);
+            log.warn('memory_generation.candidate_evidence_ungrounded', {
+              batchId: batch.batchId,
+              candidateKey: key,
+              type: memory.type,
+            });
+            continue;
+          }
+          grounded++;
           const usesHistory = memory.evidence.some(
             (ref) => !batch.sources.some((s) => s.sourceId === ref.sourceId),
           );
@@ -1141,6 +1279,8 @@ export function createMemoryService(
             confidence: operations ? proposal.confidence! : initialConfidence(proposal),
           });
         }
+        // A batch with no citable candidate is a broken answer; retry it as a whole.
+        if (ungrounded.size && !grounded) throw new Error('memory_invalid_evidence');
 
         const accepted: (MemoryCandidate & { key: string; importance?: MemoryImportance })[] = [];
         const assessments: {
@@ -1573,7 +1713,10 @@ export function createMemoryService(
         const conflicts = [
           ...result.conflicts.filter((conflict) =>
             conflict.memoryIds.every(
-              (id) => !automatic.has(id) && (!proposalKeys.has(id) || acceptedKeys.has(id)),
+              (id) =>
+                !automatic.has(id) &&
+                !ungrounded.has(id) &&
+                (!proposalKeys.has(id) || acceptedKeys.has(id)),
             ),
           ),
           ...adjudicatedConflicts,

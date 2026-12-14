@@ -1,5 +1,5 @@
-import { ApplicationError, type JsonValue } from '@hh/contracts';
-import type { PluginDefinition, PluginRegistration } from '@hh/plugin-sdk';
+import { ApplicationError, type JsonValue } from '@hi-harness/contracts';
+import type { PluginDefinition, PluginRegistration } from '@hi-harness/plugin-sdk';
 
 function object(value: JsonValue): Record<string, JsonValue> {
   if (!value || typeof value !== 'object' || Array.isArray(value))

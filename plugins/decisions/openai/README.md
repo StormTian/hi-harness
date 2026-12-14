@@ -1,4 +1,4 @@
-# @hh/decision-openai
+# @hi-harness/decision-openai
 
 通过 OpenAI `/v1/decisions` 和 `gpt-6-luna` 将现有 DecisionContext 转为 choice 问题，路由题沿用 `decision.criteria@1.0.0`，记忆题使用 `decision.criteria@1.3.0` 的 record/trash 选项。默认端点为官方地址；endpoint、token、headers 和 timeoutMs 由宿主提供。
 

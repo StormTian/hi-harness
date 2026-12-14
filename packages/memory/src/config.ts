@@ -1,6 +1,6 @@
 import path from 'node:path';
 import { z } from 'zod';
-import type { ChunkingOptions } from '@hh/contracts';
+import type { ChunkingOptions } from '@hi-harness/contracts';
 import type {
   MemoryConfiguration,
   GraphLlmConfiguration,

@@ -1,14 +1,14 @@
 import { spawn, type ChildProcess } from 'node:child_process';
 import { homedir, hostname, userInfo } from 'node:os';
 import { join } from 'node:path';
-import type { NativeCliActionResult, NativeCliSetupStatus } from '@hh/contracts';
+import type { NativeCliActionResult, NativeCliSetupStatus } from '@hi-harness/contracts';
 import {
   listDirectories,
   listRegularFiles,
   readOptionalTextFile,
   withPrivateTempDirectory,
-} from '@hh/fs';
-import { createHarness } from '@hh/harness-adapter';
+} from '@hi-harness/fs';
+import { createHarness } from '@hi-harness/harness-adapter';
 import { localHarnessEnvironment } from '../launch/environment.js';
 
 type DiscoveredEntry = { command: string; args: string[]; version: string };

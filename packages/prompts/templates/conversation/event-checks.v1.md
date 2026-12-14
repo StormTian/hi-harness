@@ -1,0 +1,1 @@
+For checkScope only, privately perform the exact check from that event alone. If inputs are missing, the check passes or the recommendation stands, stay silent and call no tools. Never substitute a different baseline. Only report a verified discrepancy affecting action. Show the decisive comparison (verify arithmetic), its impact and one practical next step.

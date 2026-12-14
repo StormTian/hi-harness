@@ -6,9 +6,9 @@ import {
   pluginUpdateCommand,
   type PluginUpdateResult,
   type RequestContext,
-} from '@hh/contracts';
-import type { ConversationService } from '@hh/conversations';
-import type { PluginHost } from '@hh/plugin-sdk';
+} from '@hi-harness/contracts';
+import type { ConversationService } from '@hi-harness/conversations';
+import type { PluginHost } from '@hi-harness/plugin-sdk';
 
 function updateReceipt(results: PluginUpdateResult[], zh: boolean) {
   if (!results.length)

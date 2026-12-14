@@ -1,43 +1,31 @@
-import type {
-  OutputService,
-  RequestContext,
-  Task,
-  ToolOrigin,
-  ToolInvocation,
-} from '@hh/contracts';
-import type { SqliteStorageHandle } from '@hh/storage';
-import { fileModifiedAt } from '@hh/fs';
+import type { RequestContext, ToolInvocation } from '@hi-harness/contracts';
+import type { SqliteStorageHandle } from '@hi-harness/storage';
+import { fileModifiedAt } from '@hi-harness/fs';
 import {
   CorruptPairingFileError,
   readPairingFile,
   resetCorruptPairingFile,
 } from './pairing-file.js';
 import type { BrowserOperations } from './operations.js';
+import { disconnectBrowserActivity } from './activity.js';
 import type { createBrowserCompanion } from './companion.js';
-import type { createBrowserActions } from './actions.js';
 
-type TaskEdit = { before: Task; task: Task; origin: ToolOrigin };
 type Ports = Omit<BrowserOperations, 'actions'> & {
   storage: Pick<SqliteStorageHandle, 'transaction' | 'tasks'>;
 };
 export const localChromeConnection = {
   open(root: string, ports: Ports, pairingFile: string) {
     let companion: ReturnType<typeof createBrowserCompanion> | undefined;
-    let journal: ReturnType<typeof createBrowserActions> | undefined;
     let loading: Promise<NonNullable<typeof companion>> | undefined;
     let startup: Promise<void> | undefined;
-    let authorizationRead: Promise<void> | undefined;
-    let restored = false;
     let failedAt: number | null | undefined;
     let closed = false;
-    const effects = new Set<Promise<void>>();
     function load() {
       return (loading ??= Promise.all([import('./companion.js'), import('./actions.js')])
         .then(([{ createBrowserCompanion }, { createBrowserActions }]) => {
-          journal ??= createBrowserActions(ports.storage);
           return (companion = createBrowserCompanion(
             root,
-            { ...ports, actions: journal },
+            { ...ports, actions: createBrowserActions(ports.storage) },
             pairingFile,
           ));
         })
@@ -52,24 +40,17 @@ export const localChromeConnection = {
         failedAt = undefined;
       }
       if (startup) return startup;
-      let publishAuthorization!: () => void;
-      authorizationRead = new Promise<void>((resolve) => {
-        publishAuthorization = resolve;
-      });
       startup = (async () => {
         const saved = await readPairingFile(pairingFile);
         if (saved && !closed) {
           const backend = await load();
-          if (!closed) await backend.restore(saved, publishAuthorization);
+          if (!closed) await backend.restore(saved);
         }
-        restored = true;
-      })()
-        .catch(async (e) => {
-          if (closed) return;
-          failedAt = (await fileModifiedAt(pairingFile))?.getTime() ?? null;
-          throw e;
-        })
-        .finally(publishAuthorization);
+      })().catch(async (e) => {
+        if (closed) return;
+        failedAt = (await fileModifiedAt(pairingFile))?.getTime() ?? null;
+        throw e;
+      });
       return startup;
     }
     return {
@@ -106,56 +87,23 @@ export const localChromeConnection = {
             await resetCorruptPairingFile(pairingFile);
             await restore(true);
           }
+          await disconnectBrowserActivity(ports.channels(), ctx).catch((error) =>
+            ports.maintenanceError?.(error),
+          );
           return;
         }
         await restore(true);
-        await companion?.revoke(ctx);
-      },
-      async taskReceiptKey(ctx: RequestContext, task: Task) {
-        if (restored && !companion?.state(ctx).authorized) return;
-        try {
-          // A normal output can race recovery. Its deduplication key only needs the indexed task link.
-          const { browserTaskReceiptKey } = await import('./actions.js');
-          return await browserTaskReceiptKey(ports.storage, ctx, task);
-        } catch (error) {
-          ports.maintenanceError?.(error);
-        }
-      },
-      taskEdited(
-        ctx: RequestContext,
-        edit: TaskEdit,
-        outputs: Pick<OutputService, 'request' | 'observePresence'>,
-      ) {
-        if (
-          closed ||
-          edit.origin.freshBackground ||
-          edit.task.worker !== 'agent' ||
-          !['done', 'awaiting_confirmation'].includes(edit.task.state) ||
-          (restored && !companion?.state(ctx).authorized)
-        )
-          return;
-        const effect = (async () => {
-          if (!restored) {
-            void restore().catch((error) => ports.maintenanceError?.(error));
-            await authorizationRead;
-          }
-          const backend = companion;
-          if (!journal || !backend?.state(ctx).authorized) return;
-          // Main already owns this task. Only broadcasting to a browser needs the live transport.
-          const { deliverBrowserTaskEdit } = await import('./actions.js');
-          await deliverBrowserTaskEdit(ctx, edit, journal, outputs, (owner, receipt) =>
-            backend.live.paired(owner) ? backend.taskChanged(owner, receipt) : Promise.resolve([]),
+        if (companion) await companion.revoke(ctx);
+        else
+          await disconnectBrowserActivity(ports.channels(), ctx).catch((error) =>
+            ports.maintenanceError?.(error),
           );
-        })().catch((e) => ports.maintenanceError?.(e));
-        effects.add(effect);
-        void effect.finally(() => effects.delete(effect));
       },
       async close() {
         closed = true;
         companion?.cancelRestore();
         await startup?.catch(() => {});
         await loading?.catch(() => {});
-        await Promise.all(effects);
         await companion?.close();
       },
     };

@@ -1,4 +1,4 @@
-import { ApplicationError, type AgentDefineProvider } from '@hh/contracts';
+import { ApplicationError, type AgentDefineProvider } from '@hi-harness/contracts';
 import type { CreateAgentDefineProviderInput } from './api.js';
 
 function freeze<T>(value: T): T {

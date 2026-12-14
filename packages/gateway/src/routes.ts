@@ -1,5 +1,5 @@
-import { withModelUsageSource } from '@hh/model-usage';
-import { isPrivateTempDirectoryError } from '@hh/fs';
+import { withModelUsageSource } from '@hi-harness/model-usage';
+import { isPrivateTempDirectoryError } from '@hi-harness/fs';
 import { createHash, timingSafeEqual } from 'node:crypto';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import {
@@ -10,7 +10,7 @@ import {
   channelSettingsChangeSchema,
   channelDiscoverySchema,
   type JsonValue,
-} from '@hh/contracts';
+} from '@hi-harness/contracts';
 import { createHostStorageHandler, hostStoragePath } from './host-storage.js';
 import { routeRuntime } from './runtime-routes.js';
 import { routeMemoryStore } from './memory-routes.js';
@@ -187,7 +187,7 @@ export function createApplicationHandler(services: GatewayServices, origin: () =
           request.method === 'POST'
             ? await services.backgroundBudget.update(
                 context,
-                (await body(request)) as import('@hh/contracts').BackgroundBudgetUpdate,
+                (await body(request)) as import('@hi-harness/contracts').BackgroundBudgetUpdate,
               )
             : await services.backgroundBudget.snapshot(context),
         );
@@ -224,7 +224,7 @@ export function createApplicationHandler(services: GatewayServices, origin: () =
               ? {
                   source: url.searchParams.get(
                     'source',
-                  ) as import('@hh/contracts').ModelUsageSource,
+                  ) as import('@hi-harness/contracts').ModelUsageSource,
                 }
               : {}),
           }),

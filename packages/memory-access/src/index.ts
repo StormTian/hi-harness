@@ -5,9 +5,9 @@ import {
   type JsonValue,
   type RequestContext,
   type PromptMemoryRecall,
-} from '@hh/contracts';
-import { observePreparation } from '@hh/observability';
-import type { PluginDefinition } from '@hh/plugin-sdk';
+} from '@hi-harness/contracts';
+import { observePreparation } from '@hi-harness/observability';
+import type { PluginDefinition } from '@hi-harness/plugin-sdk';
 
 const autoRecallTimeoutMs = 3_000;
 

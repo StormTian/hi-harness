@@ -1,6 +1,6 @@
-import { captureHarnessPrompt, captureModelOutput } from '@hh/model-usage';
-import type { RequestContext } from '@hh/contracts';
-import { createLogger } from '@hh/observability';
+import { captureHarnessPrompt, captureModelOutput } from '@hi-harness/model-usage';
+import type { RequestContext } from '@hi-harness/contracts';
+import { createLogger } from '@hi-harness/observability';
 import type {
   CompatibleLlmConfiguration,
   GraphLlmConfiguration,

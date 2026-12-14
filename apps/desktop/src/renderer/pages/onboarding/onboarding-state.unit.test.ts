@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import type { AccountSessionView } from '@hh/contracts';
+import type { AccountSessionView } from '@hi-harness/contracts';
 import { onboardingApplications, onboardingKey, readOnboarding } from './onboarding-state.js';
 
 test('setup offers Windows notifications before the first connection only when both host and catalog support it', () => {

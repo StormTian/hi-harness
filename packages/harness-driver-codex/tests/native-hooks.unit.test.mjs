@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { createCodexPlugin } from '@hh/harness-driver-codex';
+import { createCodexPlugin } from '@hi-harness/harness-driver-codex';
 test('Codex native hooks append developer context only for new context sources', async () => {
   const events = [];
   const plugin = createCodexPlugin({

@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto';
 import { platform } from 'node:os';
-import { createLogger } from '@hh/observability';
+import { createLogger } from '@hi-harness/observability';
 import {
   ApplicationError,
   backgroundPauseChanged,
@@ -12,8 +12,13 @@ import {
   type Schedule,
   type ScheduleSource,
   type ScheduleFields,
-} from '@hh/contracts';
-import type { ScheduleTiming, StorageService, StorageTransaction, StoredRecord } from '@hh/storage';
+} from '@hi-harness/contracts';
+import type {
+  ScheduleTiming,
+  StorageService,
+  StorageTransaction,
+  StoredRecord,
+} from '@hi-harness/storage';
 import type { ScheduledDelivery, SchedulerService } from './api.js';
 import { createClock, clockScope } from './clock.js';
 import { latestFire, nextFire } from './time.js';
@@ -68,7 +73,7 @@ export function createSchedulerService(deps: {
   resolveSourceTarget?(context: RequestContext, source: ScheduleSource): Promise<EventTarget>;
   validateTarget?(context: RequestContext, target: EventTarget): Promise<void>;
   hasEventRequest?(context: RequestContext, requestId: string): Promise<boolean>;
-  canStartBackground?: import('@hh/contracts').BackgroundAdmissionCheck;
+  canStartBackground?: import('@hi-harness/contracts').BackgroundAdmissionCheck;
   now?: () => number;
 }): SchedulerService {
   const now = deps.now ?? Date.now;

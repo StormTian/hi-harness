@@ -1,4 +1,4 @@
-import type { AcpDriverOptions } from '@hh/harness-adapter/driver-acp';
+import type { AcpDriverOptions } from '@hi-harness/harness-adapter/driver-acp';
 
 export interface DshOptions extends AcpDriverOptions {
   /** Override whether DSH's read_image tool is available for image resource links. */

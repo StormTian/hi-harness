@@ -45,7 +45,7 @@
 
 ## 公共接口与发行边界
 
-- 跨包使用 `package.json` 中的公开导出，工作区依赖声明为 `workspace:*`，同步维护 TypeScript 项目引用。保持依赖无环。`@hh/contracts` 和独立的 `@hh/harness-adapter` 各自保持工作区内零依赖。驱动在工作区内只依赖 Adapter。完整规则见[工作区检查](scripts/dev/check-workspace.mjs)。
+- 跨包使用 `package.json` 中的公开导出，工作区依赖声明为 `workspace:*`，同步维护 TypeScript 项目引用。保持依赖无环。`@hi-harness/contracts` 和独立的 `@hi-harness/harness-adapter` 各自保持工作区内零依赖。驱动在工作区内只依赖 Adapter。完整规则见[工作区检查](scripts/dev/check-workspace.mjs)。
 - 插件实现放在 [plugins/](plugins/)，具体插件依赖由发行包声明。桌面和服务通过 SDK 与安装清单加载插件。新增连接器、判断服务或桌宠时，先看[插件开发指南](docs/zh/developers/plugin.md)和同类插件，再决定是否加入默认清单。
 - 通用协议可接受调用方提供的地址、认证方式和配置。例如 [JEV 客户端](packages/jev-client/README.md)负责协议，[JEV 决策插件](plugins/decisions/jev/README.md)负责接入产品。依赖组织专属身份、内网服务或私有数据的实现由下游发行维护，通过公开契约注入。
 - 需求跨仓时，先在本仓用通用输入复现问题，为公开契约和行为提 PR。PR 合入后，下游发行再固定该提交并接入自己的实现。公开的文档、测试夹具和截图使用虚构账号、公开端点或本地测试服务。

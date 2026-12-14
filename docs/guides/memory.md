@@ -26,6 +26,20 @@ With Memory enabled, you can ask the assistant in main chat or a side chat to sa
 
 Open **Memory → Memory library** to see the result. Forgetting a saved entry removes it from the library and recall.
 
+## When new information answers an earlier question
+
+With local Memory and event processing enabled, a new message from a connected source can help Main answer an earlier question or suggest a next step for a meeting decision. For example, if your interview plan was waiting for an interpreter, a confirmed time slot can make a shorter pilot possible. You do not need a new Goal.
+
+You can also tell Main how you check a recurring report. For example, “For Harbor bids, always include required first-year fees.” If a new Harbor quote reverses which supplier costs less, Main can privately show the comparison. A routine result or a quote with missing figures should stay quiet.
+
+Main checks a limited set of direct questions, saved checks and confirmed event notes from the last two weeks. Matching context may go to the configured model for routing and a private reply. A shared topic alone is insufficient. The usual notification review still applies. This feature does not poll for news, book a slot, create a document or post to a group.
+
+## See which memories were recalled
+
+When Main chat adds memories to a reply's context, **Memories in context** appears below the reply with the entry count. Expand it to see titles and excerpts. **Local memory** comes from the connected Runtime's memory store. **Remote memory** comes from a connected memory backend.
+
+An arrow marks entries you can open in the memory library. If a detail fails to load, select **Retry** in the dialog to reload it.
+
 ## Get suggestions from recent memories
 
 With Memory enabled, **Ideas → Suggested for you** can show up to two follow-ups based on memories that changed in the past seven days. If fewer than three eligible memories are available, the app skips generation and can check again on a later refresh that day, after at least a minute. If generation fails or returns no suggestions, the app does not try the model again that day.

@@ -27,3 +27,78 @@
   outline: 1px solid var(--focus);
   outline-offset: -1px;
 }
+
+.browser-pairing-dialog .detail-panel {
+  display: grid;
+  justify-items: stretch;
+  gap: var(--hh-space-3);
+}
+
+.browser-pairing-status {
+  display: grid;
+  justify-items: start;
+  gap: var(--hh-space-1);
+}
+
+.browser-install-guide {
+  display: grid;
+  gap: var(--hh-space-2);
+  margin: 0;
+  padding-inline-start: 1.4em;
+  list-style: decimal;
+}
+
+.browser-install-step {
+  display: grid;
+  gap: var(--hh-space-2);
+}
+
+.browser-path-box {
+  display: grid;
+  gap: var(--hh-space-2);
+  padding: var(--hh-space-2) var(--hh-space-3);
+  border: var(--hh-card-border-width, 0.5px) solid var(--border);
+  border-radius: var(--hh-radius-md);
+  background: var(--surface-secondary);
+}
+
+.browser-path-code {
+  margin: 0;
+  font-family: var(--font-mono, ui-monospace, SFMono-Regular, Menlo, monospace);
+  font-size: 12px;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+  user-select: all;
+}
+
+.browser-path-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--hh-space-2);
+}
+
+.browser-inline-link {
+  padding: 0;
+  border: 0;
+  border-radius: var(--hh-radius-xs, 4px);
+  background: none;
+  color: var(--blue);
+  font: inherit;
+  text-decoration: underline;
+  text-underline-offset: 0.14em;
+  cursor: pointer;
+}
+
+.browser-inline-link:hover {
+  opacity: 0.85;
+}
+
+.browser-inline-link:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+
+.browser-pairing-dialog .channel-detail-footer {
+  justify-self: stretch;
+}

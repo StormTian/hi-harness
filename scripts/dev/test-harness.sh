@@ -28,5 +28,5 @@ if [[ -n "${GITHUB_STEP_SUMMARY:-}" ]]; then
 fi
 if [[ "$driver" == pi ]]; then export HH_TEST_PI_COMMAND="$bin/pi"; fi
 if [[ "$driver" == dsh ]]; then export HH_DSH_COMMAND="$bin/dsh"; fi
-pnpm --filter @hh/harness-adapter build
+pnpm --filter @hi-harness/harness-adapter build
 node --test "$test"

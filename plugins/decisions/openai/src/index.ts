@@ -1,11 +1,11 @@
 import { z } from 'zod';
-import type { DecisionProvider } from '@hh/contracts';
+import type { DecisionProvider } from '@hi-harness/contracts';
 import {
   createDecisionHttpClient,
   decisionHttpFields,
   type DecisionProviderPlugin,
-} from '@hh/plugin-sdk';
-import { createOpenAiChoiceProvider } from '@hh/openai-decisions-client';
+} from '@hi-harness/plugin-sdk';
+import { createOpenAiChoiceProvider } from '@hi-harness/openai-decisions-client';
 
 const configSchema = z.strictObject({
   ...decisionHttpFields,

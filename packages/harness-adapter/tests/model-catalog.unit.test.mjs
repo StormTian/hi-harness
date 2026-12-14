@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { customCatalog, customModels, nativeModelRef } from '@hh/harness-adapter';
+import { customCatalog, customModels, nativeModelRef } from '@hi-harness/harness-adapter';
 
 const model = {
   id: 'research',

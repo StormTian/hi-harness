@@ -1,5 +1,5 @@
 import type { CSSProperties } from 'react';
-import type { HhTheme } from '@hh/design-tokens';
+import type { HhTheme } from '@hi-harness/design-tokens';
 import { TopicIcon, topicIconPalettes, type TopicIconKind } from '../renderer/ui/topic-icon.js';
 import { desktopLanguage } from '../renderer/i18n/locale.js';
 import './style-workbench-idea-icons.css';

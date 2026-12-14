@@ -1,6 +1,10 @@
 import { useEffect, useRef, useState } from 'react';
 import { Input } from '@heroui/react/input';
-import type { ChannelConnectionView, ChannelIdentity, ChannelPresentation } from '@hh/contracts';
+import type {
+  ChannelConnectionView,
+  ChannelIdentity,
+  ChannelPresentation,
+} from '@hi-harness/contracts';
 import { client } from '../../host/chat-client.js';
 import { t } from '../../i18n/locale.js';
 import { IconButton } from '../../ui/components.js';

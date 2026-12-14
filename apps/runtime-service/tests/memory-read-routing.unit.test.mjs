@@ -4,7 +4,7 @@ import {
   createIssuedMemoryEvidence,
   withMemoryRead,
 } from '../dist/bootstrap/memory/memory-read.js';
-import { ApplicationError } from '@hh/contracts';
+import { ApplicationError } from '@hi-harness/contracts';
 const ctx = {
   scope: { tenantId: 't', accountId: 'a', agentId: 'g' },
   principalId: 'a',

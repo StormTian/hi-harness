@@ -1,0 +1,424 @@
+/* Scope back navigation to the goal dialog. */
+.goal-detail-dialog .detail-head > .detail-back {
+  flex-shrink: 0;
+  margin-inline-start: -6px;
+}
+
+.goal-detail-dialog .detail-head > span {
+  flex: 1;
+}
+
+dialog.drawer.prd-dialog.goal-detail-dialog[open] {
+  width: min(600px, calc(100vw - 32px));
+}
+
+/* Task list in the goal view. */
+.goal-detail-tasks {
+  margin-block-end: 24px;
+  padding-block-end: 20px;
+  border-bottom: var(--hh-divider-width) solid var(--line);
+}
+
+.goal-detail-tasks .goal-section-heading {
+  margin-block-end: 12px;
+}
+
+.goal-detail-tasks .goal-section-heading h3 {
+  margin: 0;
+  font-size: 15px;
+}
+
+.goal-detail-task-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 8px;
+}
+
+.goal-task-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  padding: 12px 14px;
+  border-radius: var(--hh-control-radius);
+  text-align: start;
+  cursor: pointer;
+}
+
+.goal-task-row-main {
+  flex: 1;
+  min-width: 0;
+  display: grid;
+  gap: 4px;
+}
+
+.goal-task-row-top {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.goal-task-row-title {
+  color: var(--foreground);
+  font-size: 14px;
+  font-weight: 500;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+
+.goal-task-row-chevron {
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  color: var(--muted);
+}
+
+.goal-task-row-chevron > svg {
+  width: 15px;
+  height: 15px;
+  transform: rotate(-90deg);
+}
+
+.goal-detail-task-more {
+  margin-block-start: 10px;
+}
+
+/* Task definition and progress history in the same dialog. */
+.goal-task-inline-detail {
+  display: grid;
+  gap: 14px;
+  min-width: 0;
+}
+
+.goal-task-inline-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 12px;
+  min-width: 0;
+}
+
+.goal-task-inline-badges {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.goal-task-inline-urgency {
+  display: inline-flex;
+  align-items: center;
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.4;
+}
+
+.goal-task-inline-goal {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-width: 0;
+  max-width: 100%;
+  color: var(--muted);
+  font-size: 12.5px;
+  line-height: 1.4;
+}
+
+.goal-task-inline-goal > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.goal-task-inline-created {
+  color: var(--muted);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.4;
+  margin-block-start: -6px;
+}
+
+.goal-task-definition {
+  padding-block-end: 18px;
+  border-bottom: var(--hh-divider-width) solid var(--line);
+  line-height: 1.65;
+  overflow-wrap: anywhere;
+}
+
+.goal-task-definition h4 {
+  font-size: 12px;
+  color: var(--muted);
+  margin: 12px 0 5px;
+  font-weight: 500;
+}
+
+.goal-task-definition h4:first-child {
+  margin-top: 0;
+}
+
+.goal-task-definition p {
+  margin: 0;
+  color: var(--foreground);
+  font-size: 13.5px;
+  white-space: pre-wrap;
+}
+
+.goal-task-definition ul {
+  padding-left: 18px;
+  margin: 0;
+  font-size: 13.5px;
+}
+
+.goal-task-definition li {
+  white-space: pre-wrap;
+}
+
+.goal-task-history-section {
+  display: grid;
+  gap: 14px;
+  min-width: 0;
+}
+
+.goal-task-history-section .goal-section-heading {
+  margin: 0;
+}
+
+.goal-task-history-section .goal-section-heading h3 {
+  margin: 0;
+  font-size: 15px;
+}
+
+.task-timeline-body {
+  min-width: 0;
+}
+
+.task-timeline-status {
+  margin: 0;
+}
+
+.task-timeline-error-state {
+  display: grid;
+  justify-items: start;
+  gap: 10px;
+}
+
+.task-timeline-empty {
+  padding-block: 24px 12px;
+}
+
+.task-timeline-days {
+  display: grid;
+  gap: 22px;
+  min-width: 0;
+}
+
+.task-timeline-day {
+  display: grid;
+  gap: 12px;
+  min-width: 0;
+}
+
+.task-timeline-list {
+  container-type: inline-size;
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 0;
+  min-width: 0;
+}
+
+.task-timeline-entry {
+  position: relative;
+  display: grid;
+  grid-template-columns: 16px minmax(0, 1fr);
+  gap: 12px;
+  align-items: start;
+  padding-block-end: 12px;
+  min-width: 0;
+}
+
+.task-timeline-entry:last-child {
+  padding-block-end: 0;
+}
+
+.task-timeline-rail-col {
+  position: relative;
+  display: flex;
+  justify-content: center;
+  align-self: stretch;
+  padding-block-start: 18px;
+}
+
+.task-timeline-entry:has(.task-timeline-card.is-compact) .task-timeline-rail-col {
+  padding-block-start: 16px;
+}
+
+/* Connect adjacent entries within each day only. */
+.task-timeline-entry:not(:last-child) .task-timeline-rail-col::after {
+  content: '';
+  position: absolute;
+  top: 27px;
+  bottom: -20px;
+  left: 50%;
+  width: var(--hh-divider-width);
+  transform: translateX(-50%);
+  background: color-mix(in srgb, var(--foreground) 16%, var(--border));
+}
+
+.task-timeline-entry:not(:last-child):has(.task-timeline-card.is-compact)
+  .task-timeline-rail-col::after {
+  top: 25px;
+}
+
+.task-timeline-node {
+  position: relative;
+  z-index: 1;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--overlay, var(--surface));
+  border: 1.75px solid color-mix(in srgb, var(--foreground) 34%, var(--border));
+  box-shadow: 0 0 0 3px var(--overlay, var(--surface));
+}
+
+.task-timeline-node.is-risk {
+  border-color: var(--warning, #b45309);
+  background: color-mix(in srgb, var(--warning, #f59e0b) 24%, var(--overlay, var(--surface)));
+}
+
+:is(.dark, [data-theme='dark']) .task-timeline-node.is-risk {
+  border-color: var(--warning, #fbbf24);
+  background: color-mix(in srgb, var(--warning, #fbbf24) 24%, var(--overlay, var(--surface)));
+}
+
+.task-timeline-node.is-insight {
+  border-color: var(--hh-success-ink);
+  background: color-mix(in srgb, var(--hh-success-ink) 20%, var(--overlay, var(--surface)));
+}
+
+.task-timeline-entry > .task-timeline-card {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-items: start;
+  gap: 8px;
+  padding: 14px 16px;
+  border-radius: var(--hh-control-radius);
+}
+
+.task-timeline-entry > .task-timeline-card.is-feature {
+  gap: 10px;
+  padding: 15px 16px;
+}
+
+.task-timeline-entry > .task-timeline-card.is-compact {
+  gap: 6px;
+  padding: 12px 16px;
+}
+
+.task-timeline-card .update-card-title {
+  font-size: 14.5px;
+  line-height: 1.48;
+  text-wrap: pretty;
+}
+
+.task-timeline-card.is-compact .update-card-title {
+  font-size: 14px;
+}
+
+.task-timeline-card .update-title-emoji {
+  font-size: 16px;
+  margin-inline-end: 6px;
+}
+
+.task-timeline-card .update-card-preview {
+  font-size: 13px;
+  line-height: 1.62;
+}
+
+.task-timeline-list .task-timeline-feature-group {
+  grid-template-columns: minmax(0, 1fr) 168px;
+  gap: 14px;
+}
+
+.task-timeline-list .task-timeline-media {
+  order: 0;
+  width: 168px;
+  border-radius: 8px;
+}
+
+.task-timeline-card-actions {
+  margin-block-start: 2px;
+}
+
+/* Read-only history from before migration. */
+.goal-legacy-section {
+  margin-block-start: 18px;
+  padding-block-start: 14px;
+  border-top: var(--hh-divider-width) solid var(--line);
+  display: grid;
+  gap: 10px;
+}
+
+.goal-legacy-toggle {
+  justify-self: start;
+}
+
+.goal-legacy-note {
+  margin: 0;
+  color: var(--muted);
+  font-size: 12.5px;
+  line-height: 1.5;
+}
+
+.goal-legacy-badge {
+  display: inline-flex;
+  align-items: center;
+  margin-inline-start: 8px;
+  padding: 1px 6px;
+  border-radius: 999px;
+  border: var(--hh-card-border-width) solid var(--border);
+  background: var(--surface-secondary);
+  color: var(--muted);
+  font-size: 11px;
+  font-weight: 500;
+  line-height: 1.4;
+  vertical-align: middle;
+}
+
+.goal-scope-notice {
+  margin: 0 0 12px;
+  padding: 8px 12px;
+  border-radius: 8px;
+  border: var(--hh-card-border-width) solid var(--border);
+  background: var(--surface-secondary);
+  color: var(--muted);
+  font-size: 12.5px;
+  line-height: 1.5;
+}
+
+@container (max-width: 440px) {
+  .task-timeline-entry {
+    grid-template-columns: 12px minmax(0, 1fr);
+    gap: 8px;
+  }
+
+  .task-timeline-entry > .task-timeline-card {
+    padding: 12px 14px;
+  }
+
+  .task-timeline-list .task-timeline-feature-group {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 10px;
+  }
+
+  .task-timeline-list .task-timeline-media {
+    order: -1;
+    width: 100%;
+  }
+}

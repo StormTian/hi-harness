@@ -1,5 +1,5 @@
-import type { DesktopAnalyticsFactory } from '@hh/contracts';
-import { createMixpanelAnalytics } from '@hh/observability-mixpanel';
+import type { DesktopAnalyticsFactory } from '@hi-harness/contracts';
+import { createMixpanelAnalytics } from '@hi-harness/observability-mixpanel';
 
 // Vite and both native transports use the same distribution endpoint.
 declare const __HH_DESKTOP_ANALYTICS_ENDPOINT__: string;

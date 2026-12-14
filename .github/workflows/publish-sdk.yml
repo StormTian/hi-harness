@@ -1,0 +1,72 @@
+name: Publish plugin SDK
+
+on:
+  push:
+    tags: ['sdk-v*']
+  pull_request:
+    paths:
+      - '.github/workflows/publish-sdk.yml'
+      - 'packages/plugin-sdk/**'
+      - 'packages/contracts/**'
+      - 'packages/storage/**'
+      - 'pnpm-lock.yaml'
+
+permissions:
+  contents: read
+
+jobs:
+  package:
+    if: ${{ !github.event.deleted }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup
+      - name: Check release tag against the SDK version
+        if: github.event_name == 'push'
+        run: |
+          version=$(node -p "require('./packages/plugin-sdk/npm/package.json').version")
+          if [[ "$GITHUB_REF_NAME" != "sdk-v$version" ]]; then
+            echo "::error::Expected sdk-v$version for the checked-out package"
+            exit 1
+          fi
+      - run: pnpm --filter @hi-harness/plugin-sdk build:npm
+      - name: Pack and test as an external plugin author
+        run: |
+          archive=$(npm pack ./packages/plugin-sdk/dist/npm --pack-destination "$RUNNER_TEMP" --silent)
+          mv "$RUNNER_TEMP/$archive" "$RUNNER_TEMP/plugin-sdk.tgz"
+          consumer=$(mktemp -d)
+          cp packages/plugin-sdk/npm/consumer.mts "$consumer/"
+          cd "$consumer"
+          npm install --ignore-scripts --no-audit --no-fund "$RUNNER_TEMP/plugin-sdk.tgz"
+          "$GITHUB_WORKSPACE/node_modules/.bin/tsc" --strict --module nodenext --target es2022 --declaration consumer.mts
+          node consumer.mjs
+      - uses: actions/upload-artifact@v4
+        if: github.event_name == 'push'
+        with:
+          name: plugin-sdk
+          path: ${{ runner.temp }}/plugin-sdk.tgz
+          if-no-files-found: error
+
+  publish:
+    needs: package
+    if: github.event_name == 'push' && !github.event.deleted
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: plugin-sdk
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '24'
+          registry-url: 'https://registry.npmjs.org'
+          package-manager-cache: false
+      - name: Publish the tested tarball with npm trusted publishing
+        run: |
+          tag=latest
+          if [[ "${GITHUB_REF_NAME#sdk-v}" == *-* ]]; then tag=next; fi
+          npm publish ./plugin-sdk.tgz --access public --tag "$tag" --ignore-scripts

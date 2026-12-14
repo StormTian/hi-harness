@@ -1,4 +1,4 @@
-# @hh/memory-access
+# @hi-harness/memory-access
 
 记忆消费插件的通用层。`createMemoryAccessPlugin(backend)` 返回可由 PluginHost 注册、启停的 extension，向 Agent 提供 `memory_search`、`memory_get`。发行可以通过 MemoryAccessBackend 接入自己的记忆后端。
 
@@ -10,7 +10,7 @@
 
 可选召回失败和同一输入的共享读取由[插件单元测试](tests/prompt-recall.unit.test.mjs)验证。
 
-本插件和本地 @hh/memory 是不同职责：@hh/memory 负责生成和管理；memory-access 负责消费已有记忆。本次没有把远端数据复制到本地知识图谱，也没有连接生成队列。旧 memory_recall 属于本地记忆，不是 memory_search 的别名。
+本插件和本地 @hi-harness/memory 是不同职责：@hi-harness/memory 负责生成和管理；memory-access 负责消费已有记忆。本次没有把远端数据复制到本地知识图谱，也没有连接生成队列。旧 memory_recall 属于本地记忆，不是 memory_search 的别名。
 
 工具契约：`memory_search({query,maxTokens?})`；`memory_get({path,from?,lines?})`。path 为远端逻辑键，非本地文件路径。from 从 1 起，lines 最多 120。具体后端必须提供有界输出与明确截断状态。
 

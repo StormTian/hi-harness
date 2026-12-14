@@ -1,6 +1,6 @@
 import { resolve } from 'node:path';
-import { hostTimezone } from '@hh/contracts';
-import { readLocalConfigText } from '@hh/fs';
+import { hostTimezone } from '@hi-harness/contracts';
+import { readLocalConfigText } from '@hi-harness/fs';
 
 function languageTag(value: unknown) {
   if (typeof value !== 'string') return undefined;
@@ -70,6 +70,15 @@ function displayLanguage(
 
 export async function readAppDisplayLanguage(path: string) {
   return displayLanguage(await deviceEnvironment(path)) ?? 'en';
+}
+
+export async function readDeviceOperatingSystem(
+  path?: string,
+): Promise<'macOS' | 'Windows' | undefined> {
+  const env = await deviceEnvironment(path);
+  return env?.operatingSystem === 'macOS' || env?.operatingSystem === 'Windows'
+    ? env.operatingSystem
+    : undefined;
 }
 
 function chineseDay(day: number) {

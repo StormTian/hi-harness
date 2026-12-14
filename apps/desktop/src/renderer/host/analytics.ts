@@ -1,4 +1,4 @@
-import type { DesktopAnalytics, DesktopAnalyticsFactory } from '@hh/contracts';
+import type { DesktopAnalytics, DesktopAnalyticsFactory } from '@hi-harness/contracts';
 import { useEffect, useRef } from 'react';
 import { createDesktopAnalytics } from './default-analytics.js';
 import { desktopBridge, windowsHost } from './desktop-bridge.js';

@@ -17,7 +17,7 @@ import type {
   SaveEventProcessingSettings,
   DesktopDecisionContribution,
   SaveDecisionModelConfiguration,
-} from '@hh/contracts';
+} from '@hi-harness/contracts';
 import { client } from '../../../host/chat-client.js';
 import { UiSelect } from '../../../ui/ui-select.js';
 import { SettingsFieldGroup } from '../settings-field-group.js';

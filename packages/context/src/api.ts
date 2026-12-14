@@ -1,4 +1,4 @@
-import type { RequestContext, ContextPack, RunOwner } from '@hh/contracts';
+import type { RequestContext, ContextPack, RunOwner } from '@hi-harness/contracts';
 export interface CompileContextInput {
   owner: RunOwner;
   sourceRefs: readonly string[];

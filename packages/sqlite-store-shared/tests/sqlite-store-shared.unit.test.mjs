@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { DatabaseSync } from 'node:sqlite';
 import { describe, it } from 'node:test';
-import { ApplicationError } from '@hh/contracts';
+import { ApplicationError } from '@hi-harness/contracts';
 import {
   StorageManager,
   TopologyCoordinator,
@@ -9,7 +9,7 @@ import {
   parseStreamKey,
   sharedStreamKey,
   toPhysicalAgentDomain,
-} from '@hh/storage';
+} from '@hi-harness/storage';
 import {
   PA_EVENTS_INDEXES_SQL,
   PA_EVENTS_SCHEMA_SQL,
@@ -51,7 +51,7 @@ function paKey(scope) {
 }
 
 /**
- * Creates a real in-memory SQLite v2 (`1+3N`) `StorageBackend` using `@hh/sqlite-store-shared`:
+ * Creates a real in-memory SQLite v2 (`1+3N`) `StorageBackend` using `@hi-harness/sqlite-store-shared`:
  * - 1 `shared` DB (`SHARED_SCHEMA_SQL`)
  * - 3 DBs per PA (`pa-main`, `pa-events`, `pa-memory`) created lazily on first write
  */
@@ -203,7 +203,7 @@ function createSqliteV2MemoryBackend(id, options = {}) {
 
 /**
  * Creates a real in-memory SQLite v1 (single unified DB) `StorageBackend`
- * using the exact same `@hh/sqlite-store-shared` readers and writer!
+ * using the exact same `@hi-harness/sqlite-store-shared` readers and writer!
  */
 function createSqliteV1MemoryBackend(id, options = {}) {
   const db = new DatabaseSync(':memory:');
@@ -282,7 +282,7 @@ function createManagerWithBackends(primary, peers = [], extraOptions = {}) {
   return new StorageManager({ topology, ...extraOptions });
 }
 
-describe('@hh/sqlite-store-shared', () => {
+describe('@hi-harness/sqlite-store-shared', () => {
   it('configures PRAGMAs strictly and passes quick_check on all 1+3N and unified schemas', () => {
     for (const [label, ddl] of [
       ['shared', SHARED_SCHEMA_SQL],

@@ -6,7 +6,7 @@ import {
   type ToolDefinition,
   type ToolOrigin,
   type SavedConversationArtifact,
-} from '@hh/contracts';
+} from '@hi-harness/contracts';
 import type { ToolService } from './api.js';
 
 export const presentArtifactsInput = z.strictObject({

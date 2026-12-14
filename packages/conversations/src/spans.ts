@@ -7,7 +7,7 @@ import {
   type Span,
   type Attributes,
 } from '@opentelemetry/api';
-import type { RequestContext } from '@hh/contracts';
+import type { RequestContext } from '@hi-harness/contracts';
 
 const storage = new AsyncLocalStorage<Context>();
 
@@ -35,7 +35,7 @@ function traceAction<T>(name: string, attributes: Attributes, action: () => T): 
   let parent: Context | undefined;
   try {
     parent = storage.getStore() ?? context.active();
-    span = trace.getTracer('@hh/conversations').startSpan(name, { attributes }, parent);
+    span = trace.getTracer('@hi-harness/conversations').startSpan(name, { attributes }, parent);
     parent = trace.setSpan(parent, span);
   } catch {
     return action();
@@ -113,7 +113,7 @@ export function traceServiceObject<T extends object>(prefix: string, service: T)
 export function recordWait(name: string, attributes: Attributes, startTime: number) {
   try {
     const span = trace
-      .getTracer('@hh/conversations')
+      .getTracer('@hi-harness/conversations')
       .startSpan(
         name,
         { attributes, startTime: new Date(startTime) },

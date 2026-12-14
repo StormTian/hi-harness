@@ -2,8 +2,8 @@ import React, { useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { DeveloperTools } from '../src/renderer/pages/diagnostics/developer-tools';
 import { client } from '../src/renderer/host/chat-client';
-import { hhColors } from '@hh/design-tokens';
-import { sumUsageTotals } from '@hh/model-usage/totals';
+import { hhColors } from '@hi-harness/design-tokens';
+import { sumUsageTotals } from '@hi-harness/model-usage/totals';
 import '../src/renderer/app/styles.css';
 for (const [key, value] of Object.entries(hhColors))
   document.documentElement.style.setProperty(`--${key}`, value);

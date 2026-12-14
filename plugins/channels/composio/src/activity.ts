@@ -1,4 +1,4 @@
-import type { JsonValue } from '@hh/contracts';
+import type { JsonValue } from '@hi-harness/contracts';
 
 const privateField = /password|secret|token|authorization|cookie|private.?key|api.?key/i;
 const words = (key: string) =>

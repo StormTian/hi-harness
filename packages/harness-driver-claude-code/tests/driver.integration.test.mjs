@@ -4,8 +4,8 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import test from 'node:test';
-import { createHarness } from '@hh/harness-adapter';
-import { ClaudeCodeDriver } from '@hh/harness-driver-claude-code';
+import { createHarness } from '@hi-harness/harness-adapter';
+import { ClaudeCodeDriver } from '@hi-harness/harness-driver-claude-code';
 
 const fixture = join(dirname(fileURLToPath(import.meta.url)), 'fixtures', 'mock-claude.mjs');
 

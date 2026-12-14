@@ -7,7 +7,7 @@ import type {
   AccountView,
   AccountCredentials,
   AccountPasswordChange,
-} from '@hh/contracts';
+} from '@hi-harness/contracts';
 export interface AccountAuthentication {
   /** Trusted server-side provider result; never accept this identity from a client request. */
   loginExternal(identity: {
@@ -58,11 +58,11 @@ export interface AgentDirectory {
   readReplyStyle(
     context: RequestContext,
     signal?: AbortSignal,
-  ): Promise<import('@hh/contracts').ReplyStyle>;
+  ): Promise<import('@hi-harness/contracts').ReplyStyle>;
   changeReplyStyle(
     context: RequestContext,
-    change: import('@hh/contracts').ReplyStyleChange,
-  ): Promise<import('@hh/contracts').ReplyStyle>;
+    change: import('@hi-harness/contracts').ReplyStyleChange,
+  ): Promise<import('@hi-harness/contracts').ReplyStyle>;
   ensureDefault(context: AccountRequestContext): Promise<AgentView>;
   list(context: AccountRequestContext): Promise<readonly AgentView[]>;
   create(context: AccountRequestContext, input: CreateAgentInput): Promise<AgentView>;

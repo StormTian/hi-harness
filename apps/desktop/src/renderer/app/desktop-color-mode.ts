@@ -1,4 +1,4 @@
-import { hhTheme, type HhTheme } from '@hh/design-tokens';
+import { hhTheme, type HhTheme } from '@hi-harness/design-tokens';
 import { useSyncExternalStore } from 'react';
 import { applyDesktopTheme } from './theme-style.js';
 

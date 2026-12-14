@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { ExtensionBridge } from '@hh/harness-adapter';
+import { ExtensionBridge } from '@hi-harness/harness-adapter';
 const tool = {
   name: 'probe',
   description: 'probe',

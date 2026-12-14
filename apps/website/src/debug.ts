@@ -3,14 +3,14 @@ import {
   GatewayClientError,
   type GatewayClient,
   type SyncConnection,
-} from '@hh/client-sdk';
+} from '@hi-harness/client-sdk';
 import type {
   ConversationSnapshot,
   MessageView,
   SyncServerMessage,
   TurnView,
   PluginView,
-} from '@hh/contracts';
+} from '@hi-harness/contracts';
 
 const el = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 const input = (id: string) => el<HTMLInputElement>(id);

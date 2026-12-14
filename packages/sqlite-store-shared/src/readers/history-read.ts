@@ -7,7 +7,7 @@ import {
   type DataScope,
   type JsonValue,
   type RequestContext,
-} from '@hh/contracts';
+} from '@hi-harness/contracts';
 import { assertSqlIdentifier } from '../schema.js';
 import { byteLimit, timeoutHint } from './history-page.js';
 

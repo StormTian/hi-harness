@@ -1,7 +1,7 @@
 import { observeGoalEffect } from './mutation-effects.js';
 import { createHash } from 'node:crypto';
-import type { Goal, JsonValue, RequestContext, Task } from '@hh/contracts';
-import type { ConversationService } from '@hh/conversations';
+import type { Goal, JsonValue, RequestContext, Task } from '@hi-harness/contracts';
+import type { ConversationService } from '@hi-harness/conversations';
 export async function notifyGoalEdit(
   conversations: ConversationService,
   context: RequestContext,

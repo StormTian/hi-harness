@@ -1,7 +1,7 @@
-import { ApplicationError, type JsonValue, type RequestContext } from '@hh/contracts';
-import type { ConversationService } from '@hh/conversations';
-import { manualSchema, type MemoryService } from '@hh/memory/generation';
-import type { ToolService } from '@hh/tools';
+import { ApplicationError, type JsonValue, type RequestContext } from '@hi-harness/contracts';
+import type { ConversationService } from '@hi-harness/conversations';
+import { manualSchema, type MemoryService } from '@hi-harness/memory/generation';
+import type { ToolService } from '@hi-harness/tools';
 import { z } from 'zod';
 
 const name = 'memory_modify';

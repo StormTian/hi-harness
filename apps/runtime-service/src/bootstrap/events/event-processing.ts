@@ -1,20 +1,25 @@
 import { needsLegacyReviewExcerpts } from '../schedules/default-schedules.js';
-import { ApplicationError, dataScopeKey, hostTimezone, type RequestContext } from '@hh/contracts';
-import type { BackgroundRunTarget } from '@hh/contracts';
-import type { ConversationService } from '@hh/conversations';
+import {
+  ApplicationError,
+  dataScopeKey,
+  hostTimezone,
+  type RequestContext,
+} from '@hi-harness/contracts';
+import type { BackgroundRunTarget } from '@hi-harness/contracts';
+import type { ConversationService } from '@hi-harness/conversations';
 import { createHash } from 'node:crypto';
-import type { SqliteStorageHandle, StorageService } from '@hh/storage';
+import type { SqliteStorageHandle, StorageService } from '@hi-harness/storage';
 import {
   createEventService,
   createEventDecisionService,
   upgradeEventStorage,
   type EventDependencies,
-} from '@hh/events';
-import { createSchedulerService } from '@hh/scheduler';
-import { createScheduleToolService } from '@hh/tools';
-import { createLogger } from '@hh/observability';
-import type { DecisionProvider } from '@hh/contracts';
-import type { DecisionInput } from '@hh/contracts';
+} from '@hi-harness/events';
+import { createSchedulerService } from '@hi-harness/scheduler';
+import { createScheduleToolService } from '@hi-harness/tools';
+import { createLogger } from '@hi-harness/observability';
+import type { DecisionProvider } from '@hi-harness/contracts';
+import type { DecisionInput } from '@hi-harness/contracts';
 import type { RuntimeServiceDependencies } from '../../api.js';
 
 /** Resolve trusted business targets and acknowledge only durable queue acceptance. */

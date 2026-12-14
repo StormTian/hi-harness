@@ -1,6 +1,6 @@
 import { t } from '../../i18n/locale.js';
 import { referenceDraftText } from './references/reference-draft.js';
-import type { ChatMessage, ChatSnapshot, ConversationRunSummary } from '@hh/contracts';
+import type { ChatMessage, ChatSnapshot, ConversationRunSummary } from '@hi-harness/contracts';
 
 export interface ChatNavigationTurn {
   id: string;

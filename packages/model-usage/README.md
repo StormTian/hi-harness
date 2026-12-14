@@ -1,13 +1,13 @@
-# @hh/model-usage
+# @hi-harness/model-usage
 
-统一模型 Token 消耗观测切面、持久化与查询聚合。由应用显式创建并注入，不在 import 时打开数据库或注册全局导出器。SDK 不依赖本包；公开产品 DTO 归 `@hh/contracts`。
+统一模型 Token 消耗观测切面、持久化与查询聚合。由应用显式创建并注入，不在 import 时打开数据库或注册全局导出器。SDK 不依赖本包；公开产品 DTO 归 `@hi-harness/contracts`。
 
 ## 入口与边界
 
 - `createModelUsageService({ store, onError })`：`record` 接收稳定观测身份和单调累计快照，`observe` 包裹一次模型操作并保持原返回值、异常及执行次数。
 - `captureModelResponse` / `captureTokenUsage`：只向活动的异步局部切面提供真实回执。并行账号、会话、模型互不串用；不解析 Prompt 或用文本长度推算 Token。
-- `@hh/model-usage/sqlite`：专用 SQL 与幂等覆盖，显式接到 Storage 的同一连接、操作队列、迁移和关闭生命周期；不自行打开另一份数据库。
-- `@hh/model-usage/totals`：浏览器可用的纯聚合函数，不引入 Node、数据库或采集设施。
+- `@hi-harness/model-usage/sqlite`：专用 SQL 与幂等覆盖，显式接到 Storage 的同一连接、操作队列、迁移和关闭生命周期；不自行打开另一份数据库。
+- `@hi-harness/model-usage/totals`：浏览器可用的纯聚合函数，不引入 Node、数据库或采集设施。
 
 应用为事件判断的每次 provider 调用和记忆生成/图谱请求注入切面，HTTP 适配器在业务响应校验前捕获用量；业务解析失败也保留已报告消耗。Codex 聊天按 Run 记录快照，按持久化 Conversation purpose 归属主聊、旁聊和目标会话，按冻结 Session 模型归属。观测不增加模型调用、不重试未知执行、不把错误当成功。
 
@@ -54,6 +54,8 @@
 [预算周期单元测试](tests/budget-cycle.unit.test.mjs) 检查 08:00、夏令时和工作时段权重。[预算集成测试](tests/background-budget.integration.test.mjs) 使用真实 SQLite 检查跨 Agent 的账号计费、重启后迟到用量、并发配置和每周期只领取一次暂停通知。
 
 后台准入使用 `checkAdmission`，首次实际拒绝时记录本周期暂停，并返回当次判定使用的额度、用量和周期。`canStart` 继续为旧调用方提供布尔结果。桌面仅对仍耗尽且曾暂停的周期申请通知；`claimPauseNotification` 在账号事务中原子领取一次发送机会，跨助理、重启、同周期升限后再次耗尽均不重复。日界切换重置领取标记，过期周期不能领取；发送结果未知不重试。
+
+`update({ paused: true })` 暂停本机同账号全部助理的自动工作：`checkAdmission` 在读取用量前返回 `background_paused_by_user`，不受额度、不限量、用量读取失败和周期重置影响，跨重启保留，直到用户以 `paused: false` 恢复。快照用 `pausedByUser` 表示，`allowed` 仍只表示额度。用户暂停不记录额度暂停，也不领取系统通知。
 
 预算页可配置 `remindersEnabled`（默认 true）和 `resetTime`（当地 HH:mm，默认 08:00）。提醒关闭只停止注入模型预算 Prompt，不改变统计、准入、合并窗口或系统通知；保留会话上次已确认阶段，重新开启后按当前状态判断是否需要恢复提醒。修改重置时间保持周期起点、用量与通知领取记录，仅调整到下一个设定时间；始终每日自动重置。旧配置缺项采用默认值，夏令时空档顺延、回拨重叠取较早一次。
 

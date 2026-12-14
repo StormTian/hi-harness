@@ -1,5 +1,5 @@
-import type { RequestContext, Schedule, Task, ToolOrigin } from '@hh/contracts';
-import { createLogger } from '@hh/observability';
+import type { RequestContext, Schedule, Task, ToolOrigin } from '@hi-harness/contracts';
+import { createLogger } from '@hi-harness/observability';
 const log = createLogger('goals');
 
 export interface GoalMutationHooks {

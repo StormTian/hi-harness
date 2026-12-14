@@ -1,12 +1,12 @@
 import { join } from 'node:path';
-import { prepareAgentWorkspace, readOptionalTextFile, writePrivateTextFile } from '@hh/fs';
+import { prepareAgentWorkspace, readOptionalTextFile, writePrivateTextFile } from '@hi-harness/fs';
 import {
   formatTaskTime,
   hostTimezone,
   type Goal,
   type GoalProgress,
   type Task,
-} from '@hh/contracts';
+} from '@hi-harness/contracts';
 import type { GoalQueryStorage } from './ports.js';
 
 const readOnlyNote = '<!-- 由系统根据目标数据生成，只读；改动会在下次刷新时被覆盖。 -->';
@@ -84,7 +84,17 @@ export function renderGoalMarkdown(
     '',
     '## 最近进展',
     ...(progress.length
-      ? progress.map((p) => `- ${p.recordedAt} ${p.summary}${p.content ? `：${p.content}` : ''}`)
+      ? progress.map((p) => {
+          const kindTag = p.kind && p.kind !== 'update' ? ` [${p.kind}]` : '';
+          const body = p.content.trim();
+          const hasDetails = Boolean(body && body !== p.summary.trim());
+          const hints: string[] = [];
+          if (p.taskId) hints.push(`task=${p.taskId}`);
+          if (p.evidenceRefs.length) hints.push(`refs=${p.evidenceRefs.length}`);
+          if (hasDetails) hints.push('正文用 goals_list_progress 按 progressId 读取');
+          const suffix = hints.length ? `（${hints.join('，')}）` : '';
+          return `- [${p.progressId}] ${p.recordedAt}${kindTag} ${p.summary}${suffix}`;
+        })
       : ['（无）']),
     '',
   ].join('\n');

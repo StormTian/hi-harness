@@ -1,7 +1,7 @@
-import type { PluginManifest, PluginCatalogEntry } from '@hh/contracts';
+import type { PluginManifest, PluginCatalogEntry } from '@hi-harness/contracts';
 import type { PluginStaticConfiguration } from './api.js';
 
-export type { PluginCatalogEntry } from '@hh/contracts';
+export type { PluginCatalogEntry } from '@hi-harness/contracts';
 interface CatalogDefinition {
   manifest: PluginManifest;
   installation?(): NonNullable<PluginCatalogEntry['installation']>;

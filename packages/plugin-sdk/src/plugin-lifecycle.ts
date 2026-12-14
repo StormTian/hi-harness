@@ -1,5 +1,5 @@
-import { ApplicationError, type JsonValue } from '@hh/contracts';
-import type { StorageTransaction, StoredRecord } from '@hh/storage';
+import { ApplicationError, type JsonValue } from '@hi-harness/contracts';
+import type { StorageTransaction, StoredRecord } from '@hi-harness/storage';
 import type { PluginHostContext, PluginMigration, PluginNotifications } from './api.js';
 
 export type Cleanup = () => void | Promise<void>;

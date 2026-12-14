@@ -5,10 +5,15 @@ import {
   type DisplayLanguage,
 } from './default-schedule-text.js';
 import { randomUUID } from 'node:crypto';
-import { ApplicationError, hostTimezone, dataScopeKey, type RequestContext } from '@hh/contracts';
-import type { ConversationService } from '@hh/conversations';
-import type { CreateScheduleInput, SchedulerService } from '@hh/scheduler';
-import type { StorageService } from '@hh/storage';
+import {
+  ApplicationError,
+  hostTimezone,
+  dataScopeKey,
+  type RequestContext,
+} from '@hi-harness/contracts';
+import type { ConversationService } from '@hi-harness/conversations';
+import type { CreateScheduleInput, SchedulerService } from '@hi-harness/scheduler';
+import type { StorageService } from '@hi-harness/storage';
 
 type Kind = 'welcome' | 'dataQuality' | 'communicationReview';
 interface DefaultSchedule {

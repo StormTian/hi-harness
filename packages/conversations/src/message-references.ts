@@ -1,4 +1,4 @@
-import type { MessageReference, MessageView } from '@hh/contracts';
+import type { MessageReference, MessageView } from '@hi-harness/contracts';
 
 /** Recover only snapshots already embedded by the early reference composer. No paths leave the server. */
 export function messageReferenceMetadata(

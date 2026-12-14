@@ -1,5 +1,5 @@
 import { join } from 'node:path';
-import { readLocalConfigText, writePrivateTextFile } from '@hh/fs';
+import { readLocalConfigText, writePrivateTextFile } from '@hi-harness/fs';
 
 /** Only a missing new file permits fallback; malformed state never selects stale state. */
 export async function readRuntimeState(dataRoot: string): Promise<{ url: string }> {

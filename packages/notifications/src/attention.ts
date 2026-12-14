@@ -1,11 +1,11 @@
-import type { AttentionInput } from '@hh/conversations';
+import type { AttentionInput } from '@hi-harness/conversations';
 import type {
   AttentionItem,
   AttentionSnapshot,
   ConversationSnapshot,
   ConversationView,
   TurnView,
-} from '@hh/contracts';
+} from '@hi-harness/contracts';
 
 type View = Pick<ConversationView, 'conversationId' | 'title' | 'goalId' | 'purpose'>;
 type Turn = Pick<TurnView, 'turnId' | 'conversationId' | 'state' | 'runId' | 'updatedAt'> & {

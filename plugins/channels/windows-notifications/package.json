@@ -1,5 +1,5 @@
 {
-  "name": "@hh/channel-windows-notifications",
+  "name": "@hi-harness/channel-windows-notifications",
   "version": "0.0.0",
   "private": true,
   "type": "module",
@@ -17,8 +17,8 @@
     "typecheck": "tsc --build --pretty false"
   },
   "dependencies": {
-    "@hh/contracts": "workspace:*",
-    "@hh/plugin-sdk": "workspace:*",
+    "@hi-harness/contracts": "workspace:*",
+    "@hi-harness/plugin-sdk": "workspace:*",
     "zod": "4.1.12"
   },
   "devDependencies": {

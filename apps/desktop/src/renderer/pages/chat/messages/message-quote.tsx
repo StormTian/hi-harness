@@ -4,7 +4,7 @@ import { OverlayPresence } from '../../../ui/overlay-presence.js';
 import { desktopBridge, installedWindows, windowsHost } from '../../../host/desktop-bridge.js';
 import { desktopLanguage, t } from '../../../i18n/locale.js';
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
-import type { ChatMessage, MessageQuote, MessageQuoteInput } from '@hh/contracts';
+import type { ChatMessage, MessageQuote, MessageQuoteInput } from '@hi-harness/contracts';
 import { Icon } from '../../../ui/components.js';
 import { desktopIdentity } from '../../../host/account-client.js';
 import { attachmentRequest, attachmentSummary } from '../attachments.js';

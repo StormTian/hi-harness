@@ -5,7 +5,7 @@ import type {
   ContextPack,
   RuntimeEvent,
   RuntimeControlReceipt,
-} from '@hh/contracts';
+} from '@hi-harness/contracts';
 
 export interface SubmitRunInput {
   owner: RunOwner;
@@ -31,7 +31,7 @@ export interface ExecutionService {
     context: RequestContext,
     runId: string,
     requestId: string,
-    answers: import('@hh/contracts').RuntimeUserInputAnswers,
+    answers: import('@hi-harness/contracts').RuntimeUserInputAnswers,
   ): Promise<void>;
   respondApproval(
     context: RequestContext,
@@ -43,8 +43,8 @@ export interface ExecutionService {
   close(): Promise<void>;
 }
 export interface ExecutionServiceOptions {
-  storage: import('@hh/storage').StorageService;
-  runtimes: import('@hh/runtime').ConfiguredRuntimeHost;
+  storage: import('@hi-harness/storage').StorageService;
+  runtimes: import('@hi-harness/runtime').ConfiguredRuntimeHost;
   onEvent(
     context: RequestContext,
     owner: RunOwner,

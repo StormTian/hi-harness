@@ -1,6 +1,6 @@
 import { spawn } from 'node:child_process';
 import { join, resolve } from 'node:path';
-import { writePrivateTextFile } from '@hh/fs';
+import { writePrivateTextFile } from '@hi-harness/fs';
 
 import type { NativeCollectorOptions } from './api.js';
 

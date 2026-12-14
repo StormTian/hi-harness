@@ -1,5 +1,5 @@
-import type { SyncServerMessage } from '@hh/contracts';
-import type { SyncTransport } from '@hh/client-sdk';
+import type { SyncServerMessage } from '@hi-harness/contracts';
+import type { SyncTransport } from '@hi-harness/client-sdk';
 
 export function nativeSyncTransport(
   bridge: { postMessage(input: unknown): Promise<unknown> },

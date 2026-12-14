@@ -2,7 +2,7 @@ import { spawn } from 'node:child_process';
 import { homedir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { readLocalConfigText, writePrivateTextFile } from '../../packages/fs/dist/index.js';
-import { resolveCommand, resolveConfigPath } from '@hh/runtime-service/config-paths';
+import { resolveCommand, resolveConfigPath } from '@hi-harness/runtime-service/config-paths';
 
 // Local development only: copy a current access token into the selected native
 // home, without giving the child the desktop login's refresh token.

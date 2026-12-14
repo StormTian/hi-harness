@@ -1,5 +1,5 @@
 import { AsyncLocalStorage } from 'node:async_hooks';
-import { ApplicationError } from '@hh/contracts';
+import { ApplicationError } from '@hi-harness/contracts';
 import { KeyedSerialQueue } from './serial-queue.js';
 import type { StreamKey } from './stream-key.js';
 

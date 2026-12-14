@@ -1,7 +1,7 @@
 import { FeedbackToast } from '../../ui/result-toast.js';
 import { ConnectionDialog as Drawer } from './connection-dialog.js';
 import { useEffect, useRef, useState } from 'react';
-import type { ChannelCapability, ChannelConnectionView, Page } from '@hh/contracts';
+import type { ChannelCapability, ChannelConnectionView, Page } from '@hi-harness/contracts';
 import { client } from '../../host/chat-client.js';
 import { Icon } from '../../ui/components.js';
 import { dingTalkToolPage } from './dingtalk-tool-directory.js';

@@ -1,8 +1,12 @@
-import { captureModelResponse } from '@hh/model-usage';
+import { captureModelResponse } from '@hi-harness/model-usage';
 import { z } from 'zod';
-import { DecisionAnswersSchema, DecisionProviderError, type DecisionProvider } from '@hh/contracts';
-import { createDecisionHttpClient } from '@hh/plugin-sdk';
-import { createPromptService } from '@hh/prompts';
+import {
+  DecisionAnswersSchema,
+  DecisionProviderError,
+  type DecisionProvider,
+} from '@hi-harness/contracts';
+import { createDecisionHttpClient } from '@hi-harness/plugin-sdk';
+import { createPromptService } from '@hi-harness/prompts';
 import type { LlmDecisionConfig } from './api.js';
 
 const responseSchema = z.object({

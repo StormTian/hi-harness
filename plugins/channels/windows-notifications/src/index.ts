@@ -1,9 +1,9 @@
-import { singleApplication } from '@hh/plugin-sdk';
+import { singleApplication } from '@hi-harness/plugin-sdk';
 import { randomUUID } from 'node:crypto';
 import { z } from 'zod';
-import { ChannelError, type PluginManifest } from '@hh/contracts';
-import type { ChannelPluginDefinition } from '@hh/plugin-sdk';
-import type { ChannelPluginFactory } from '@hh/plugin-sdk';
+import { ChannelError, type PluginManifest } from '@hi-harness/contracts';
+import type { ChannelPluginDefinition } from '@hi-harness/plugin-sdk';
+import type { ChannelPluginFactory } from '@hi-harness/plugin-sdk';
 
 const notification = z.strictObject({
   id: z.string().min(1).max(200),

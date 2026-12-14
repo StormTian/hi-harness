@@ -8,7 +8,7 @@ import {
   type OutputInput,
   type OutputService,
   type ToolDefinition,
-} from '@hh/contracts';
+} from '@hi-harness/contracts';
 import type { ToolService } from './api.js';
 import { askUserInputSchema, formCardInput } from './card-tools.js';
 import { presentArtifactsInput } from './artifact-tools.js';

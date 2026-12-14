@@ -11,7 +11,7 @@ import type {
   PluginUiView,
   PluginDisplayLocalization,
   PluginUiContribution,
-} from '@hh/contracts';
+} from '@hi-harness/contracts';
 
 export interface PluginChatState {
   conversationId: string;
@@ -44,12 +44,14 @@ export interface PluginUiContext {
   contributionId: string;
   /** Available on a registered idea's selector, bound to this activation and actor. */
   idea?: {
-    placement: import('@hh/contracts').IdeaDefinition['placements'][number];
+    placement: import('@hi-harness/contracts').IdeaDefinition['placements'][number];
     start(
       selection: JsonValue,
       requestId: string,
-    ): Promise<import('@hh/contracts').IdeaStartResult>;
-    status(keys: readonly (readonly string[])[]): Promise<import('@hh/contracts').IdeaStatus[]>;
+    ): Promise<import('@hi-harness/contracts').IdeaStartResult>;
+    status(
+      keys: readonly (readonly string[])[],
+    ): Promise<import('@hi-harness/contracts').IdeaStatus[]>;
   };
   /** Preferred host UI language. An older host may omit it. */
   locale?: string;

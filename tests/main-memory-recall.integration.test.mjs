@@ -370,6 +370,18 @@ test('main chat reserves automatic recall for durable memory and can search and 
     assert.match(output, /original-only/);
     assert.ok(!output.includes(keyword.content));
   }
+  const chatSnapshot = await chat.get(conversationId);
+  const assistantReplies = chatSnapshot.messages.filter(({ role }) => role === 'assistant');
+  assert.equal(assistantReplies.length, 3);
+  assert.equal(assistantReplies[0].recalledMemories, undefined);
+  assert.equal(assistantReplies[1].recalledMemories, undefined);
+  assert.deepEqual(assistantReplies[2].recalledMemories, [
+    {
+      source: 'local',
+      path: `local/${keyword.memoryId}`,
+      excerpt: keyword.content,
+    },
+  ]);
   // A persisted turn can finish before the native session releases its work.
   await t.waitFor(async () => assert.equal(await service.tryPauseForRestart(), true), {
     timeout: 10_000,

@@ -1,4 +1,4 @@
-import type { JsonValue } from '@hh/contracts';
+import type { JsonValue } from '@hi-harness/contracts';
 import type { StoredRecord } from '../api.js';
 import type { StorageBackendReader } from './backend.js';
 import type { LogicalMutationBatch } from './mutations.js';

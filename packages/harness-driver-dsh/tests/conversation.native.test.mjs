@@ -4,7 +4,7 @@ import { createServer } from 'node:http';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
-import { createHarness } from '@hh/harness-adapter';
+import { createHarness } from '@hi-harness/harness-adapter';
 
 test(
   'DSH delivers conversation context, committed assistant text and a resumed native session',

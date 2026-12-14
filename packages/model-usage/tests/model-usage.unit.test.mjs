@@ -6,7 +6,7 @@ import {
   createModelUsageService,
   parseModelUsage,
   captureTokenUsage,
-} from '@hh/model-usage';
+} from '@hi-harness/model-usage';
 const context = {
   scope: { tenantId: 'tenant', accountId: 'alice', agentId: 'agent' },
   principalId: 'alice',

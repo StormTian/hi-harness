@@ -10,7 +10,7 @@ import {
   fileModifiedAt,
   expirePrivateSnapshot,
   retainPrivateSnapshot,
-} from '@hh/fs';
+} from '@hi-harness/fs';
 import type { pageSnapshot } from './browser-state.js';
 
 export const day = 86_400_000;

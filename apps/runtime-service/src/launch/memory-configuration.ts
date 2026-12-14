@@ -5,15 +5,15 @@ import {
   type DesktopEmbeddingStatus,
   type JsonValue,
   type RequestContext,
-} from '@hh/contracts';
-import { createFileSecretStore } from '@hh/credentials';
-import { createLogger } from '@hh/observability';
+} from '@hi-harness/contracts';
+import { createFileSecretStore } from '@hi-harness/credentials';
+import { createLogger } from '@hi-harness/observability';
 import {
   createEmbeddingProvider,
   parseMemoryConfiguration,
   type EmbeddingConfiguration,
   type EmbeddingTransport,
-} from '@hh/memory';
+} from '@hi-harness/memory';
 import { desktopEmbeddingComponent } from './embedding-component.js';
 
 interface AccountEmbedding {

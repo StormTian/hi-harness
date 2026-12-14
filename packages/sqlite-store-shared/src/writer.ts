@@ -1,6 +1,6 @@
 import { prepareCached } from './stmt-cache.js';
 import type { DatabaseSync, SQLInputValue } from 'node:sqlite';
-import { ApplicationError } from '@hh/contracts';
+import { ApplicationError } from '@hi-harness/contracts';
 import type {
   EntityDeleteMutation,
   EntityKey,
@@ -10,7 +10,7 @@ import type {
   LogicalMutationBatch,
   RecordDeleteMutation,
   RecordPutMutation,
-} from '@hh/storage';
+} from '@hi-harness/storage';
 import { assertSqlIdentifier } from './schema.js';
 
 export interface SqliteWriteOptions {

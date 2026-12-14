@@ -248,7 +248,7 @@ export function accountsPanel(element, context) {
     const now = Date.now();
     if (accounts.length) {
       const title = document.createElement('h3');
-      title.textContent = text('已连接账号', 'Connected accounts');
+      title.textContent = text('已保存的账号', 'Saved accounts');
       element.append(title);
     }
     for (const account of accounts) {
@@ -302,10 +302,9 @@ export function accountsPanel(element, context) {
           (account.authorizationExpiresAt
             ? ' ' + new Date(account.authorizationExpiresAt).toLocaleString(context.locale)
             : ''),
-        expired
-          ? button(text('重新授权', 'Reauthorize'), () => run('reauthorize', account.id))
-          : refreshAuthorizationButton(account.id),
       );
+      if (!expired) expiry.append(refreshAuthorizationButton(account.id));
+      expiry.append(button(text('重新授权', 'Reauthorize'), () => run('reauthorize', account.id)));
       row.append(actions, expiry);
       element.append(row);
     }

@@ -1,5 +1,5 @@
 import { t } from '../../../i18n/locale.js';
-import type { ChatMessage, SessionReferenceSource } from '@hh/contracts';
+import type { ChatMessage, SessionReferenceSource } from '@hi-harness/contracts';
 
 /** Strip only the reference footer written by the composer; preserve the user's message. */
 export function messageReferences(

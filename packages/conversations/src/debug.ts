@@ -1,6 +1,11 @@
 import { createHash, randomUUID } from 'node:crypto';
-import { ApplicationError, dataScopeKey, type JsonValue, type RequestContext } from '@hh/contracts';
-import type { StorageService } from '@hh/storage';
+import {
+  ApplicationError,
+  dataScopeKey,
+  type JsonValue,
+  type RequestContext,
+} from '@hi-harness/contracts';
+import type { StorageService } from '@hi-harness/storage';
 import type {
   ConversationContextPort,
   ConversationExecutionPort,

@@ -1,4 +1,4 @@
-import type { JsonValue } from '@hh/contracts';
+import type { JsonValue } from '@hi-harness/contracts';
 import type {
   RecordScope,
   RecordStreamDomain,

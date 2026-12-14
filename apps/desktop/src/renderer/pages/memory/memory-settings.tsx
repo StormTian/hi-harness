@@ -6,7 +6,10 @@ import { isMissingMemorySettings, MemorySettingsLoadError } from './memory-setti
 import { t } from '../../i18n/locale.js';
 import { LoadingLabel } from '../../ui/loading.js';
 import { useEffect, useState } from 'react';
-import type { MemoryDirectGenerationConfig, MemoryGenerationModelSelection } from '@hh/client-sdk';
+import type {
+  MemoryDirectGenerationConfig,
+  MemoryGenerationModelSelection,
+} from '@hi-harness/client-sdk';
 import { client, memoryClient } from '../../host/chat-client.js';
 import { graphSettingsChanged } from './memory-panel.js';
 import { SettingsFieldGroup } from '../settings/settings-field-group.js';
@@ -17,7 +20,7 @@ import type {
   MemoryGraphModelSelection,
   MemoryServiceStatus,
   RuntimeModelConfiguration,
-} from '@hh/contracts';
+} from '@hi-harness/contracts';
 
 const protocols = () =>
   [

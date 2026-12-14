@@ -1,7 +1,7 @@
 import { Button } from '@heroui/react/button';
 import { Card } from '@heroui/react/card';
 import { useEffect, useRef, useState } from 'react';
-import type { NativeCliSetupStatus } from '@hh/contracts';
+import type { NativeCliSetupStatus } from '@hi-harness/contracts';
 import { client } from '../../host/chat-client.js';
 import { t } from '../../i18n/locale.js';
 import { CliCode } from '../../ui/cli-code.js';

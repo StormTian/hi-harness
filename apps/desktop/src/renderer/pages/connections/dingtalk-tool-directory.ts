@@ -1,4 +1,4 @@
-import type { ChannelCapability, Page } from '@hh/contracts';
+import type { ChannelCapability, Page } from '@hi-harness/contracts';
 import { t } from '../../i18n/locale.js';
 import { isMessageKey } from '../../i18n/locale-messages.js';
 

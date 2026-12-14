@@ -5,7 +5,7 @@ import {
   type RequestContext,
   type TaskOwner,
   type Task,
-} from '@hh/contracts';
+} from '@hi-harness/contracts';
 import {
   creationEffects,
   changeWarnings,
@@ -14,10 +14,10 @@ import {
   createGoalTaskService,
   notifyGoalEdit,
   type GoalWorkspace,
-} from '@hh/goals';
-import type { SqliteStorageHandle } from '@hh/storage';
-import type { ConversationService } from '@hh/conversations';
-import { goalToolInputs } from '@hh/tools';
+} from '@hi-harness/goals';
+import type { SqliteStorageHandle } from '@hi-harness/storage';
+import type { ConversationService } from '@hi-harness/conversations';
+import { goalToolInputs } from '@hi-harness/tools';
 
 const desktopCreateInput = goalToolInputs.goals_create.omit({ homeConversationId: true });
 
@@ -87,17 +87,38 @@ export function createDesktopGoals(
         items: goals.items.map((g) => ({ ...g, workspace: workspace.directory(g.goalId) })),
       });
     }),
-    listProgress: checked(goalToolInputs.goals_list_progress, async ({ goalId, ...page }) =>
-      (await ops.getGoal(context, goalId))
-        ? ok(
-            await storage.goalProgress.timeline(
-              context.scope,
-              { type: 'goal', id: goalId },
-              defined(page),
-            ),
-          )
-        : fail('not_found'),
-    ),
+    listProgress(raw: unknown) {
+      let scope: 'all' | 'goal_only' | 'legacy_only' | undefined;
+      let rest = raw;
+      if (raw && typeof raw === 'object' && !Array.isArray(raw) && 'scope' in raw) {
+        const { scope: rawScope, ...withoutScope } = raw as Record<string, unknown>;
+        if (
+          rawScope !== undefined &&
+          rawScope !== 'all' &&
+          rawScope !== 'goal_only' &&
+          rawScope !== 'legacy_only'
+        ) {
+          return Promise.resolve(fail('invalid_input'));
+        }
+        scope = rawScope;
+        rest = withoutScope;
+      }
+      return checked(goalToolInputs.goals_list_progress, async ({ goalId, ...page }) =>
+        (await ops.getGoal(context, goalId))
+          ? ok(
+              await storage.goalProgress.timeline(
+                context.scope,
+                { type: 'goal', id: goalId },
+                {
+                  ...defined(page),
+                  scope: scope ?? 'all',
+                  ownerId: context.principalId,
+                },
+              ),
+            )
+          : fail('not_found'),
+      )(rest);
+    },
     getTask: checked(goalToolInputs.tasks_get, async ({ taskId }) => {
       const task = await ops.getTask(context, taskId);
       return task ? ok(task) : fail('not_found');

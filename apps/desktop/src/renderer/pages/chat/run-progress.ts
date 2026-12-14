@@ -1,4 +1,4 @@
-import type { ChatSnapshot, RuntimeEvent } from '@hh/contracts';
+import type { ChatSnapshot, RuntimeEvent } from '@hi-harness/contracts';
 import type { MessageKey } from '../../i18n/locale-messages.js';
 import { t } from '../../i18n/locale.js';
 import { skillName } from '../diagnostics/tool-diagnostics.js';

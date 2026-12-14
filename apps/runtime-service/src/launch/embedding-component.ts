@@ -11,7 +11,7 @@ import {
   readPackageText,
   removePrivateFile,
   writePrivateTextFile,
-} from '@hh/fs';
+} from '@hi-harness/fs';
 
 type Asset = { url: string; sha256: string; bytes: number };
 const runtimeManifest = new URL('./embedding-runtime.json', import.meta.url);

@@ -12,6 +12,10 @@
 | `run`                                   | 会话 ID、输入文本和可选执行参数。          | 返回 `RunResult`，处理 `completed`、`failed`、`cancelled` 和 `unknown`。 |
 | `getSession`、`closeSession`、`dispose` | 调用方持有的会话或实例。                   | 结果不确定时先查询会话，使用完毕后释放实例。                             |
 
+## 在 OpenCode 1.x 旁聊中切换模型
+
+关闭当前绑定后，使用相同的工作目录、工具、指令和扩展调用 `continueConversation(nativeId, { purpose: 'sidechat', model: { provider, id } })`。驱动会按原生会话的初始配置校验这些设置，并在下一条消息中使用所选模型。
+
 ## OpenCode 工具参数
 
 OpenCode 根据已注册的 JSON Schema 发布工具参数。字符串字段可以声明 `format: "uri"`，也可以通过 `allOf` 组合多条正则约束。本地引用可以指向 draft-07 的 `definitions` 或 `$defs`，也支持递归定义。工具宿主会按原始 schema 校验每次调用的参数。

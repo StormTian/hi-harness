@@ -1,19 +1,19 @@
-import { selectedHarnesses } from '@hh/harness-adapter';
+import { selectedHarnesses } from '@hi-harness/harness-adapter';
 import { spawn, type ChildProcess } from 'node:child_process';
 import { createHash, generateKeyPairSync, randomBytes } from 'node:crypto';
 import { createServer, type AddressInfo } from 'node:net';
 import { delimiter, dirname, join } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import { pathToFileURL } from 'node:url';
-import { eventDispatchTools, dataScopeKey, type DataScope } from '@hh/contracts';
+import { eventDispatchTools, dataScopeKey, type DataScope } from '@hi-harness/contracts';
 import {
   openPrivateAppendFile,
   prepareAgentWorkspace,
   readLocalConfigText,
   writeDirectorySnapshot,
   writePrivateTextFile,
-} from '@hh/fs';
-import { createLogger } from '@hh/observability';
+} from '@hi-harness/fs';
+import { createLogger } from '@hi-harness/observability';
 import type { RuntimeServiceDependencies } from '../api.js';
 import { z } from 'zod';
 
@@ -222,6 +222,7 @@ export function createManagedHarnesses(
     if (harness.kind === 'opencode') {
       profile = {
         ...common,
+        sidechat: true,
         kind: 'opencode',
         driver: {
           kind: 'opencode',
@@ -268,6 +269,7 @@ export function createManagedHarnesses(
       }
       profile = {
         ...common,
+        sidechat: true,
         kind: 'openclaw',
         driver: {
           kind: 'openclaw',

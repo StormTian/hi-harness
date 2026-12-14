@@ -2,7 +2,7 @@ import { spawn } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { createInterface } from 'node:readline';
 import { setTimeout as delay } from 'node:timers/promises';
-import { ChannelError, type ChannelSyncStatus, type Event } from '@hh/contracts';
+import { ChannelError, type ChannelSyncStatus, type Event } from '@hi-harness/contracts';
 
 interface Options {
   cli: string;

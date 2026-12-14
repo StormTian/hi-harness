@@ -1,4 +1,4 @@
-import { hhTheme, type HhTheme } from '@hh/design-tokens';
+import { hhTheme, type HhTheme } from '@hi-harness/design-tokens';
 import { useEffect, useLayoutEffect, useState } from 'react';
 import { wbText } from './style-workbench-copy.js';
 import {

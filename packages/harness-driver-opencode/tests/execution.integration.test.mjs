@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { createServer } from 'node:http';
-import { Harness } from '@hh/harness-adapter';
-import { OpenCodeDriver } from '@hh/harness-driver-opencode';
+import { Harness } from '@hi-harness/harness-adapter';
+import { OpenCodeDriver } from '@hi-harness/harness-driver-opencode';
 
 async function serverFor(fn, action) {
   const server = createServer(async (req, res) => {

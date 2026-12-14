@@ -56,4 +56,4 @@ apps/desktop/src/renderer/
 1. 一次迁移覆盖同一职责的实现、样式和单测，更新实际调用方。例如桌宠的预览、播放、样式和对应测试在 `pages/pets/`。
 2. 移动跨功能入口时同步核对 Vite 对 `locale.ts`、`desktop-presentation.tsx` 的发行替换，以及 `check-workspace.mjs` 对 `plugin-ui.tsx` 的精确路径。核对 dev 验收页、动态 import、worker URL 和 CSS 加载顺序，保留原有界面语义 key。
 3. Runtime 和根测试按职责独立迁移。修改路径的同一批改动应包含相应的 CI 命令和测试资源引用，例如 Windows 检查直接指定了 `tests/desktop/windows-runtime.platform.test.mjs`。
-4. 每批对照迁移前后的测试文件清单及实际运行结果，防止漏收用例。运行 `pnpm check`、所属测试和受影响的构建；桌面改动用 `pnpm --filter @hh/desktop build:web` 验证打包，在隔离账号的原生桌面以中英文打开受影响入口，检查操作和样式。合并前在同一提交上通过 `pnpm check:full`，涉及 Windows 宿主时核对 Windows CI。
+4. 每批对照迁移前后的测试文件清单及实际运行结果，防止漏收用例。运行 `pnpm check`、所属测试和受影响的构建；桌面改动用 `pnpm --filter @hi-harness/desktop build:web` 验证打包，在隔离账号的原生桌面以中英文打开受影响入口，检查操作和样式。合并前在同一提交上通过 `pnpm check:full`，涉及 Windows 宿主时核对 Windows CI。

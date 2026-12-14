@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { NativeExtensionHost } from '@hh/harness-adapter';
+import { NativeExtensionHost } from '@hi-harness/harness-adapter';
 
 const extension = (execute = async (input) => input) => ({
   id: 'test',

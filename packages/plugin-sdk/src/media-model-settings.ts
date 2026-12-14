@@ -3,7 +3,7 @@ import { mediaServices, type MediaKind } from './media-providers.js';
 import { readMediaResponse } from './media-response.js';
 import { randomUUID } from 'node:crypto';
 import { z } from 'zod';
-import { ApplicationError } from '@hh/contracts';
+import { ApplicationError } from '@hi-harness/contracts';
 import type { PluginHostContext } from './api.js';
 
 const settings = z.strictObject({

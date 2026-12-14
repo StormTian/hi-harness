@@ -1,8 +1,8 @@
-# @hh/notifications
+# @hi-harness/notifications
 
 `createOutputService` 管理统一输出请求：可信直接回复免审核，后台候选经独立审核与宿主硬规则后交付。审核只决定是否交付、渠道和时机；文本沿用发起 Agent 的原文，桌面预览截取原文。原会话通过隐藏回执接收审核理由与渠道状态。请求、合并关系、渠道尝试和回投版本保存到 Storage；未知结果不自动重发。桌面使用原子领取和独立回执，不能把会话落盘当成系统送达。主动输出复用近期相关消息与桌面快照，交付前比对消息版本。会话正文、桌面预览和原始候选可按请求查询。内置渠道与插件适配器声明同一契约。设计与接口见 [统一输出](../../docs/architecture/runtime/output.md)。相关回归见[output-claim-delivery.integration.test.mjs](../../tests/execution/output-claim-delivery.integration.test.mjs)。
 
-浏览器用户委托的待办在完成或等待确认时使用原 Task 修订作为回执依据。同一回合里，宿主和 Agent 对这一次状态变更提交的文本回执只交付一次。新修订、其他事项和后续回合独立判断；原文页的实际可见回执可作为桌面提醒的在场依据。
+浏览器委托的待办由主聊跟进。任务完成或需要确认时，沿用主聊的通知流程。浏览器侧聊不再单独推送任务回执。
 
 已实现 `notifyGoal`，供 `goals_notify({summary})` 调用：从宿主绑定的当前 Goal 会话读取目标，校验 scope 和 owner，向目标的 homeConversationId 追加一条来源为该 Goal 的消息。目的会话必须是主聊；模型不能选择通知归属或收件会话。已完成目标也可以发送最终结果。
 
@@ -16,7 +16,7 @@ Gateway 的 `/v1/notifications` 使用可信账号作用域返回投影，不接
 
 通过包公开入口引用；新增共享类型先判断是否属于 contracts，模块内部类型留在本包。
 
-`createGoalUpdateService` 管理独立动态。只接受可信 Goal 会话的发布，目标和作者由服务端绑定；Agent 提供标题、正文、依据及是否立即通知主聊。同一 Run/Call 幂等发布，可选主聊通知沿 notifyGoal 的同一操作身份恢复。原有 notifyGoal、GoalProgress 与来源活动记录不变；动态自身不会触发另一轮 Agent。列表按发布时间倒序并按主体隔离。
+`createGoalUpdateService` 负责进展列表、详情、任务时间线与附件预览的只读投影。历史按记录时间和序号倒序排列，增量按写入序号追赶。列表复用同一正文的解析结果，不缓存文件或授权状态。请求图片或附件时按原始会话和工作区重新鉴权。进展专用文件引用与进展在同一事务写入，保存在独立的 `progress-artifacts` 集合，普通聊天产物列表不扫描该集合。发布进展不会自动通知主聊。
 
 点名催回复经渠道核实后可在会话写入前抑制，或者在桌面领取时仅撤下待发通知。来源复核失败保留原审核决定，规则与契约见[统一输出](../../packages/notifications/output-source-recheck.md)。
 

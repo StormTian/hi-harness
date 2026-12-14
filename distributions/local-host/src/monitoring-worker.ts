@@ -13,7 +13,7 @@ import {
   readLocalConfigText,
   removeDirectory,
   writePrivateTextFile,
-} from '@hh/fs';
+} from '@hi-harness/fs';
 import { reportOwnerSchema as scopeSchema, sameReportOwner } from './diagnostic-handoff.js';
 import { createMonitoringOutbox } from './monitoring-outbox.js';
 export { createMonitoringOutbox } from './monitoring-outbox.js';

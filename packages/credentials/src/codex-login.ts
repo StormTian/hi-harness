@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto';
 import { homedir } from 'node:os';
 import { join, resolve } from 'node:path';
-import { readLocalConfigText, removePrivateFile, writePrivateTextFile } from '@hh/fs';
+import { readLocalConfigText, removePrivateFile, writePrivateTextFile } from '@hi-harness/fs';
 
 /** Borrow only a current access token. The original Codex remains responsible for renewal. */
 export async function readLocalCodexLogin() {

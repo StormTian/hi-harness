@@ -1,9 +1,9 @@
 import { createHash } from 'node:crypto';
 import { join } from 'node:path';
-import { dataScopeKey, type AttentionSnapshot, type RequestContext } from '@hh/contracts';
-import type { ConversationService } from '@hh/conversations';
-import { readOptionalTextFile, writePrivateTextFile } from '@hh/fs';
-import { createLogger } from '@hh/observability';
+import { dataScopeKey, type AttentionSnapshot, type RequestContext } from '@hi-harness/contracts';
+import type { ConversationService } from '@hi-harness/conversations';
+import { readOptionalTextFile, writePrivateTextFile } from '@hi-harness/fs';
+import { createLogger } from '@hi-harness/observability';
 import {
   updateAttention,
   renderAttention,

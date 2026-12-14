@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { ApplicationError } from '@hh/contracts';
+import { ApplicationError } from '@hi-harness/contracts';
 import { WebSocket } from 'ws';
 import { readMediaResponse } from './media-response.js';
 export interface SpeechConnection {

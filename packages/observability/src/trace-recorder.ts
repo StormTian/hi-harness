@@ -58,9 +58,11 @@ class RingSpanProcessor implements SpanProcessor {
   onEnd(span: ReadableSpan): void {
     try {
       if (
-        !['@hh/conversations', '@hh/harness-adapter', '@hh/context'].includes(
-          span.instrumentationScope.name,
-        )
+        ![
+          '@hi-harness/conversations',
+          '@hi-harness/harness-adapter',
+          '@hi-harness/context',
+        ].includes(span.instrumentationScope.name)
       )
         return;
       const metadata: DebugSpan['attributes'] = {};

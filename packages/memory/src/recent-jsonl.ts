@@ -1,4 +1,8 @@
-import { ApplicationError, type RecentJsonlChunk, type RecentJsonlFormat } from '@hh/contracts';
+import {
+  ApplicationError,
+  type RecentJsonlChunk,
+  type RecentJsonlFormat,
+} from '@hi-harness/contracts';
 import { tokenizeMemoryText } from './chunking.js';
 
 type Fields = Record<string, unknown>;

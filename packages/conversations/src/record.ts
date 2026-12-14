@@ -5,7 +5,7 @@ import type {
   MessageContent,
   RecordedMessage,
   RuntimeEvent,
-} from '@hh/contracts';
+} from '@hi-harness/contracts';
 
 /** Persisted per Run; the snapshot only carries summaries. */
 export interface RunRecord {

@@ -1,5 +1,5 @@
 {
-  "name": "@hh/plugin-devtools",
+  "name": "@hi-harness/plugin-devtools",
   "version": "0.0.0",
   "private": true,
   "type": "module",
@@ -17,8 +17,8 @@
     "typecheck": "tsc --build --pretty false"
   },
   "dependencies": {
-    "@hh/plugin-sdk": "workspace:*",
-    "@hh/contracts": "workspace:*"
+    "@hi-harness/plugin-sdk": "workspace:*",
+    "@hi-harness/contracts": "workspace:*"
   },
   "hhPlugin": {
     "ui": {

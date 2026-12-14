@@ -1,10 +1,10 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { context, trace } from '@opentelemetry/api';
-import { registerDebugTracing } from '@hh/observability';
+import { registerDebugTracing } from '@hi-harness/observability';
 
 const debug = registerDebugTracing(2);
-const tracer = trace.getTracer('@hh/conversations');
+const tracer = trace.getTracer('@hi-harness/conversations');
 
 test('async child spans keep their parent and expose only scoped metadata', async () => {
   const scope = { tenantId: 't', accountId: 'a', agentId: 'g', principalId: 'p' };

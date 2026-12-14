@@ -1,4 +1,4 @@
-import type { RequestContext } from '@hh/contracts';
+import type { RequestContext } from '@hi-harness/contracts';
 export interface CredentialRef {
   id: string;
   provider: string;

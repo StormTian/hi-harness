@@ -1,4 +1,4 @@
-# @hh/skills
+# @hi-harness/skills
 
 Main 的每日人设与表达复盘按需读取 hh-goal/playbooks/main-style-review.md，记录试用依据并回查后续反馈。复盘只把设置项表达不了的长期协作习惯写入 AGENT.md，特定业务场景的约定写入对应 Note。
 
@@ -10,7 +10,7 @@ Main 的每日人设与表达复盘按需读取 hh-goal/playbooks/main-style-rev
 
 管理 PA 工作区的技能目录、启停和文件读取。内置技能与 `<workspace>/skills` 合并，同名技能优先使用共享内置目录，工作区作为回退；`skills.json` 保存用户停用的名称。安装、删除、启停和原生目录放置仍仅作用于 hi harness 管理的技能。
 
-旧版公开接口 `placeSkills` 仍可供显式调用，当前 runtime 不调用它。该接口通过 `@hh/fs` 的目录快照同步原生技能：同一目标跨进程串行写入，先复制到私有暂存目录，再替换旧目录，复制失败保留旧技能。并发会话编译不会同时删除或复制同一目标；不同会话目录互不阻塞，不忽略真实文件系统错误。
+旧版公开接口 `placeSkills` 仍可供显式调用，当前 runtime 不调用它。该接口通过 `@hi-harness/fs` 的目录快照同步原生技能：同一目标跨进程串行写入，先复制到私有暂存目录，再替换旧目录，复制失败保留旧技能。并发会话编译不会同时删除或复制同一目标；不同会话目录互不阻塞，不忽略真实文件系统错误。
 
 `readSkillFile` 支持按 hi harness 技能名称读取，也支持本机 `~/.agents/skills`、`~/.codex/skills` 及其 `.system` 下的个人技能名称。原生执行器、插件和自定义位置的技能可直接传其 `SKILL.md` 绝对路径；附属文件仍通过技能内相对路径读取。读取不会复制、安装、启用或执行外部技能，不把它们加入 hi harness 管理列表。hi harness 中明确停用的同名技能仍不供 Agent 读取。
 
@@ -79,4 +79,4 @@ Skill 目录变更触发内容版本更新；模型已读正文的遵循效果�
 
 会话技能清单按实际父目录分组，共用路径仅展示一次；skill 工具成功读取时返回正文 content 和技能根目录 skillRoot，读取附属文件时根目录仍指向 SKILL.md 所在目录。
 
-公共内置技能位于 `builtin`。
+公共内置技能位于 `builtin`，目前包含 `hh-goal` 与 `hh-troubleshoot`（产品排障、源码知识库答疑及隐私审计后的问题反馈）。

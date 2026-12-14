@@ -2,7 +2,7 @@ import { FeedbackToast } from '../../../ui/result-toast.js';
 import { t } from '../../../i18n/locale.js';
 import { LoadingLabel } from '../../../ui/loading.js';
 import { useEffect, useState } from 'react';
-import type { DecisionRequest } from '@hh/contracts';
+import type { DecisionRequest } from '@hi-harness/contracts';
 import { Drawer } from '../../../ui/components.js';
 
 /** Tokenization only slices the original string; concatenation preserves every character. */

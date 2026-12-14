@@ -1,4 +1,4 @@
-import type { PetClip } from '@hh/contracts';
+import type { PetClip } from '@hi-harness/contracts';
 
 /** The next wakeup is for a different frame, including across the loop boundary. */
 export function petPoseAt(clip: PetClip, elapsed: number) {

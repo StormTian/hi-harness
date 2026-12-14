@@ -1,6 +1,6 @@
-# @hh/plugin-agent-define-local
+# @hi-harness/plugin-agent-define-local
 
-默认的 AgentDefineProvider 插件。宿主经 @hh/fs 读取 hh.json，只把 `agent.config` 和配置文件所在目录交给本插件；不重复读取整份配置，也不接触账号 token 或模型密钥。
+默认的 AgentDefineProvider 插件。宿主经 @hi-harness/fs 读取 hh.json，只把 `agent.config` 和配置文件所在目录交给本插件；不重复读取整份配置，也不接触账号 token 或模型密钥。
 
 公开 `localAgentDefinePlugin`、`parseLocalAgentConfig` 和 LocalAgentConfig / LocalAgentSettings / LocalAgentOverride。插件实现共享的 AgentDefineProvider 契约，不创建 Agent 或改变账号归属。默认名 hi harness 只作用于 default Agent；其他 Agent 沿用创建时的名称。按完整 DataScope 匹配的 overrides 可覆盖任意已有 Agent。
 

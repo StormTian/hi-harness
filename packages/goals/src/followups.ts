@@ -1,10 +1,20 @@
 import type { GoalTaskService } from './operations.js';
 import { createHash } from 'node:crypto';
-import { ApplicationError, type Goal, type RequestContext, type ToolOrigin } from '@hh/contracts';
-import type { GoalFollowupDraft, PrepareFollowup, IdeaMaterial, IdeaLocale } from '@hh/contracts';
+import {
+  ApplicationError,
+  type Goal,
+  type RequestContext,
+  type ToolOrigin,
+} from '@hi-harness/contracts';
+import type {
+  GoalFollowupDraft,
+  PrepareFollowup,
+  IdeaMaterial,
+  IdeaLocale,
+} from '@hi-harness/contracts';
 import { followupCopy } from './followup-copy.js';
-import type { SqliteStorageHandle } from '@hh/storage';
-import type { ConversationService } from '@hh/conversations';
+import type { SqliteStorageHandle } from '@hi-harness/storage';
+import type { ConversationService } from '@hi-harness/conversations';
 
 type DraftRecord<Source> = Omit<GoalFollowupDraft<Source>, 'revision'> & {
   owner: string;

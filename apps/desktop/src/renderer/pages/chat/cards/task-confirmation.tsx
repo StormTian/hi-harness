@@ -2,7 +2,7 @@ import { FeedbackToast } from '../../../ui/result-toast.js';
 import { t } from '../../../i18n/locale.js';
 import { LoadingLabel } from '../../../ui/loading.js';
 import { useRef, useState } from 'react';
-import type { Task, TaskConfirmationReply } from '@hh/contracts';
+import type { Task, TaskConfirmationReply } from '@hi-harness/contracts';
 import { TextArea } from '@heroui/react/textarea';
 import { client } from '../../../host/chat-client.js';
 import { MessageMarkdown } from '../messages/message-markdown.js';

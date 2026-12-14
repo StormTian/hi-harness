@@ -1,16 +1,18 @@
-import { goalEventMaterial } from '@hh/context';
-import { observePreparation } from '@hh/observability';
+import { goalEventMaterial } from '@hi-harness/context';
+import { observePreparation } from '@hi-harness/observability';
 import {
   ApplicationError,
   type DecisionSnapshot,
   type Goal,
+  type ReceivedEvent,
   type RequestContext,
-} from '@hh/contracts';
-import type { ConversationContextPort, ConversationService } from '@hh/conversations';
-import type { EventDeliveryReceiver, EventService } from '@hh/events';
-import { listActiveGoals } from '@hh/goals';
-import { createPromptService } from '@hh/prompts';
-import type { SqliteStorageHandle } from '@hh/storage';
+} from '@hi-harness/contracts';
+import type { ConversationContextPort, ConversationService } from '@hi-harness/conversations';
+import type { EventDeliveryReceiver, EventService } from '@hi-harness/events';
+import { listActiveGoals } from '@hi-harness/goals';
+import { createPromptService } from '@hi-harness/prompts';
+import type { SqliteStorageHandle } from '@hi-harness/storage';
+import { relatedMainInputs, type ReadFollowupSources } from './main-followups.js';
 import type { defaultScheduleIds } from '../schedules/default-schedules.js';
 
 /** 按实际触发执行的事件分类，不让同批暂存材料改变 query 来源。 */
@@ -55,6 +57,7 @@ export async function liveDecisionSnapshot(
     user_profile: '',
   },
   defaultSchedules: Partial<Awaited<ReturnType<typeof defaultScheduleIds>>> = {},
+  followups?: { read: ReadFollowupSources; events: readonly ReceivedEvent[] },
 ): Promise<DecisionSnapshot> {
   const goals = await listActiveGoals(storage, context);
   const main = await conversations.main(context);
@@ -93,11 +96,25 @@ export async function liveDecisionSnapshot(
     );
     cursor = page.nextCursor;
   } while (cursor);
-  const mainRouting = await createPromptService().render({
+  const prompts = createPromptService();
+  const mainRouting = await prompts.render({
     id: 'decision.main-routing',
     version: '1.2.0',
     variables: {},
   });
+  const relatedInputs = followups
+    ? await relatedMainInputs(followups.read, context, main.conversationId, followups.events)
+    : [];
+  const checks = relatedInputs.some((item) => item.checkScope)
+    ? await prompts.render({ id: 'decision.main-checks', version: '1.0.0', variables: {} })
+    : undefined;
+  const guidance = relatedInputs.length
+    ? await prompts.render({
+        id: 'decision.main-followups',
+        version: '1.1.0',
+        variables: { checks: checks?.text.trim() ?? '' },
+      })
+    : undefined;
   return {
     ...preferences,
     routing_rules: [
@@ -114,12 +131,13 @@ export async function liveDecisionSnapshot(
       {
         target: { type: 'main_session', id: main.conversationId },
         title: '主聊',
-        description: mainRouting.text.trim(),
+        description: [mainRouting.text.trim(), guidance?.text.trim()].filter(Boolean).join('\n'),
         progress: JSON.stringify({
           observedAt: new Date().toISOString(),
           defaultSchedules,
           execution: execution(main.conversationId),
           lastHumanMessageAt,
+          ...(relatedInputs.length ? { relatedInputs } : {}),
           recentMessages: recentMessages.map(({ role, text, createdAt, sourceRef, turnState }) => ({
             // External speak/Goal messages are stored as system records but represent
             // delivered assistant replies, just as they do in the chat projection.
@@ -150,7 +168,10 @@ export function createConversationEventReceiver(
   storage: SqliteStorageHandle,
   conversations: ConversationService,
 ): EventDeliveryReceiver {
-  async function resolve(context: RequestContext, target: import('@hh/contracts').EventTarget) {
+  async function resolve(
+    context: RequestContext,
+    target: import('@hi-harness/contracts').EventTarget,
+  ) {
     if (target.type === 'goal_session') {
       const goal = await storage.goals.getBySession(context.scope, target.id);
       if (!goal || goal.ownerPrincipalId !== context.principalId)
@@ -167,7 +188,7 @@ export function createConversationEventReceiver(
   }
   async function admission(
     context: RequestContext,
-    target: import('@hh/contracts').EventTarget,
+    target: import('@hi-harness/contracts').EventTarget,
     deliveryId?: string,
   ) {
     const resolved = await resolve(context, target);

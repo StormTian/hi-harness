@@ -1,4 +1,4 @@
-import { readPackageText } from '@hh/fs';
+import { readPackageText } from '@hi-harness/fs';
 import type { PromptDescriptor, PromptService } from './api.js';
 import { promptManifest } from './manifest.js';
 

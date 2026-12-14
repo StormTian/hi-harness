@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import type { ChannelConnectionView, ChannelConnectResult } from '@hh/contracts';
+import type { ChannelConnectionView, ChannelConnectResult } from '@hi-harness/contracts';
 import { client } from '../../host/chat-client.js';
 import { desktopLanguage, t } from '../../i18n/locale.js';
 import { openWindowsChannelAuthorization, windowsHost } from '../../host/desktop-bridge.js';

@@ -8,9 +8,9 @@ import {
   type ChannelAdapter,
   type Event,
   type PluginHttpRequest,
-} from '@hh/contracts';
+} from '@hi-harness/contracts';
 
-import { createChannelWorker, type ChannelPluginContext } from '@hh/plugin-sdk';
+import { createChannelWorker, type ChannelPluginContext } from '@hi-harness/plugin-sdk';
 import { z } from 'zod';
 
 import { calendarDetail, identifyCalendarChange } from './calendar.js';

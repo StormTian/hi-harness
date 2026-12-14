@@ -52,7 +52,7 @@ pnpm runtime:dev
 - `screen_viewed` 在可见页面变化时记录。主聊、目标会话和旁聊分别统计，设置分类使用导航标识。
 - `query_sent` 在用户主动发送且通过校验时记录，包括追加消息和活动记录中的「加以关注」。事件记录发起页面和请求类型，不含消息正文、账号标识、会话标识或网址。聊天接口返回会话快照，无法确定结果数，省略 `result_count`。
 
-桌面端通过 `@hh/contracts` 的 `DesktopAnalytics` 接口发出 `onAppOpened`、`onScreenViewed` 和 `onQuerySent` 三种通知。更换插件时，在发行包的 `hhDesktopAnalytics.entry` 指定导出 `createDesktopAnalytics` 的 TypeScript 模块。hi harness 选择 `@hh/observability-mixpanel`。可选的 `endpoint` 为原生客户端放行指定的 HTTPS 路径，本地适配器可省略该字段。
+桌面端通过 `@hi-harness/contracts` 的 `DesktopAnalytics` 接口发出 `onAppOpened`、`onScreenViewed` 和 `onQuerySent` 三种通知。更换插件时，在发行包的 `hhDesktopAnalytics.entry` 指定导出 `createDesktopAnalytics` 的 TypeScript 模块。hi harness 选择 `@hi-harness/observability-mixpanel`。可选的 `endpoint` 为原生客户端放行指定的 HTTPS 路径，本地适配器可省略该字段。
 
 Vite 开发模式和未配置 `hhDesktopAnalytics` 的发行版跳过统计。构建桌面端后，在已安装 Chrome 的环境里执行 `node --test tests/desktop/desktop-analytics.platform.test.mjs`。测试在本机截获 SDK 请求，阻止对外发送。
 

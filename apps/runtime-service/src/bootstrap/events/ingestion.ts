@@ -1,28 +1,28 @@
 import { createDecisionModelSettings } from '../decisions/decision-settings.js';
 import { installedPlugins } from '../../installed-plugins.js';
-import { createSourceToolService, type ToolService } from '@hh/tools';
-import { createDiagnosticService } from '@hh/diagnostics';
-import { ApplicationError, dataScopeKey, type RequestContext } from '@hh/contracts';
+import { createSourceToolService, type ToolService } from '@hi-harness/tools';
+import { createDiagnosticService } from '@hi-harness/diagnostics';
+import { ApplicationError, dataScopeKey, type RequestContext } from '@hi-harness/contracts';
 import { assembleRuntime } from '../runtime.js';
 import { modelSettingsRoutes } from '../conversations/inference-model-catalog.js';
 import {
   createGoalDefaultSchedules,
   type GoalDefaultSchedules,
 } from '../goals/goal-default-schedules.js';
-import { writePrivateTextFile } from '@hh/fs';
+import { writePrivateTextFile } from '@hi-harness/fs';
 import { join, resolve } from 'node:path';
-import { createRuntimeModelSettings } from '@hh/runtime';
-import { createRuntimeSecretStore, createScopedSecretStore } from '@hh/credentials';
+import { createRuntimeModelSettings } from '@hi-harness/runtime';
+import { createRuntimeSecretStore, createScopedSecretStore } from '@hi-harness/credentials';
 import { randomBytes } from 'node:crypto';
 import { closeRuntimeStorage, openRuntimeStorage } from '../storage.js';
-import { upgradeEventStorage, type EventService } from '@hh/events';
+import { upgradeEventStorage, type EventService } from '@hi-harness/events';
 import {
   createScheduledConversationRouting,
   startEventProcessing,
   startLoop,
 } from './event-processing.js';
-import { createChannelHost } from '@hh/channel-host';
-import { startGateway, type GatewayHandle } from '@hh/gateway';
+import { createChannelHost } from '@hi-harness/channel-host';
+import { startGateway, type GatewayHandle } from '@hi-harness/gateway';
 import type { IngestionServiceOptions } from '../../api.js';
 import {
   createConversationEventReceiver,
@@ -30,7 +30,7 @@ import {
   withEventContext,
 } from './event-routing.js';
 import { withGoalContext } from '../goals/goal-context.js';
-import { compileConversationContext } from '@hh/context';
+import { compileConversationContext } from '@hi-harness/context';
 
 export async function startIngestionService(options: IngestionServiceOptions) {
   const installed = options.installedPlugins ?? (await installedPlugins());
@@ -115,7 +115,7 @@ export async function startIngestionService(options: IngestionServiceOptions) {
     const queue = runtime?.queue;
     const preferences = options.snapshot;
     const snapshot = queue
-      ? async (context: import('@hh/contracts').RequestContext) =>
+      ? async (context: import('@hi-harness/contracts').RequestContext) =>
           liveDecisionSnapshot(
             storage,
             queue,
@@ -231,13 +231,13 @@ export async function startIngestionService(options: IngestionServiceOptions) {
 }
 
 export function assembleIngestion(
-  storage: import('@hh/storage').StorageService,
+  storage: import('@hi-harness/storage').StorageService,
   options: Pick<
     IngestionServiceOptions,
     'channels' | 'deployments' | 'authorization' | 'pollConnections' | 'dataDirectory'
   >,
   events: EventService,
-  registry?: import('@hh/plugin-sdk').PluginRegistry,
+  registry?: import('@hi-harness/plugin-sdk').PluginRegistry,
   deferRestore = false,
 ) {
   const secrets = createRuntimeSecretStore(

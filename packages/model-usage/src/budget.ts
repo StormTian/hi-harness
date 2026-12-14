@@ -9,8 +9,8 @@ import {
   type BackgroundBudgetService,
   type BackgroundBudgetSnapshot,
   type RequestContext,
-} from '@hh/contracts';
-import type { StorageService } from '@hh/storage';
+} from '@hi-harness/contracts';
+import type { StorageService } from '@hi-harness/storage';
 import type { ModelUsageStore } from './api.js';
 import { budgetCycleAt, budgetTimeProgress } from './budget-time.js';
 
@@ -44,6 +44,7 @@ const updateSchema = z
     timezone: timezone.optional(),
     remindersEnabled: z.boolean().optional(),
     resetTime: resetTime.optional(),
+    paused: z.boolean().optional(),
   })
   .refine((value) => Object.values(value).some((entry) => entry !== undefined));
 const level = z.enum(['normal', 'restrained', 'conservative']);
@@ -58,6 +59,7 @@ const stateSchema = z
     end: z.number().finite(),
     mergeLevel: level,
     paused: z.boolean().optional(),
+    pausedByUser: z.boolean().optional(),
     notificationClaimed: z.boolean().optional(),
     recovery: z.strictObject({ target: level, since: z.number().finite() }).nullable(),
   })
@@ -167,6 +169,7 @@ export function createBackgroundBudgetService(options: {
             ? { remindersEnabled: update.remindersEnabled }
             : {}),
           ...(update.resetTime !== undefined ? { resetTime: update.resetTime } : {}),
+          ...(update.paused !== undefined ? { pausedByUser: update.paused } : {}),
         };
         // Rescheduling never clears spend or changes the notification cycle identity.
         if (update.resetTime !== undefined && update.resetTime !== row?.value.resetTime)
@@ -243,6 +246,7 @@ export function createBackgroundBudgetService(options: {
           aheadPercentagePoints: ratio === null ? null : aheadPoints(ratio, progress),
           allowed: !exhausted,
           pausedThisCycle: value.paused === true,
+          pausedByUser: value.pausedByUser === true,
           mergeLevel: value.mergeLevel,
           mergeWindowMs: windows[value.mergeLevel],
           reminderStage: exhausted
@@ -273,6 +277,10 @@ export function createBackgroundBudgetService(options: {
   const snapshot = (context: RequestContext) => observe(context, true);
   const executionPolicy = (context: RequestContext) => observe(context, false);
   async function checkAdmission(context: RequestContext): Promise<BackgroundAdmission> {
+    assertDataScope(context.scope);
+    // A user pause needs no usage query, so it holds even when usage cannot be read.
+    if ((await read(context, now())).value.pausedByUser)
+      return { allowed: false, reason: 'background_paused_by_user' };
     for (;;) {
       const observed = await executionPolicy(context);
       if (observed.limit === null || observed.allowed || observed.usedTokens === null)

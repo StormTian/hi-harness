@@ -2,8 +2,8 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { mkdtemp, writeFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
-import { Harness } from '@hh/harness-adapter';
-import { CodexDriver } from '@hh/harness-driver-codex';
+import { Harness } from '@hi-harness/harness-adapter';
+import { CodexDriver } from '@hi-harness/harness-driver-codex';
 
 for (const mode of ['answer', 'wrong-turn'])
   test(`Codex user input RPC ${mode}`, async () => {

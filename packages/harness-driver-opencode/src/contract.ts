@@ -5,8 +5,8 @@ import type {
   Json,
   NativeSessionBindings,
   Observation,
-} from '@hh/harness-adapter/driver';
-import type { BridgeConnection, ExtensionBridge } from '@hh/harness-adapter/driver';
+} from '@hi-harness/harness-adapter/driver';
+import type { BridgeConnection, ExtensionBridge } from '@hi-harness/harness-adapter/driver';
 
 export interface OpenCodeOptions {
   /** Registers hi harness-owned providers on a host-owned server; credentials use native auth storage. */

@@ -20,6 +20,7 @@ const target = z.strictObject({
 const operation = z.strictObject({
   type: z.enum(['add', 'edit']),
   memory_type: candidateSchema.shape.type,
+  check_scope: z.string().nullish(),
   description: z.string().trim().min(1).max(150),
   content: candidateSchema.shape.content,
   confidence: z.number().min(0.4).max(0.95),
@@ -51,7 +52,11 @@ const forget = z.strictObject({
 export const operationsSchema = z
   .array(
     z.union([
-      operation.extend({ global: z.boolean(), edit_target: operation.shape.edit_target.unwrap() }),
+      operation.extend({
+        global: z.boolean(),
+        edit_target: operation.shape.edit_target.unwrap(),
+        check_scope: operation.shape.check_scope.unwrap(),
+      }),
       deletion,
     ]),
   )
@@ -72,12 +77,16 @@ export function operationContext(request: MemoryRequest) {
     .map((m) => ({
       memory_path: wikiFileName(m.memoryId),
       memory_type: m.type,
+      check_scope: m.checkScope,
       title: m.title,
       description: m.description,
       content: m.content,
       confidence: m.confidence,
       global: existing.promotedIds.includes(m.memoryId),
-      evidence: m.evidence.map(({ sourceId, quote }) => ({ sourceId, quote })),
+      // Keep full provenance in storage, not obsolete instructions in the next extraction.
+      evidence: (m.checkScope && m.changes?.length ? m.evidence.slice(-1) : m.evidence).map(
+        ({ sourceId, quote }) => ({ sourceId, quote }),
+      ),
       occur_date: m.occurDate ?? m.occurredAt,
       valid_to: m.validToDate ?? m.validTo,
       update_time: m.updatedAt ?? m.createdAt,
@@ -258,6 +267,18 @@ export function planOperation(
     validToDate: candidate.validTo?.slice(0, 10) ?? null,
     ...(op.global == null ? {} : { global: op.global }),
   };
+  // A bad or missing scope disables proactive reuse without losing the memory.
+  const scope = op.check_scope?.trim();
+  if (
+    scope &&
+    scope.length >= 2 &&
+    scope.length <= 48 &&
+    trusted &&
+    op.memory_type === 'user' &&
+    op.global === false &&
+    candidate.evidence.some(({ quote }) => quote.includes(scope))
+  )
+    result.checkScope = scope;
   const targets = [...op.target];
   if (op.edit_target && !targets.some((t) => t.memory_path === op.edit_target))
     targets.push({
@@ -317,6 +338,7 @@ export function planOperation(
       if (change.type === 'user') change.preferenceScope = 'situational';
     }
     if (edit || !merge) delete change.automaticPreference;
+    if (!merge || (edit && !result.checkScope)) delete change.checkScope;
     changes.push(change);
   }
   if (obsolete) return { changes: [], removals: [], addition: undefined };

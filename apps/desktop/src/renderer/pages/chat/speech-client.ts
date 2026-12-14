@@ -1,7 +1,7 @@
 import { useSyncExternalStore } from 'react';
 import { client } from '../../host/chat-client.js';
 import { desktopIdentity } from '../../host/account-client.js';
-import type { JsonValue } from '@hh/contracts';
+import type { JsonValue } from '@hi-harness/contracts';
 export const speechRequest = <T>(id: 'openai-asr' | 'openai-tts', path: string, body?: JsonValue) =>
   client.pluginRequest(id, body === undefined ? 'GET' : 'POST', path, body) as Promise<T>;
 type Capabilities = { dictation: boolean; realtime: boolean; tts: boolean };

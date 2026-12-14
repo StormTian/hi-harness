@@ -1,12 +1,12 @@
 import { z } from 'zod';
 import { randomUUID } from 'node:crypto';
-import { ApplicationError } from '@hh/contracts';
+import { ApplicationError } from '@hi-harness/contracts';
 import {
   copyPrivateFile,
   localFileRevision,
   readPrivateBytesFile,
   updatePrivateBytesFile,
-} from '@hh/fs';
+} from '@hi-harness/fs';
 
 const peersSchema = z.array(
   z.object({

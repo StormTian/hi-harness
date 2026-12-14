@@ -3,8 +3,8 @@ import {
   ApplicationError,
   type MemoryMaintenanceSummary,
   type RequestContext,
-} from '@hh/contracts';
-import { createPromptService } from '@hh/prompts';
+} from '@hi-harness/contracts';
+import { createPromptService } from '@hi-harness/prompts';
 import type { MemoryStore, StoredMemoryFactHit, StoredMemoryLinks } from './memory-api.js';
 import { bridges, factWhen } from './graph-recall.js';
 import { applyMemoryLinks, canonicalKeys, entityAliases, normalizeEntityName } from './links.js';

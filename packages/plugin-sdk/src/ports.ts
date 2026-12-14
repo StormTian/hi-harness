@@ -8,8 +8,8 @@ import type {
   PluginHttpRequest,
   PluginHttpResponse,
   RequestContext,
-} from '@hh/contracts';
-import type { StorageService } from '@hh/storage';
+} from '@hi-harness/contracts';
+import type { StorageService } from '@hi-harness/storage';
 
 export interface PluginHostDependencies {
   /** Trusted installation authority on the Runtime machine. The host chooses the target. */
@@ -31,13 +31,13 @@ export interface PluginHostDependencies {
     start(
       context: RequestContext,
       requestId: string,
-      items: readonly import('@hh/contracts').IdeaMaterial[],
+      items: readonly import('@hi-harness/contracts').IdeaMaterial[],
       locale: IdeaLocale,
     ): Promise<{ conversationId: string; items: readonly { draftId: string }[] }>;
     status(
       context: RequestContext,
       keys: readonly (readonly string[])[],
-    ): Promise<import('@hh/contracts').IdeaStatus[]>;
+    ): Promise<import('@hi-harness/contracts').IdeaStatus[]>;
   };
   secrets?(
     context: RequestContext,

@@ -6,7 +6,7 @@ import {
   type ReplyVoice,
   type ReplyTrait,
   type ReplyStyle,
-} from '@hh/contracts';
+} from '@hi-harness/contracts';
 import { client } from '../../host/chat-client.js';
 import { FeedbackToast } from '../../ui/result-toast.js';
 import { t } from '../../i18n/locale.js';

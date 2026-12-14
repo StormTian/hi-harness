@@ -1,4 +1,4 @@
-# @hh/openai-decisions-client
+# @hi-harness/openai-decisions-client
 
 共享 OpenAI Decisions choice 协议。调用方提供模型名和发送函数，客户端负责构造问题、记录用量和校验完整答案。官方端点与认证配置由插件持有。
 

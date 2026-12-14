@@ -6,10 +6,10 @@ import {
   type MemoryGenerationSettings,
   type MemoryGraphModelSelection,
   type RequestContext,
-} from '@hh/contracts';
-import { createScopedSecretStore, type SecretStore } from '@hh/credentials';
-import { createLogger } from '@hh/observability';
-import type { StorageService } from '@hh/storage';
+} from '@hi-harness/contracts';
+import { createScopedSecretStore, type SecretStore } from '@hi-harness/credentials';
+import { createLogger } from '@hi-harness/observability';
+import type { StorageService } from '@hi-harness/storage';
 
 const collection = 'memory-generation-config';
 const id = 'current';

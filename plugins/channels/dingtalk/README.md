@@ -1,4 +1,4 @@
-# @hh/channel-dingtalk
+# @hi-harness/channel-dingtalk
 
 桌面端通过 Runtime 共用 DWS 登录、查询账号、刷新授权和按账号退出。账号配置目录继续按租户、hi harness 账号和 Agent 隔离。Windows 使用 `dws.exe`，macOS 使用 `dws`。首次连接或添加账号时，若 Windows 找不到可用的 1.0.68 或更新版本，Runtime 会下载并校验官方 Windows CLI，将其安装到钉钉连接器的 `tools/dws/1.0.68` 目录，再继续浏览器授权。Windows 支持 x64 和 ARM64 归档，安装过程中可取消，查询状态不会触发下载。
 

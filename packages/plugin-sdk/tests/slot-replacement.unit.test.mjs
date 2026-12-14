@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { composePluginUi } from '@hh/plugin-sdk/browser';
+import { composePluginUi } from '@hi-harness/plugin-sdk/browser';
 
 test('two plugins replacing the same slot leave the core item in place in either load order', () => {
   const core = [{ id: 'core.sources', label: 'Sources', order: 0, replaceable: true }];

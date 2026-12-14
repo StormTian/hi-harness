@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { dirname, join } from 'node:path';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { createHarness } from '@hh/harness-adapter';
+import { createHarness } from '@hi-harness/harness-adapter';
 
 const fixture = join(dirname(fileURLToPath(import.meta.url)), 'fixtures/mock-acp.mjs');
 
@@ -48,9 +48,14 @@ test('Antigravity driver discovers version, models, runs turns with systemPrompt
     ],
   });
 
+  await assert.rejects(
+    () => harness.createConversation({ permission: 'auto' }),
+    /Antigravity supports ask or full permission/,
+  );
+
   const session = await harness.createConversation({
     model: { id: 'claude-opus-5-5-high' },
-    permission: 'auto',
+    permission: 'full',
     systemPrompt: 'SYS_SESSION',
   });
 

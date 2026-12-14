@@ -3,14 +3,14 @@ import {
   type SessionReferenceItem,
   type SessionReferenceProjectPage,
   type SessionReferenceProjectsInput,
-} from '@hh/contracts';
+} from '@hi-harness/contracts';
 import {
   WorkspaceError,
   type Harness,
   type WorkspaceProject,
   type HistoryReference,
-} from '@hh/harness-adapter';
-import { createLogger } from '@hh/observability';
+} from '@hi-harness/harness-adapter';
+import { createLogger } from '@hi-harness/observability';
 type Threads = HistoryReference[];
 const projectPageSize = 5;
 

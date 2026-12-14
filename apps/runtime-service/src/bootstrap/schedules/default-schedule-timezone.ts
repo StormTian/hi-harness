@@ -1,6 +1,6 @@
-import { ApplicationError, hostTimezone, type RequestContext } from '@hh/contracts';
-import { createPromptService } from '@hh/prompts';
-import type { SchedulerService } from '@hh/scheduler';
+import { ApplicationError, hostTimezone, type RequestContext } from '@hi-harness/contracts';
+import { createPromptService } from '@hi-harness/prompts';
+import type { SchedulerService } from '@hi-harness/scheduler';
 import { isDefaultDataQualityInstruction } from './default-schedule-text.js';
 
 const prompts = createPromptService();

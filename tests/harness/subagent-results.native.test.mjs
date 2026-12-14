@@ -1,4 +1,4 @@
-import { createHarnessRuntime, runHarnessInference } from '@hh/execution';
+import { createHarnessRuntime, runHarnessInference } from '@hi-harness/execution';
 import { readFile, writeFile, mkdir, unlink, mkdtemp, rm } from 'node:fs/promises';
 import { homedir, tmpdir } from 'node:os';
 import test from 'node:test';

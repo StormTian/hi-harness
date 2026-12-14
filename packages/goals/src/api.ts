@@ -6,7 +6,7 @@ import type {
   Page,
   PageQuery,
   RunResult,
-} from '@hh/contracts';
+} from '@hi-harness/contracts';
 export interface CreateGoalInput {
   title: string;
   description: string;

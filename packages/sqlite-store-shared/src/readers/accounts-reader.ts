@@ -1,6 +1,6 @@
 import { prepareCached } from '../stmt-cache.js';
 import type { DatabaseSync } from 'node:sqlite';
-import type { AccountBackendReader, StoredAccount } from '@hh/storage';
+import type { AccountBackendReader, StoredAccount } from '@hi-harness/storage';
 import { assertSqlIdentifier } from '../schema.js';
 
 const ACCOUNT_COLUMNS = `tenant_id AS tenantId, account_id AS accountId, username,

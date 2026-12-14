@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import type { JsonValue } from '@hh/contracts';
+import type { JsonValue } from '@hi-harness/contracts';
 import { pageAddress } from './browser-state.js';
 export const blockId = z.string().regex(/^[0-9a-f]{32}$/);
 export const inputSchema = z

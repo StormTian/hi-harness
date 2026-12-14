@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
-import { backgroundPauseFor, type EventRecord, type RequestContext } from '@hh/contracts';
-import type { EventInboxMetadata, StoredRecord } from '@hh/storage';
+import { backgroundPauseFor, type EventRecord, type RequestContext } from '@hi-harness/contracts';
+import type { EventInboxMetadata, StoredRecord } from '@hi-harness/storage';
 import type { EventBatch, EventDelivery } from './api.js';
 import type { EventDependencies } from './ports.js';
 import { inboxKey, targetKey, type DeliveryEntry } from './records.js';

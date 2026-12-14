@@ -1,4 +1,4 @@
-import { createPromptService } from '@hh/prompts';
+import { createPromptService } from '@hi-harness/prompts';
 import type { RuntimeConversationOptions } from './chat-api.js';
 import type { ConversationDependencies } from './ports.js';
 

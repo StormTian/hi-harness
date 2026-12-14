@@ -1,5 +1,5 @@
 import { isAbsolute } from 'node:path';
-import { readLocalConfigText, updatePrivateTextFile } from '@hh/fs';
+import { readLocalConfigText, updatePrivateTextFile } from '@hi-harness/fs';
 import { transformWindowsSecret } from './dpapi.js';
 import type { SecretStore } from './ports.js';
 

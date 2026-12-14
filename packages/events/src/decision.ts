@@ -7,8 +7,8 @@ import {
   type RequestContext,
   type DecisionAnswers,
   type DecidedEventsBatch,
-} from '@hh/contracts';
-import { compileDecisionContext, compileMemoryDecisionContext } from '@hh/context';
+} from '@hi-harness/contracts';
+import { compileDecisionContext, compileMemoryDecisionContext } from '@hi-harness/context';
 import type { EventDecisionService } from './api.js';
 
 export function createEventDecisionService(

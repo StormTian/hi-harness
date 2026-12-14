@@ -1,6 +1,6 @@
 import { spawn, type ChildProcessWithoutNullStreams } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
-import type { RunFailureReason } from '@hh/harness-adapter/driver';
+import type { RunFailureReason } from '@hi-harness/harness-adapter/driver';
 
 export class ClaudeControlError extends Error {
   constructor(

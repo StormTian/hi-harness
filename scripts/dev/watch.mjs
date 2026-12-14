@@ -5,7 +5,10 @@ import { dirname, join, resolve, sep } from 'node:path';
 import { parseEnv } from 'node:util';
 import { findWorkspaces, root } from './workspaces.mjs';
 import { distributionRoot } from './distribution.mjs';
-import { resolveServicePaths, resolveIngestionDataRoot } from '@hh/runtime-service/config-paths';
+import {
+  resolveServicePaths,
+  resolveIngestionDataRoot,
+} from '@hi-harness/runtime-service/config-paths';
 
 export function startProcess(command, args, options = {}) {
   const child = spawn(command, args, { cwd: root, stdio: 'inherit', ...options });

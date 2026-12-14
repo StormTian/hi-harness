@@ -1,4 +1,9 @@
-import { replyTraits, type ReplyStyle, type ReplyTrait, type ReplyVoice } from '@hh/contracts';
+import {
+  replyTraits,
+  type ReplyStyle,
+  type ReplyTrait,
+  type ReplyVoice,
+} from '@hi-harness/contracts';
 import { createPromptService } from './service.js';
 
 const presets: Record<ReplyVoice, { text: string; traits: Omit<ReplyStyle, 'voice'> }> = {

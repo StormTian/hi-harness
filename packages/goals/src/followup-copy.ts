@@ -1,4 +1,4 @@
-import type { FollowupPlan, IdeaLocale } from '@hh/contracts';
+import type { FollowupPlan, IdeaLocale } from '@hi-harness/contracts';
 
 type TrackingSource = NonNullable<FollowupPlan['tracking']>['sources'][number];
 

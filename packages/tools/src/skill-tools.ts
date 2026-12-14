@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import type { JsonValue, RequestContext, ToolDefinition, ToolOrigin } from '@hh/contracts';
+import type { JsonValue, RequestContext, ToolDefinition, ToolOrigin } from '@hi-harness/contracts';
 import type { ToolResult, ToolService } from './api.js';
 
 const skillInput = z.strictObject({
@@ -27,7 +27,7 @@ export const skillToolDefinitions: readonly ToolDefinition[] = [
   },
 ];
 
-/** The host resolves the caller's workspace; reading and path checks belong to @hh/skills. */
+/** The host resolves the caller's workspace; reading and path checks belong to @hi-harness/skills. */
 export function createSkillToolService(options: {
   read(
     context: RequestContext,

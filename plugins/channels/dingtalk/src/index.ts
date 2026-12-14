@@ -1,8 +1,8 @@
-import { singleApplication } from '@hh/plugin-sdk';
+import { singleApplication } from '@hi-harness/plugin-sdk';
 import { join, resolve } from 'node:path';
-import { ChannelError, type PluginManifest } from '@hh/contracts';
-import { listDirectories } from '@hh/fs';
-import type { ChannelPluginFactory } from '@hh/plugin-sdk';
+import { ChannelError, type PluginManifest } from '@hi-harness/contracts';
+import { listDirectories } from '@hi-harness/fs';
+import type { ChannelPluginFactory } from '@hi-harness/plugin-sdk';
 import { z } from 'zod';
 import { tools } from './tools.js';
 import { multiAccountAdapter } from './accounts.js';

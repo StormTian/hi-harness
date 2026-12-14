@@ -4,8 +4,8 @@ import {
   type ChannelPresentation,
   type Event,
   type PluginManifest,
-} from '@hh/contracts';
-import type { ChannelPluginFactory } from '@hh/plugin-sdk';
+} from '@hi-harness/contracts';
+import type { ChannelPluginFactory } from '@hi-harness/plugin-sdk';
 
 export const manifest = {
   id: 'webhook',

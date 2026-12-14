@@ -1,4 +1,4 @@
-import { ChannelError, type JsonValue } from '@hh/contracts';
+import { ChannelError, type JsonValue } from '@hi-harness/contracts';
 import { z } from 'zod';
 
 const field = z.string().nullable().default(null);

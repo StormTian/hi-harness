@@ -14,6 +14,7 @@ import {
   distribution,
   distributionRoot,
 } from '../../../scripts/dev/distribution.mjs';
+import { buildBundledChromeExtension } from '../../../scripts/build/browser-extension.mjs';
 
 import {
   createRestartLoop,
@@ -78,6 +79,15 @@ async function startRuntime(data, resources) {
     join(resources, 'harness-plugins'),
     '--entries-only',
   ]);
+  await buildBundledChromeExtension({
+    root,
+    distributionRoot,
+    outputDirectory: join(resources, 'browser-extension'),
+    async runStep(command, args) {
+      await run(command, args);
+      return true;
+    },
+  });
   const retryUntil = Date.now() + 12_000;
   while (!stopping) {
     const nonce = randomUUID();
@@ -161,7 +171,7 @@ try {
     );
     const packages = await dependencyDirectories(
       distribution.package,
-      ...drivers.map((id) => '@hh/harness-driver-' + id),
+      ...drivers.map((id) => '@hi-harness/harness-driver-' + id),
     );
     loop = createRestartLoop({
       build: () => buildRuntime(distribution.directory),

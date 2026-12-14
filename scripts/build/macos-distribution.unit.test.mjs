@@ -9,7 +9,7 @@ test('public and employee installations keep distinct applications, preferences 
     ['employee', false, 'hi harness', 'dev.hh.desktop', 'HH', 'HH'],
     ['employee', true, 'hi harness sit', 'dev.hh.desktop.sit', 'HH SIT', 'HH'],
   ]) {
-    assert.deepEqual(macOSAppIdentity('@hh/distribution-' + edition, sit), {
+    assert.deepEqual(macOSAppIdentity('@hi-harness/distribution-' + edition, sit), {
       appName,
       bundleIdentifier,
       dataDirectoryName,

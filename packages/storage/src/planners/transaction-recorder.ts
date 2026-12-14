@@ -11,7 +11,7 @@ import {
   type Page,
   type PageQuery,
   type RequestContext,
-} from '@hh/contracts';
+} from '@hi-harness/contracts';
 import type {
   ConversationRowQuery,
   EventDeliveryMetadata,
@@ -1683,6 +1683,9 @@ export class TransactionRecorder implements StorageService {
           input: { id: string; expectedRevision: number | null; value: V },
         ): Promise<StoredRecord<V>> => {
           check();
+          if (collection === 'progress-meta' || collection === 'progress-artifacts') {
+            throw new ApplicationError('forbidden', 'progress_meta_reserved');
+          }
           const streamKey = resolveRecordStreamKey(recordScope, collection);
           const streamDomain = resolveRecordStreamDomain(recordScope.agentId, collection);
           enforceSingleWriteStream(streamKey);
@@ -1742,6 +1745,9 @@ export class TransactionRecorder implements StorageService {
 
         delete: async (collection: string, id: string): Promise<void> => {
           check();
+          if (collection === 'progress-meta' || collection === 'progress-artifacts') {
+            throw new ApplicationError('forbidden', 'progress_meta_reserved');
+          }
           const streamKey = resolveRecordStreamKey(recordScope, collection);
           const streamDomain = resolveRecordStreamDomain(recordScope.agentId, collection);
           enforceSingleWriteStream(streamKey);

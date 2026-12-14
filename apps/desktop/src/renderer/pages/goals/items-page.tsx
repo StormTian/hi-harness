@@ -6,7 +6,7 @@ import { desktopLanguage, t } from '../../i18n/locale.js';
 import type { MessageKey } from '../../i18n/locale-messages.js';
 import { LoadingLabel } from '../../ui/loading.js';
 import { useMemo, useCallback, useEffect, useId, useRef, useState, type ReactNode } from 'react';
-import type { GoalSummary, Task } from '@hh/contracts';
+import type { GoalSummary, Task } from '@hi-harness/contracts';
 import { Checkbox } from '@heroui/react/checkbox';
 import { ToggleButton } from '@heroui/react/toggle-button';
 import { ToggleButtonGroup } from '@heroui/react/toggle-button-group';
@@ -321,7 +321,13 @@ export function ItemsPage({
                     className="item-open tab-card-hit"
                     aria-haspopup="dialog"
                     aria-label={item.title}
-                    aria-describedby={`item-status-${item.taskId} item-assignee-${item.taskId}`}
+                    aria-describedby={[
+                      `item-status-${item.taskId}`,
+                      `item-assignee-${item.taskId}`,
+                      item.description.trim() && `item-preview-${item.taskId}`,
+                    ]
+                      .filter(Boolean)
+                      .join(' ')}
                     onClick={(event) => {
                       event.currentTarget.focus({ preventScroll: true });
                       setSelectedId(item.taskId);
@@ -337,12 +343,16 @@ export function ItemsPage({
                       <span className="item-card-description">
                         <span className="item-assignee" id={`item-assignee-${item.taskId}`}>
                           <Icon name="person" />
-                          {assigneeLabel(item.worker, agentName)}
+                          <span className="item-assignee-label">
+                            {assigneeLabel(item.worker, agentName)}
+                          </span>
                         </span>
                         {item.description.trim() && (
                           <>
                             <span className="item-card-divider" aria-hidden="true" />
-                            <span className="item-preview">{item.description}</span>
+                            <span className="item-preview" id={`item-preview-${item.taskId}`}>
+                              {item.description}
+                            </span>
                           </>
                         )}
                       </span>

@@ -117,7 +117,7 @@ test(
     skip:
       mac.skip ||
       !process.env.HH_TEST_DESKTOP_APP ||
-      distribution.package !== '@hh/distribution-public',
+      distribution.package !== '@hi-harness/distribution-public',
   },
   async (t) => {
     const installed = await installation(t, process.env.HH_TEST_DESKTOP_APP);
@@ -191,7 +191,7 @@ test(
     skip:
       process.platform !== 'darwin' ||
       !process.env.HH_TEST_DESKTOP_APP ||
-      distribution.package !== '@hh/distribution-public',
+      distribution.package !== '@hi-harness/distribution-public',
     timeout: 90_000,
   },
   async (t) => {

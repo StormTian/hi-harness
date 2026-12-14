@@ -1,4 +1,4 @@
-import { browserPageUrlLimit } from '@hh/contracts/browser-activity';
+import { browserPageUrlLimit } from '@hi-harness/contracts/browser-activity';
 
 export interface BrowsedPage {
   url: string;

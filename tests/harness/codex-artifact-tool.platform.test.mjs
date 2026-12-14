@@ -1,4 +1,4 @@
-import { createHarnessRuntime, runHarnessInference } from '@hh/execution';
+import { createHarnessRuntime, runHarnessInference } from '@hi-harness/execution';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { createServer } from 'node:http';

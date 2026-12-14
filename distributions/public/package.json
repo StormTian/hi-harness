@@ -1,5 +1,5 @@
 {
-  "name": "@hh/distribution-public",
+  "name": "@hi-harness/distribution-public",
   "version": "0.0.0",
   "private": true,
   "type": "module",
@@ -16,25 +16,25 @@
     "dist/browser-connection.js"
   ],
   "dependencies": {
-    "@hh/runtime-service": "workspace:*",
-    "@hh/plugin-agent-define-local": "workspace:*",
-    "@hh/decision-llm": "workspace:*",
-    "@hh/decision-jev": "workspace:*",
-    "@hh/channel-macos-notifications": "workspace:*",
-    "@hh/model-openai-images": "workspace:*",
-    "@hh/plugin-hi-harness-chrome": "workspace:*",
-    "@hh/plugin-devtools": "workspace:*",
-    "@hh/decision-openai": "workspace:*",
-    "@hh/channel-feishu": "workspace:*",
-    "@hh/channel-dingtalk": "workspace:*",
-    "@hh/channel-composio": "workspace:*",
-    "@hh/channel-webhook": "workspace:*",
-    "@hh/channel-windows-notifications": "workspace:*",
-    "@hh/model-openai-asr": "workspace:*",
-    "@hh/model-openai-tts": "workspace:*",
-    "@hh/storage-sqlite": "workspace:*",
-    "@hh/contracts": "workspace:*",
-    "@hh/fs": "workspace:*"
+    "@hi-harness/runtime-service": "workspace:*",
+    "@hi-harness/plugin-agent-define-local": "workspace:*",
+    "@hi-harness/decision-llm": "workspace:*",
+    "@hi-harness/decision-jev": "workspace:*",
+    "@hi-harness/channel-macos-notifications": "workspace:*",
+    "@hi-harness/model-openai-images": "workspace:*",
+    "@hi-harness/plugin-hi-harness-chrome": "workspace:*",
+    "@hi-harness/plugin-devtools": "workspace:*",
+    "@hi-harness/decision-openai": "workspace:*",
+    "@hi-harness/channel-feishu": "workspace:*",
+    "@hi-harness/channel-dingtalk": "workspace:*",
+    "@hi-harness/channel-composio": "workspace:*",
+    "@hi-harness/channel-webhook": "workspace:*",
+    "@hi-harness/channel-windows-notifications": "workspace:*",
+    "@hi-harness/model-openai-asr": "workspace:*",
+    "@hi-harness/model-openai-tts": "workspace:*",
+    "@hi-harness/storage-sqlite": "workspace:*",
+    "@hi-harness/contracts": "workspace:*",
+    "@hi-harness/fs": "workspace:*"
   },
   "hhDesktopAnalytics": {
     "entry": "./src/desktop-analytics.ts",
@@ -44,12 +44,12 @@
     "artifactPrefix": "hi-harness"
   },
   "devDependencies": {
-    "@hh/desktop": "workspace:*",
-    "@hh/observability-mixpanel": "workspace:*",
-    "@hh/pet-blue-cat": "workspace:*",
-    "@hh/pet-classic": "workspace:*",
-    "@hh/pet-fox-homie": "workspace:*",
-    "@hh/pet-hi": "workspace:*",
-    "@hh/local-runtime-host": "workspace:*"
+    "@hi-harness/desktop": "workspace:*",
+    "@hi-harness/observability-mixpanel": "workspace:*",
+    "@hi-harness/pet-blue-cat": "workspace:*",
+    "@hi-harness/pet-classic": "workspace:*",
+    "@hi-harness/pet-fox-homie": "workspace:*",
+    "@hi-harness/pet-hi": "workspace:*",
+    "@hi-harness/local-runtime-host": "workspace:*"
   }
 }

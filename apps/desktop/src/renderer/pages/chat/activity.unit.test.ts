@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import type { EventRecord } from '@hh/contracts';
+import type { EventRecord } from '@hi-harness/contracts';
 import { eventContent, eventState, needsReceiptReview } from './activity.js';
 
 const event: EventRecord = {

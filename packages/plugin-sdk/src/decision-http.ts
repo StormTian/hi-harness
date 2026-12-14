@@ -1,5 +1,5 @@
-import { captureModelPrompt } from '@hh/model-usage';
-import { DecisionProviderError, type DecisionRequestRecorder } from '@hh/contracts';
+import { captureModelPrompt } from '@hi-harness/model-usage';
+import { DecisionProviderError, type DecisionRequestRecorder } from '@hi-harness/contracts';
 import type { DecisionHttpConfig } from './api.js';
 
 // Recognize provider codes and the router's explicit context-limit rejection. Never log error bodies,

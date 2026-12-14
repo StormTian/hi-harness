@@ -18,6 +18,8 @@
 
 **只安装可信的包。** Runtime 从公共 npm 仓库安装，禁用安装脚本。插件及其依赖以 Runtime 的系统权限执行 Node 代码，SDK 授权不提供沙箱隔离。安装入口拒绝文件路径、URL、别名和版本范围。
 
+TypeScript 插件可以用 npm 安装 `@hi-harness/plugin-sdk`，从中导入 `defineExtension`，用 `defineExtension({ ... })` 包住下方示例的默认导出，即可检查清单并获得 `ctx` 的类型提示。渠道插件使用 `defineChannel`。插件 UI 可通过 `import type` 从 `@hi-harness/plugin-sdk/browser` 引入 `PluginUiModule`。纯 JavaScript 插件仍可直接导出同一个对象。
+
 npm 包中包含以下 `package.json` 和编译好的 `index.js`。入口使用包内相对路径，具名导出可通过 `hhPlugin.export` 指定。
 
 ```json
@@ -194,7 +196,7 @@ ASR 插件 HTTP 接口为 `/capabilities`、`/capture/start`、`/capture/push`�
 通过 `mediaModelForm({ services, ... })` 追加供应商，图片、ASR、TTS 列表使用同一声明。规范化 URL 相同的预设只覆盖当前插件里的名称，不影响其他插件或默认供应商。
 
 ```ts
-import { mediaModelForm, type MediaService } from '@hh/plugin-sdk/browser';
+import { mediaModelForm, type MediaService } from '@hi-harness/plugin-sdk/browser';
 
 const services: MediaService[] = [
   { name: 'Example gateway', url: 'https://models.example/v1', kinds: ['image', 'asr', 'tts'] },

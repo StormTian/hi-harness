@@ -5,13 +5,13 @@ import {
   hostTimezone,
   taskTimeState,
   type RequestContext,
-} from '@hh/contracts';
-import { createLogger } from '@hh/observability';
-import { createPromptService } from '@hh/prompts';
-import type { ConversationService, DeliverMessageInput } from '@hh/conversations';
-import type { SchedulerService } from '@hh/scheduler';
-import type { SqliteStorageHandle, TaskTiming } from '@hh/storage';
-import { taskTimeText } from '@hh/context';
+} from '@hi-harness/contracts';
+import { createLogger } from '@hi-harness/observability';
+import { createPromptService } from '@hi-harness/prompts';
+import type { ConversationService, DeliverMessageInput } from '@hi-harness/conversations';
+import type { SchedulerService } from '@hi-harness/scheduler';
+import type { SqliteStorageHandle, TaskTiming } from '@hi-harness/storage';
+import { taskTimeText } from '@hi-harness/context';
 
 const marksCollection = 'task-nudge';
 const targetsCollection = 'task-nudge-targets';

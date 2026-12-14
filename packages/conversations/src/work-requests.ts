@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto';
-import { ApplicationError, type ConversationBinding, type JsonValue } from '@hh/contracts';
-import type { StorageTransaction } from '@hh/storage';
+import { ApplicationError, type ConversationBinding, type JsonValue } from '@hi-harness/contracts';
+import type { StorageTransaction } from '@hi-harness/storage';
 import type { ConversationRunRequest } from './ports.js';
 
 /** Frozen requests of unsettled turns, one record per turnId, deleted when the turn settles. */

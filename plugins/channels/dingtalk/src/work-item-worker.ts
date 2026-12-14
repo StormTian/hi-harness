@@ -1,4 +1,4 @@
-import { serveChannelWorker } from '@hh/plugin-sdk/channel-worker';
+import { serveChannelWorker } from '@hi-harness/plugin-sdk/channel-worker';
 import { z } from 'zod';
 import { reconcileTodo, reconcileApproval, type WorkGroup, type WorkScan } from './work-items.js';
 

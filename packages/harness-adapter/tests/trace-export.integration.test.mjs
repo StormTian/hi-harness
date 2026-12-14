@@ -5,7 +5,7 @@ import { createServer } from 'node:http';
 import { trace } from '@opentelemetry/api';
 import { TracerProvider, BatchSpanProcessor } from '@opentelemetry/sdk-trace';
 import { OTLPTraceExporter } from '@opentelemetry/exporter-trace-otlp-http';
-import { Harness } from '@hh/harness-adapter';
+import { Harness } from '@hi-harness/harness-adapter';
 
 function driver(overrides = {}) {
   let sequence = 0;

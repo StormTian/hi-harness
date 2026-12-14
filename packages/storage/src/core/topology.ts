@@ -2,8 +2,8 @@ import {
   ApplicationError,
   type StorageInstanceCleanupProof,
   type StorageInstanceType,
-} from '@hh/contracts';
-import { readOptionalTextFile, writePrivateTextFile } from '@hh/fs';
+} from '@hi-harness/contracts';
+import { readOptionalTextFile, writePrivateTextFile } from '@hi-harness/fs';
 import type { StorageBackend } from './backend.js';
 import { SerialQueue } from './serial-queue.js';
 

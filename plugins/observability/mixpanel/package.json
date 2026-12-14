@@ -1,5 +1,5 @@
 {
-  "name": "@hh/observability-mixpanel",
+  "name": "@hi-harness/observability-mixpanel",
   "version": "0.0.0",
   "private": true,
   "type": "module",
@@ -19,7 +19,7 @@
     "typecheck": "tsc --build --pretty false"
   },
   "dependencies": {
-    "@hh/contracts": "workspace:*",
+    "@hi-harness/contracts": "workspace:*",
     "mixpanel-browser": "2.87.0"
   }
 }

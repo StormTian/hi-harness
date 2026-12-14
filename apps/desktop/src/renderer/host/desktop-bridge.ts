@@ -1,4 +1,4 @@
-import type { AuthorizationFlow } from '@hh/contracts';
+import type { AuthorizationFlow } from '@hi-harness/contracts';
 type NativeBridge = { postMessage(input: unknown): Promise<unknown> };
 type WindowsAction =
   | 'applyEmbeddingSettings'

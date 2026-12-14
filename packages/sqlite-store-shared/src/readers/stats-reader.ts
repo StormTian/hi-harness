@@ -14,13 +14,13 @@ import {
   type PromptCaptureSource,
   type PromptCaptureSummary,
   type RequestContext,
-} from '@hh/contracts';
+} from '@hi-harness/contracts';
 import type {
   BackendPromptCaptureRow,
   BackendUsageAggregate,
   BackendUsageObservationRow,
   StatsBackendReader,
-} from '@hh/storage';
+} from '@hi-harness/storage';
 import { assertSqlIdentifier } from '../schema.js';
 
 const SCENARIO_SQL = `CASE

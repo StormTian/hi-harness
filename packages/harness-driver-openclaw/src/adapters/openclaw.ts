@@ -1,9 +1,9 @@
-import type { OpenClawOptions } from '@hh/harness-driver-openclaw/contract';
-export type { OpenClawOptions } from '@hh/harness-driver-openclaw/contract';
+import type { OpenClawOptions } from '@hi-harness/harness-driver-openclaw/contract';
+export type { OpenClawOptions } from '@hi-harness/harness-driver-openclaw/contract';
 import { randomUUID, createPublicKey, sign } from 'node:crypto';
 import { GatewayClient, mergeChatStreamMessage } from '@openclaw/gateway-client';
 import { PROTOCOL_VERSION } from '@openclaw/gateway-protocol/version';
-import { canonical, optional, traceText } from '@hh/harness-adapter/driver';
+import { canonical, optional, traceText } from '@hi-harness/harness-adapter/driver';
 import type {
   DriverExecution,
   ControlReceipt,
@@ -17,8 +17,8 @@ import type {
   Snapshot,
   CustomModel,
   HarnessModel,
-} from '@hh/harness-adapter/driver';
-import { customModels, customCatalog, nativeModelRef } from '@hh/harness-adapter/driver';
+} from '@hi-harness/harness-adapter/driver';
+import { customModels, customCatalog, nativeModelRef } from '@hi-harness/harness-adapter/driver';
 
 interface ChatEvent {
   runId?: string;
@@ -222,7 +222,7 @@ export class OpenClawDriver implements DriverPort {
                 ...optional('output', traceText(reported.result)),
                 ...optional(
                   'result',
-                  reported.result as import('@hh/harness-adapter/driver').Json | undefined,
+                  reported.result as import('@hi-harness/harness-adapter/driver').Json | undefined,
                 ),
               });
           }

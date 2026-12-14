@@ -28,7 +28,7 @@ import type {
   RecentMessageHit,
   RecentMessageReceipt,
   RecentWindowClaim,
-} from '@hh/contracts';
+} from '@hi-harness/contracts';
 import type { ChatTransport } from './chat.js';
 
 /** Uses the caller's existing authenticated transport; never retries mutations automatically. */
@@ -45,7 +45,7 @@ export function createMemoryClient(transport: ChatTransport) {
     conflicts: async (memoryId: string) =>
       (await transport.request(
         '/v1/memories/' + encodeURIComponent(memoryId) + '/conflicts',
-      )) as import('@hh/contracts').MemoryConflictResult,
+      )) as import('@hi-harness/contracts').MemoryConflictResult,
     list: async (input: BrowseMemoriesInput = {}) =>
       (await transport.request('/v1/memories/list', 'POST', input)) as MemoryListResult,
     graph: async (input: Omit<BrowseMemoriesInput, 'cursor'> = {}) =>
@@ -116,11 +116,11 @@ export function createMemoryClient(transport: ChatTransport) {
         '/v1/memory-store/maintenance',
         'POST',
         {},
-      )) as import('@hh/contracts').MemoryMaintenanceStatus,
+      )) as import('@hi-harness/contracts').MemoryMaintenanceStatus,
     maintenance: async () =>
       (await transport.request(
         '/v1/memory-store/maintenance',
-      )) as import('@hh/contracts').MemoryMaintenanceStatus,
+      )) as import('@hi-harness/contracts').MemoryMaintenanceStatus,
   };
 }
 export type MemoryClient = ReturnType<typeof createMemoryClient>;

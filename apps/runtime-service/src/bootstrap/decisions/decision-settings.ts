@@ -1,4 +1,4 @@
-import { resolveDecisionPreset } from '@hh/plugin-sdk';
+import { resolveDecisionPreset } from '@hi-harness/plugin-sdk';
 import { randomUUID } from 'node:crypto';
 import { z } from 'zod';
 import {
@@ -9,10 +9,10 @@ import {
   type EventProcessingSettings,
   type RequestContext,
   type SaveDecisionModelConfiguration,
-} from '@hh/contracts';
-import { createScopedSecretStore, type SecretStore } from '@hh/credentials';
-import type { StorageService, StorageTransaction } from '@hh/storage';
-import type { InstalledPlugins, PluginStaticConfiguration } from '@hh/plugin-sdk';
+} from '@hi-harness/contracts';
+import { createScopedSecretStore, type SecretStore } from '@hi-harness/credentials';
+import type { StorageService, StorageTransaction } from '@hi-harness/storage';
+import type { InstalledPlugins, PluginStaticConfiguration } from '@hi-harness/plugin-sdk';
 import { createConfiguredDecisionProvider } from './decision.js';
 import type { DecisionConfiguration } from '../../api.js';
 
@@ -41,7 +41,7 @@ type Saved = {
 
 export function createDecisionModelSettings(options: {
   storage: StorageService;
-  modelUsage?: import('@hh/model-usage').ModelUsageService;
+  modelUsage?: import('@hi-harness/model-usage').ModelUsageService;
   secrets: SecretStore;
   installed: InstalledPlugins;
   configuration?: Readonly<Record<string, PluginStaticConfiguration>>;

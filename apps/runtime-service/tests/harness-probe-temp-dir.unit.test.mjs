@@ -3,7 +3,7 @@ import { chmod, mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { delimiter, join } from 'node:path';
 import test from 'node:test';
-import { isPrivateTempDirectoryError } from '@hh/fs';
+import { isPrivateTempDirectoryError } from '@hi-harness/fs';
 import {
   createHarnessInstallations,
   probeHarness,
@@ -91,11 +91,28 @@ test('codexStatus and discover propagate temp directory failures without unhandl
   process.env.TEMP = missingTemp;
   process.env.TMP = missingTemp;
 
+  let fetchAborted = false;
+  t.mock.method(globalThis, 'fetch', (_input, init = {}) => {
+    return new Promise((_resolve, reject) => {
+      const onAbort = () => {
+        fetchAborted = true;
+        reject(init.signal?.reason ?? new DOMException('Aborted', 'AbortError'));
+      };
+      if (init.signal?.aborted) onAbort();
+      else init.signal?.addEventListener('abort', onAbort, { once: true });
+    });
+  });
+
   const installations = createHarnessInstallations(dataDir, resourcesDir);
   const isTempError = (error) =>
     isPrivateTempDirectoryError(error) && error.code === 'temp_dir_unavailable';
 
   await assert.rejects(() => installations.codexStatus(false), isTempError);
+  assert.equal(
+    fetchAborted,
+    true,
+    'expected concurrent release fetch to abort before codexStatus rejects',
+  );
   await assert.rejects(() => installations.discover('codex'), isTempError);
   await new Promise((resolve) => setImmediate(resolve));
   assert.equal(unhandled.length, 0);

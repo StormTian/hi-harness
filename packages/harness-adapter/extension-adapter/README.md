@@ -24,7 +24,7 @@
 OpenCode 入口文件（由消费者放入 `.opencode/plugins/`）可以直接复用共同扩展：
 
 ```ts
-import { createOpenCodePlugin } from '@hh/harness-driver-opencode';
+import { createOpenCodePlugin } from '@hi-harness/harness-driver-opencode';
 import { extension } from './business-extension.js';
 export default createOpenCodePlugin(extension);
 ```
@@ -86,7 +86,7 @@ Codex 从 SessionStart 建立绑定，resume/fork 与后续贡献只接受已有
 `examples/extension.mjs` 用合成的 `read_goal` 说明宿主业务函数、随机回执、指令与 Hook。三个入口共享该定义，各原生 Harness 自行配置模型与凭据。
 
 ```sh
-pnpm --filter @hh/harness-adapter example:build /tmp/harness-example
+pnpm --filter @hi-harness/harness-adapter example:build /tmp/harness-example
 codex plugin marketplace add /tmp/harness-example
 codex plugin add hh-harness-adapter-example@harness-example
 # OpenCode：将 /tmp/harness-example/opencode/entry.js 复制到工作区 .opencode/plugins/。

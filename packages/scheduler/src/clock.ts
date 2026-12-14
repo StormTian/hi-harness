@@ -1,4 +1,4 @@
-import { dataScopeKey, type RequestContext } from '@hh/contracts';
+import { dataScopeKey, type RequestContext } from '@hi-harness/contracts';
 import type { SchedulerClock } from './api.js';
 
 export const clockScope = (context: RequestContext) =>

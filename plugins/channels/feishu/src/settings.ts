@@ -1,5 +1,5 @@
-import { ApplicationError, ChannelError } from '@hh/contracts';
-import type { PluginDefinition } from '@hh/plugin-sdk';
+import { ApplicationError, ChannelError } from '@hi-harness/contracts';
+import type { PluginDefinition } from '@hi-harness/plugin-sdk';
 import { z } from 'zod';
 
 export const settingsPlugin: PluginDefinition = {

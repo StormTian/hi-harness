@@ -6,16 +6,16 @@ import type {
   RequestContext,
   RunTrigger,
   RuntimeKind,
-} from '@hh/contracts';
+} from '@hi-harness/contracts';
 
 export interface AppendMessageInput {
-  quote?: import('@hh/contracts').MessageQuoteInput;
+  quote?: import('@hi-harness/contracts').MessageQuoteInput;
   conversationId: string;
   clientMessageId: string;
   text: string;
   displayText?: string;
-  eventReference?: import('@hh/contracts').MessageEventReference;
-  references?: import('@hh/contracts').MessageReference[];
+  eventReference?: import('@hi-harness/contracts').MessageEventReference;
+  references?: import('@hi-harness/contracts').MessageReference[];
 }
 export interface OpenGoalConversationInput {
   goalId: string;
@@ -38,19 +38,19 @@ export interface ChatService {
   sidechats(
     context: RequestContext,
     page?: { limit: number; before?: string; onlyId?: string },
-  ): Promise<import('@hh/contracts').SidechatWorkspace>;
+  ): Promise<import('@hi-harness/contracts').SidechatWorkspace>;
   manageSidechats(
     context: RequestContext,
-    command: import('@hh/contracts').SidechatCommand,
+    command: import('@hi-harness/contracts').SidechatCommand,
   ): Promise<void>;
   historySources(
     context: RequestContext,
-  ): Promise<readonly { profileId: string; kind: import('@hh/contracts').RuntimeKind }[]>;
+  ): Promise<readonly { profileId: string; kind: import('@hi-harness/contracts').RuntimeKind }[]>;
   /** Saved initial permission for a new sidechat of this profile. */
   sidechatPermission(
     context: RequestContext,
     profileId: string,
-  ): Promise<import('@hh/contracts').RuntimePermission | undefined>;
+  ): Promise<import('@hi-harness/contracts').RuntimePermission | undefined>;
   createHistoryDraft(
     context: RequestContext,
     profileId: string,
@@ -59,8 +59,10 @@ export interface ChatService {
   historySessions(
     context: RequestContext,
     profileId: string,
-    query?: import('@hh/contracts').RuntimeHistoryQuery,
-  ): Promise<import('@hh/contracts').RuntimeHistorySessionPage & { supportsTranscript: boolean }>;
+    query?: import('@hi-harness/contracts').RuntimeHistoryQuery,
+  ): Promise<
+    import('@hi-harness/contracts').RuntimeHistorySessionPage & { supportsTranscript: boolean }
+  >;
   resumeHistorySession(
     context: RequestContext,
     profileId: string,
@@ -74,15 +76,15 @@ export interface ChatService {
   models(
     context: RequestContext,
     profileId: string,
-  ): Promise<readonly import('@hh/contracts').RuntimeModel[]>;
+  ): Promise<readonly import('@hi-harness/contracts').RuntimeModel[]>;
   /** Update the PA's runtime/permission selection, Main/Goal's model, or this sidechat's own selection. Prepared Runs stay frozen. */
   selectRuntime(
     context: RequestContext,
     conversationId: string,
     input: {
       profileId: string;
-      model?: import('@hh/contracts').RuntimeModelSelection | null;
-      permission?: import('@hh/contracts').RuntimePermission | null;
+      model?: import('@hi-harness/contracts').RuntimeModelSelection | null;
+      permission?: import('@hi-harness/contracts').RuntimePermission | null;
     },
   ): Promise<ChatSnapshot>;
   profiles(
@@ -108,12 +110,17 @@ export interface ChatService {
     context: RequestContext,
     conversationId: string,
     limit?: number,
-    window?: import('@hh/contracts').ChatHistoryWindow,
+    window?: import('@hi-harness/contracts').ChatHistoryWindow,
   ): Promise<ChatSnapshot | null>;
   append(context: RequestContext, input: AppendMessageInput): Promise<ChatSnapshot>;
+  append(
+    context: RequestContext,
+    input: AppendMessageInput,
+    response: 'receipt',
+  ): Promise<import('@hi-harness/contracts').ChatSendReceipt>;
   submitCard(
     context: RequestContext,
-    input: import('@hh/contracts').CardResponse & { conversationId: string },
+    input: import('@hi-harness/contracts').CardResponse & { conversationId: string },
   ): Promise<ChatSnapshot>;
   respondUserInput(
     context: RequestContext,
@@ -121,7 +128,7 @@ export interface ChatService {
       conversationId: string;
       runId: string;
       requestId: string;
-      answers: import('@hh/contracts').RuntimeUserInputAnswers;
+      answers: import('@hi-harness/contracts').RuntimeUserInputAnswers;
     },
   ): Promise<ChatSnapshot>;
   steer(
@@ -160,20 +167,20 @@ export interface RuntimeConversationOptions {
   prepareSessionInstructions?(
     context: RequestContext,
     input: Parameters<import('./ports.js').ConversationContextPort['compile']>[1],
-    pack: import('@hh/contracts').ContextPack,
+    pack: import('@hi-harness/contracts').ContextPack,
     delivery: 'request_output' | 'native_final' | 'internal',
   ): Promise<void>;
-  messageExtension?(sourceRef: string): import('@hh/contracts').ChatMessage['extension'];
+  messageExtension?(sourceRef: string): import('@hi-harness/contracts').ChatMessage['extension'];
   /** Host routes the final reply-repair fallback through the registered output channel. */
   deliverReplyFallback?(
     context: RequestContext,
     text: string,
-    origin: import('@hh/contracts').ToolOrigin,
+    origin: import('@hi-harness/contracts').ToolOrigin,
   ): Promise<void>;
   sidechatTitleModel?(
     context: RequestContext,
-  ): Promise<import('@hh/contracts').OutputReviewModel | null>;
-  modelUsage?: import('@hh/model-usage').ModelUsageService;
+  ): Promise<import('@hi-harness/contracts').OutputReviewModel | null>;
+  modelUsage?: import('@hi-harness/model-usage').ModelUsageService;
   previewArtifactFile?: import('./ports.js').ConversationDependencies['previewArtifactFile'];
   snapshotData?(
     context: RequestContext,
@@ -193,10 +200,10 @@ export interface RuntimeConversationOptions {
   onRunEvent?(
     context: RequestContext,
     runId: string,
-    event: import('@hh/contracts').RuntimeEvent,
+    event: import('@hi-harness/contracts').RuntimeEvent,
   ): void;
-  storage: import('@hh/storage').StorageService;
-  runtimes: import('@hh/runtime').ConfiguredRuntimeHost;
+  storage: import('@hi-harness/storage').StorageService;
+  runtimes: import('@hi-harness/runtime').ConfiguredRuntimeHost;
   context?: import('./ports.js').ConversationContextPort;
   authorizeDispatch?(context: RequestContext): Promise<void>;
   goalState?: import('./ports.js').ConversationDependencies['goalState'];
@@ -204,13 +211,13 @@ export interface RuntimeConversationOptions {
   runtimeProfileId?: string;
   modelSelection?(
     context: RequestContext,
-    model: import('@hh/contracts').RuntimeModelSelection,
-  ): Promise<import('@hh/contracts').RuntimeModelSelection>;
+    model: import('@hi-harness/contracts').RuntimeModelSelection,
+  ): Promise<import('@hi-harness/contracts').RuntimeModelSelection>;
   /** Resolve an available concrete model when this PA has no explicit selection yet. */
   defaultModel?(
     context: RequestContext,
     profileId: string,
-  ): Promise<import('@hh/contracts').RuntimeModelSelection | undefined>;
+  ): Promise<import('@hi-harness/contracts').RuntimeModelSelection | undefined>;
   pollIntervalMs?: number;
   preparationTimeoutMs?: number;
   onPreparationAborted?(context: RequestContext, conversationId: string): void | Promise<void>;

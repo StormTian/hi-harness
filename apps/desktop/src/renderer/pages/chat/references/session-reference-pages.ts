@@ -4,7 +4,7 @@ import type {
   SessionReferenceProjectPage,
   SessionReferenceProjectsInput,
   SessionReferenceSource,
-} from '@hh/contracts';
+} from '@hi-harness/contracts';
 
 export const referenceMenuLimit = 3;
 

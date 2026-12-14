@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { fromMarkdown } from 'mdast-util-from-markdown';
 import { gfmFromMarkdown } from 'mdast-util-gfm';
 import { gfm } from 'micromark-extension-gfm';
-import { ApplicationError, type ChunkingOptions, type MemoryFormat } from '@hh/contracts';
+import { ApplicationError, type ChunkingOptions, type MemoryFormat } from '@hi-harness/contracts';
 import type { StoredMemoryChunk } from './memory-api.js';
 
 interface MarkdownNode {

@@ -1,12 +1,18 @@
-import type { OpenClawBridgePluginInput } from '@hh/harness-driver-openclaw/contract';
-import type { GatewayHandler, OpenClawBridgeApi } from '@hh/harness-driver-openclaw/contract';
-export type { OpenClawBridgeApi, OpenClawBridgeNative } from '@hh/harness-driver-openclaw/contract';
+import type { OpenClawBridgePluginInput } from '@hi-harness/harness-driver-openclaw/contract';
+import type {
+  GatewayHandler,
+  OpenClawBridgeApi,
+} from '@hi-harness/harness-driver-openclaw/contract';
+export type {
+  OpenClawBridgeApi,
+  OpenClawBridgeNative,
+} from '@hi-harness/harness-driver-openclaw/contract';
 import {
   bridgeRequest,
   canonical,
   createBridgeToolExtension,
   type Snapshot,
-} from '@hh/harness-adapter/driver';
+} from '@hi-harness/harness-adapter/driver';
 import {
   createOpenClawPlugin,
   type OpenClawPluginApi,

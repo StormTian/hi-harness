@@ -1,6 +1,6 @@
-import { withModelUsageSource } from '@hh/model-usage';
+import { withModelUsageSource } from '@hi-harness/model-usage';
 import { createHash } from 'node:crypto';
-import { createLogger } from '@hh/observability';
+import { createLogger } from '@hi-harness/observability';
 import {
   ApplicationError,
   assertDataScope,
@@ -12,7 +12,7 @@ import {
   type MemoryRecallResult,
   type MemoryServiceStatus,
   type RequestContext,
-} from '@hh/contracts';
+} from '@hi-harness/contracts';
 import { z } from 'zod';
 import type {
   MemoryIndexJob,
@@ -57,7 +57,7 @@ const automaticMaintenanceIntervalMs = 24 * 60 * 60 * 1000;
 
 export interface CreateMemoryServiceOptions {
   storage: MemoryStore;
-  canStartBackground?: import('@hh/contracts').BackgroundAdmissionCheck;
+  canStartBackground?: import('@hi-harness/contracts').BackgroundAdmissionCheck;
   config: MemoryConfiguration;
   embedding?: EmbeddingProvider;
   graph?: GraphExtractor;
@@ -608,7 +608,7 @@ export async function createMemoryService(
             revision: row.revision,
             type: document.type ?? null,
             ...(document.title === undefined ? {} : { title: document.title }),
-            source: document.source as import('@hh/contracts').MemorySource,
+            source: document.source as import('@hi-harness/contracts').MemorySource,
             preview: [...document.content].slice(0, 240).join(''),
             updatedAt: row.updatedAt,
             index: row.index,

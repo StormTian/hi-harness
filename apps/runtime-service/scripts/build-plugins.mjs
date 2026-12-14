@@ -5,7 +5,7 @@ import { fileURLToPath } from 'node:url';
 const adapterArgument = process.argv.indexOf('--adapter');
 const adapterRoot = await realpath(
   adapterArgument < 0
-    ? dirname(dirname(fileURLToPath(import.meta.resolve('@hh/harness-adapter'))))
+    ? dirname(dirname(fileURLToPath(import.meta.resolve('@hi-harness/harness-adapter'))))
     : resolve(process.argv[adapterArgument + 1]),
 );
 const adapterManifest = JSON.parse(await readFile(adapterRoot + '/package.json', 'utf8'));
@@ -29,7 +29,7 @@ for (const kind of ['codex', 'openclaw', 'opencode'].filter((kind) =>
 )) {
   const directory = output + '/' + kind;
   await mkdir(directory, { recursive: true });
-  const imports = `import{createRuntimeCodexPlugin,createRuntimeOpenClawPlugin,createRuntimeOpenCodePlugin}from'@hh/runtime-service/native-runtime';const file=process.env.HH_RUNTIME_CONNECTION_FILE;if(!file)throw Error('HH_RUNTIME_CONNECTION_FILE required');`;
+  const imports = `import{createRuntimeCodexPlugin,createRuntimeOpenClawPlugin,createRuntimeOpenCodePlugin}from'@hi-harness/runtime-service/native-runtime';const file=process.env.HH_RUNTIME_CONNECTION_FILE;if(!file)throw Error('HH_RUNTIME_CONNECTION_FILE required');`;
   const source =
     kind === 'codex'
       ? `${imports}const plugin=await createRuntimeCodexPlugin(file);if(process.argv[2]==='mcp')plugin.serveStdio();else{try{let input='';for await(const b of process.stdin)input+=b;process.stdout.write(JSON.stringify(await plugin.handleHook(JSON.parse(input))))}catch{process.exitCode=2}finally{await plugin.dispose()}}`
@@ -47,9 +47,11 @@ for (const kind of ['codex', 'openclaw', 'opencode'].filter((kind) =>
       {
         name: 'selected-adapter',
         setup(builder) {
-          builder.onResolve({ filter: /^@hh\/harness-adapter(?:\/.*)?$/ }, ({ path }) => {
+          builder.onResolve({ filter: /^@hi-harness\/harness-adapter(?:\/.*)?$/ }, ({ path }) => {
             const subpath =
-              path === '@hh/harness-adapter' ? '.' : '.' + path.slice('@hh/harness-adapter'.length);
+              path === '@hi-harness/harness-adapter'
+                ? '.'
+                : '.' + path.slice('@hi-harness/harness-adapter'.length);
             const entry = adapterManifest.exports[subpath];
             const target = entry?.['hh-bundle'] ?? entry?.import;
             if (!target) throw new Error('Adapter build does not export ' + subpath);

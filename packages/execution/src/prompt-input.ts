@@ -1,8 +1,8 @@
 import { extname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { extractAttachmentLinks } from '@hh/contracts/chat-attachment';
-import { canonicalWorkspaceRoot, readWorkspaceBytes, resolveWorkspaceFile } from '@hh/fs';
-import type { HarnessInfo, PromptInputBlock } from '@hh/harness-adapter';
+import { extractAttachmentLinks } from '@hi-harness/contracts/chat-attachment';
+import { canonicalWorkspaceRoot, readWorkspaceBytes, resolveWorkspaceFile } from '@hi-harness/fs';
+import type { HarnessInfo, PromptInputBlock } from '@hi-harness/harness-adapter';
 
 const maxImageBytes = 20 * 1024 * 1024;
 const mimeTypes: Record<string, string> = {

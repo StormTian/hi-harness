@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import type { MemoryGraphResult, MemoryGraphNode, MemoryGraphEdge } from '@hh/contracts';
+import type { MemoryGraphResult, MemoryGraphNode, MemoryGraphEdge } from '@hi-harness/contracts';
 import type { StoredMemoryFactHit, StoredMemoryEntityRef } from './memory-api.js';
 import { publicFact } from './graph-recall.js';
 import { entityAliases, groundedPersonNames } from './links.js';
@@ -131,7 +131,7 @@ export function graphView(
     facts.push({
       ...fact,
       type: document.type ?? null,
-      source: document.source as import('@hh/contracts').MemorySource,
+      source: document.source as import('@hi-harness/contracts').MemorySource,
       ...(document.title === undefined ? {} : { title: document.title }),
       ...(hit.fact.causes.length ? { causes: hit.fact.causes } : {}),
     });

@@ -1,6 +1,6 @@
 import { join } from 'node:path';
-import { prepareAgentWorkspace, readLocalConfigText, writePrivateTextFile } from '@hh/fs';
-import type { AgentDefinition, RequestContext } from '@hh/contracts';
+import { prepareAgentWorkspace, readLocalConfigText, writePrivateTextFile } from '@hi-harness/fs';
+import type { AgentDefinition, RequestContext } from '@hi-harness/contracts';
 
 export const enterpriseContextFile = 'enterprise-context.md';
 export const enterpriseContextMaxChars = 12_000;

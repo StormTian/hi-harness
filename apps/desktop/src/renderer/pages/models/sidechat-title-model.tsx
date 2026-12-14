@@ -2,7 +2,7 @@ import {
   outputReviewModelKey,
   type SidechatTitleSettings,
   type OutputReviewModelOption,
-} from '@hh/contracts';
+} from '@hi-harness/contracts';
 import { useEffect, useState } from 'react';
 import { desktopIdentity } from '../../host/account-client.js';
 import { client } from '../../host/chat-client.js';

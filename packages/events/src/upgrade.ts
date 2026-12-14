@@ -4,8 +4,8 @@ import {
   type DecisionEvaluation,
   type EventRecord,
   type RequestContext,
-} from '@hh/contracts';
-import type { StorageService, StorageTransaction, StoredRecord } from '@hh/storage';
+} from '@hi-harness/contracts';
+import type { StorageService, StorageTransaction, StoredRecord } from '@hi-harness/storage';
 import type { EventBatch } from './api.js';
 import {
   listRecords,

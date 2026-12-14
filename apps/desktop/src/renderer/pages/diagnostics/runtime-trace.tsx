@@ -2,7 +2,7 @@ import { FeedbackToast } from '../../ui/result-toast.js';
 import { desktopLanguage, t } from '../../i18n/locale.js';
 import { LoadingLabel } from '../../ui/loading.js';
 import { useEffect, useState } from 'react';
-import type { DebugTrace } from '@hh/observability';
+import type { DebugTrace } from '@hi-harness/observability';
 import { client } from '../../host/chat-client.js';
 import { isExecutionTrace, traceRows } from './runtime-trace-layout.js';
 import './runtime-trace.css';

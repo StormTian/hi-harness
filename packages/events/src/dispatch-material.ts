@@ -1,8 +1,8 @@
 import { join } from 'node:path';
 import { createInterface } from 'node:readline';
 import { Readable } from 'node:stream';
-import { ApplicationError, type EventMaterialReader } from '@hh/contracts';
-import { createPrivateFile, readLocalFileChunks, withPrivateTempDirectory } from '@hh/fs';
+import { ApplicationError, type EventMaterialReader } from '@hi-harness/contracts';
+import { createPrivateFile, readLocalFileChunks, withPrivateTempDirectory } from '@hi-harness/fs';
 
 const pageChars = 8192;
 

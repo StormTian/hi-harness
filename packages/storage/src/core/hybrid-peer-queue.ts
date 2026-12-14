@@ -1,13 +1,13 @@
 import { randomUUID } from 'node:crypto';
 import path from 'node:path';
-import { ApplicationError } from '@hh/contracts';
+import { ApplicationError } from '@hi-harness/contracts';
 import {
   appendPrivateTextFile,
   listDirectories,
   readPrivateTextRange,
   removeDirectory,
   removePrivateFile,
-} from '@hh/fs';
+} from '@hi-harness/fs';
 import type { StorageBackend } from './backend.js';
 import {
   cloneMutationBatch,
@@ -57,7 +57,7 @@ export interface HybridPeerQueueOptions {
     reason: string,
     error?: unknown,
   ) => Promise<void> | void;
-  /** Optional append hook (defaults to `@hh/fs` `appendPrivateTextFile`), useful for fault-injection tests. */
+  /** Optional append hook (defaults to `@hi-harness/fs` `appendPrivateTextFile`), useful for fault-injection tests. */
   readonly appendSpillFile?: (filePath: string, payload: string) => Promise<void>;
   /** Maximum number of unsettled timed-out spill writes allowed in flight concurrently (default 4). */
   readonly maxTimedOutSpillWrites?: number;

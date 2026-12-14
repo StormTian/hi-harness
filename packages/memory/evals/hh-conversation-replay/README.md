@@ -98,7 +98,7 @@ node score.mjs --raw-only
 ```
 
 To recompute admission and raw retrieval instead of restoring the fixed inputs,
-build the repository first with `pnpm typecheck` and `pnpm --filter @hh/prompts build` from the root. In a fresh evaluation directory
+build the repository first with `pnpm typecheck` and `pnpm --filter @hi-harness/prompts build` from the root. In a fresh evaluation directory
 replace the restore step with `node admission.mjs` and `node raw.mjs`.
 The optional `--plan` flag on admission only compiles the requests.
 The `--probe` flag sends or reuses just the first batch.

@@ -4,10 +4,10 @@ import {
   DecisionTagSchema,
   type DecisionProvider,
   type DecisionRequestRecorder,
-} from '@hh/contracts';
-import { captureModelResponse } from '@hh/model-usage';
-import { renderDecisionChoices } from '@hh/prompts';
-import { boundedDecisionRequest } from '@hh/plugin-sdk';
+} from '@hi-harness/contracts';
+import { captureModelResponse } from '@hi-harness/model-usage';
+import { renderDecisionChoices } from '@hi-harness/prompts';
+import { boundedDecisionRequest } from '@hi-harness/plugin-sdk';
 
 const responseSchema = z.object({
   answers: z.array(

@@ -1,6 +1,6 @@
 import { t } from '../../i18n/locale.js';
 import { useRef, useState } from 'react';
-import type { RuntimeUserInputAnswers, RuntimeUserInputRequest } from '@hh/contracts';
+import type { RuntimeUserInputAnswers, RuntimeUserInputRequest } from '@hi-harness/contracts';
 import { client } from '../../host/chat-client.js';
 import { UserQuestionCard, type UserAnswer } from './user-question.js';
 

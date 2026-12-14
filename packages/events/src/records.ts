@@ -1,5 +1,5 @@
-import type { Event, EventRecord, EventTarget, RequestContext } from '@hh/contracts';
-import type { StorageTransaction, StoredRecord } from '@hh/storage';
+import type { Event, EventRecord, EventTarget, RequestContext } from '@hi-harness/contracts';
+import type { StorageTransaction, StoredRecord } from '@hi-harness/storage';
 import type { EventDelivery } from './api.js';
 
 export interface IngressEntry {
@@ -69,7 +69,7 @@ export async function listRecords<T>(tx: StorageTransaction, collection: string)
 export async function lastAdvancement(
   tx: StorageTransaction,
   record: EventRecord,
-): Promise<import('@hh/contracts').DecisionInput['last_advancement']> {
+): Promise<import('@hi-harness/contracts').DecisionInput['last_advancement']> {
   const sourceKey = sourceConversationKey(record.received.event);
   if (!sourceKey) return undefined;
   const previous = (await tx.get<SourceAdvancement>('event_source_progress', sourceKey))?.value;

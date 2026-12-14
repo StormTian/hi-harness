@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { DecisionProviderError } from '@hh/contracts';
+import { DecisionProviderError } from '@hi-harness/contracts';
 import { compileMemoryInjection } from '../dist/bootstrap/memory/memory-context.js';
 import * as recallDecision from '../dist/bootstrap/memory/memory-recall-decision.js';
 const context = {

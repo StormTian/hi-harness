@@ -8,7 +8,7 @@ import type {
   AuthorizationFlow,
   AuthorizationStatus,
   DecisionRequest,
-} from '@hh/contracts';
+} from '@hi-harness/contracts';
 export interface ClientCommand {
   commandId: string;
   name: string;
@@ -42,7 +42,7 @@ export interface IngestionClient {
   deliveryStatus(): Promise<{
     configured: boolean;
     decisionConfigured: boolean;
-    processing?: import('@hh/contracts').EventProcessingSettings;
+    processing?: import('@hi-harness/contracts').EventProcessingSettings;
     mainUnavailable?: string;
   }>;
 }

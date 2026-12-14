@@ -1,7 +1,7 @@
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseEnv } from 'node:util';
-import { readOptionalTextFile } from '@hh/fs';
+import { readOptionalTextFile } from '@hi-harness/fs';
 
 export const projectRoot = fileURLToPath(new URL('../../../../', import.meta.url));
 const applicationKeys = [

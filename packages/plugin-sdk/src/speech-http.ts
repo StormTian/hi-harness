@@ -1,6 +1,6 @@
 import { createHash, randomUUID } from 'node:crypto';
 import { z } from 'zod';
-import { ApplicationError } from '@hh/contracts';
+import { ApplicationError } from '@hi-harness/contracts';
 import type { PluginHostContext } from './api.js';
 import type { registerMediaModelSettings } from './media-model-settings.js';
 import {

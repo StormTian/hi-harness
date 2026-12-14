@@ -1,7 +1,7 @@
 import { t } from '../../i18n/locale.js';
 import { LoadingSpinner } from '../../ui/loading.js';
 import { createContext, useContext, useEffect, useState, type ReactNode } from 'react';
-import type { PetAction, PetCatalogItem } from '@hh/contracts';
+import type { PetAction, PetCatalogItem } from '@hi-harness/contracts';
 import { desktopIdentity } from '../../host/account-client.js';
 import { petAssetURL, readPetState } from './pet-client.js';
 import { PetSprite } from './pet-sprite.js';

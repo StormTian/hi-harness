@@ -6,7 +6,7 @@ import {
   type RequestContext,
   type ToolService,
   type ToolOrigin,
-} from '@hh/contracts';
+} from '@hi-harness/contracts';
 import { activeTab, operationRoute, stateReply, type BrowserIdentity } from './browser-state.js';
 import { retainPage } from './snapshots.js';
 
@@ -364,21 +364,6 @@ export function createLiveBrowserState(
     paired,
     tools,
     attach,
-    async taskChanged(
-      ctx: RequestContext,
-      receipt: { id: string; state: string; source?: { url: string } | undefined },
-    ) {
-      if (!receipt.source) return [];
-      const message = {
-        taskChanged: { id: receipt.id, state: receipt.state, url: receipt.source.url },
-      };
-      const peers = [...connections].filter(([, c]) => c.scope === key(ctx));
-      const results = await Promise.allSettled(peers.map(([, c]) => exchange(c, message, 900)));
-      return peers.flatMap(([id], i) => {
-        const r = results[i];
-        return r?.status === 'fulfilled' && r.value === true ? [id] : [];
-      });
-    },
     reply(scope: string, browserId: string, data: unknown) {
       const v = z.object({ requestId: z.string().uuid(), value: z.unknown() }).parse(data);
       const p = pending.get(v.requestId);

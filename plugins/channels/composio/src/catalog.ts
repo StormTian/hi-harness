@@ -3,12 +3,12 @@ import { gunzipSync } from 'node:zlib';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { z } from 'zod';
-import { readOptionalTextFile, writePrivateTextFile, readPackageAsset } from '@hh/fs';
+import { readOptionalTextFile, writePrivateTextFile, readPackageAsset } from '@hi-harness/fs';
 import type {
   ChannelApplicationPage,
   ChannelCatalogQuery,
   ChannelPresentation,
-} from '@hh/contracts';
+} from '@hi-harness/contracts';
 import { projectRequest, readProject } from './project.js';
 
 const item = z.object({

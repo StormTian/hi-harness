@@ -9,7 +9,7 @@ import { Button } from '@heroui/react/button';
 import { Input } from '@heroui/react/input';
 import { RadioGroup } from '@heroui/react/radio-group';
 import { z } from 'zod';
-import type { CardResponse, ChatCard, JsonValue } from '@hh/contracts';
+import type { CardResponse, ChatCard, JsonValue } from '@hi-harness/contracts';
 
 const questionSchema = z.object({
   key: z.string().optional(),

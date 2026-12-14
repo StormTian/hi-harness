@@ -9,8 +9,8 @@ import type {
   ChannelApplicationPage,
   ChannelPresentation,
   ChannelSettings,
-} from '@hh/contracts';
-import { localizeChannelPresentation } from '@hh/plugin-sdk/browser';
+} from '@hi-harness/contracts';
+import { localizeChannelPresentation } from '@hi-harness/plugin-sdk/browser';
 import { client } from '../../host/chat-client.js';
 import { windowsHost } from '../../host/desktop-bridge.js';
 import { nativeDesktop } from '../../host/native-channels.js';

@@ -2,7 +2,7 @@ import { FeedbackToast } from '../../ui/result-toast.js';
 import { Input } from '@heroui/react/input';
 import { useId, useState } from 'react';
 import { Validator, type Schema } from '@cfworker/json-schema';
-import type { ChannelCapability, ChannelChange } from '@hh/contracts';
+import type { ChannelCapability, ChannelChange } from '@hi-harness/contracts';
 import { client } from '../../host/chat-client.js';
 import { Icon } from '../../ui/components.js';
 import { LoadingLabel } from '../../ui/loading.js';

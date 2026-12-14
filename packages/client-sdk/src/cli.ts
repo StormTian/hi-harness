@@ -8,7 +8,7 @@ import {
   pluginUpdateCommand,
   pluginUpdateOptions,
   type RecallMode,
-} from '@hh/contracts';
+} from '@hi-harness/contracts';
 import { createChatClient } from './chat.js';
 import { createGatewayClient, GatewayClientError } from './client.js';
 import { createMemoryClient } from './memory.js';

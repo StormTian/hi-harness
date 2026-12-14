@@ -1,13 +1,13 @@
 import { join } from 'node:path';
 import { randomBytes } from 'node:crypto';
-import { createRuntimeSecretStore } from '@hh/credentials';
-import { readLocalConfigText, writePrivateTextFile } from '@hh/fs';
-import type { HhConfigFile } from '@hh/runtime-service';
+import { createRuntimeSecretStore } from '@hi-harness/credentials';
+import { readLocalConfigText, writePrivateTextFile } from '@hi-harness/fs';
+import type { HhConfigFile } from '@hi-harness/runtime-service';
 import type {
   RuntimeReady,
   RuntimeLaunchInput,
   RuntimeStartupState,
-} from '@hh/runtime-service/launch-control';
+} from '@hi-harness/runtime-service/launch-control';
 import { decisionSecretKey, writeLaunchConfiguration } from './settings.js';
 import { selectedMemoryEnvironment } from './memory-environment.js';
 

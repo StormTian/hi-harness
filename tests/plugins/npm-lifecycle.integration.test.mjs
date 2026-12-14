@@ -6,7 +6,11 @@ import { setTimeout as delay } from 'node:timers/promises';
 import { randomUUID } from 'node:crypto';
 import { promisify } from 'node:util';
 import { execFile } from 'node:child_process';
-import { pluginInstallOptions, pluginPackageSpec, pluginUpdateCommand } from '@hh/contracts';
+import {
+  pluginInstallOptions,
+  pluginPackageSpec,
+  pluginUpdateCommand,
+} from '@hi-harness/contracts';
 import { createPluginHost } from '../../packages/plugin-sdk/dist/index.js';
 import { openSqliteStorage } from '../../plugins/storage/sqlite/dist/index.js';
 import { testDirectory } from '../support/test-directory.mjs';

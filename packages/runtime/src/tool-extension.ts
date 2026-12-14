@@ -1,6 +1,6 @@
-import type { Extension, Json } from '@hh/harness-adapter';
-import type { JsonValue } from '@hh/contracts';
-import type { ToolInvocation, ToolResult } from '@hh/contracts';
+import type { Extension, Json } from '@hi-harness/harness-adapter';
+import type { JsonValue } from '@hi-harness/contracts';
+import type { ToolInvocation, ToolResult } from '@hi-harness/contracts';
 import type { RuntimeExtensionDefinition } from './api.js';
 
 /** Adapt the provided ToolService protocol; no business schema or authorization lives here. */

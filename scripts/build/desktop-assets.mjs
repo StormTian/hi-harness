@@ -2,9 +2,9 @@ import { cp, readFile, writeFile, mkdir, rm } from 'node:fs/promises';
 import { join, dirname } from 'node:path';
 import { createHash } from 'node:crypto';
 import { pathToFileURL } from 'node:url';
-import { petManifestSchema, petGrids } from '@hh/contracts';
-import { petContentDigest, validatePetAtlas } from '@hh/plugin-sdk';
-import { readPackageAsset } from '@hh/fs';
+import { petManifestSchema, petGrids } from '@hi-harness/contracts';
+import { petContentDigest, validatePetAtlas } from '@hi-harness/plugin-sdk';
+import { readPackageAsset } from '@hi-harness/fs';
 import { distributionRoot } from '../dev/distribution.mjs';
 import { root as workspaceRoot } from '../dev/workspaces.mjs';
 

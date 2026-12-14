@@ -1,6 +1,6 @@
-import { ApplicationError, type RequestContext, type ToolOrigin } from '@hh/contracts';
-import type { ConversationService } from '@hh/conversations';
-import type { SqliteStorageHandle } from '@hh/storage';
+import { ApplicationError, type RequestContext, type ToolOrigin } from '@hi-harness/contracts';
+import type { ConversationService } from '@hi-harness/conversations';
+import type { SqliteStorageHandle } from '@hi-harness/storage';
 
 /** Hand a Goal update to its home conversation: wake it now, or hold it for its next Agent loop. */
 export async function notifyGoal(

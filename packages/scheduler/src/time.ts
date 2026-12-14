@@ -1,5 +1,5 @@
 import { CronExpressionParser } from 'cron-parser';
-import { ApplicationError, type ScheduleFields } from '@hh/contracts';
+import { ApplicationError, type ScheduleFields } from '@hi-harness/contracts';
 
 /** Calculate strictly after the cursor. Interval cursors preserve their original phase. */
 export function nextFire(

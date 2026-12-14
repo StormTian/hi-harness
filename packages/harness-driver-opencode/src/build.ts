@@ -1,5 +1,5 @@
-import type { DriverPort } from '@hh/harness-adapter/driver';
-import type { HarnessConfiguration } from '@hh/harness-driver-opencode/contract';
+import type { DriverPort } from '@hi-harness/harness-adapter/driver';
+import type { HarnessConfiguration } from '@hi-harness/harness-driver-opencode/contract';
 import { OpenCodeDriver } from './adapters/opencode.js';
 
 export function createDriver(options: HarnessConfiguration): DriverPort {

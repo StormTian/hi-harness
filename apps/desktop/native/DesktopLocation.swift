@@ -102,6 +102,65 @@ struct DesktopLocation {
         return validEncodedSkillName(String(segments[0]))
     }
 
+    static func allowsGoalUpdatesV2Route(verb: String, path: String) -> Bool {
+        guard verb == "GET", path.utf8.count <= 1024, !path.contains("#") else { return false }
+        let parts = path.split(separator: "?", maxSplits: 1, omittingEmptySubsequences: false)
+        let pathname = String(parts[0])
+        let query = parts.count == 2 ? String(parts[1]) : nil
+        if pathname == "/v1/goal-updates/v2/feed" {
+            guard let query else { return true }
+            let pairs = query.split(separator: "&", omittingEmptySubsequences: false)
+            guard pairs.count <= 5 else { return false }
+            return pairs.allSatisfy {
+                String($0).range(
+                    of: #"^(?:cursor=[a-zA-Z0-9_-]{1,512}|tz=[a-zA-Z0-9%_.+-]{1,128}|days=(?:[1-9]|1[0-4])|limit=(?:[1-9][0-9]?|100)|afterSeq=\d{1,18})$"#,
+                    options: .regularExpression
+                ) != nil
+            }
+        }
+        if pathname.range(of: #"^/v1/goal-updates/v2/items/[a-zA-Z0-9_-]{1,128}$"#, options: .regularExpression) != nil {
+            return query == nil
+        }
+        if pathname.range(
+            of: #"^/v1/goal-updates/v2/items/[a-zA-Z0-9_-]{1,128}/attachments/[a-zA-Z0-9_-]{1,64}/preview$"#,
+            options: .regularExpression
+        ) != nil {
+            return query == nil
+        }
+        if pathname.range(
+            of: #"^/v1/goal-updates/v2/items/[a-zA-Z0-9_-]{1,128}/(?:cover|inline-images/(?:0|[1-9]\d{0,4}))$"#,
+            options: .regularExpression
+        ) != nil {
+            return query == nil
+        }
+        if pathname.range(of: #"^/v1/tasks/[a-zA-Z0-9_-]{1,128}/progress$"#, options: .regularExpression) != nil {
+            guard let query else { return true }
+            let pairs = query.split(separator: "&", omittingEmptySubsequences: false)
+            guard pairs.count <= 3 else { return false }
+            return pairs.allSatisfy {
+                String($0).range(
+                    of: #"^(?:limit=(?:[1-9][0-9]?|100)|cursor=[a-zA-Z0-9_-]{1,512}|goalId=[a-zA-Z0-9_-]{1,128})$"#,
+                    options: .regularExpression
+                ) != nil
+            }
+        }
+        if pathname.range(of: #"^/v1/goals/[a-zA-Z0-9_-]{1,128}/tasks/counts$"#, options: .regularExpression) != nil {
+            return query == nil
+        }
+        if pathname.range(of: #"^/v1/goals/[a-zA-Z0-9_-]{1,128}/progress$"#, options: .regularExpression) != nil {
+            guard let query else { return true }
+            let pairs = query.split(separator: "&", omittingEmptySubsequences: false)
+            guard pairs.count <= 3 else { return false }
+            return pairs.allSatisfy {
+                String($0).range(
+                    of: #"^(?:limit=(?:[1-9][0-9]?|100)|cursor=[a-zA-Z0-9%_.~-]{1,512}|scope=(?:all|goal_only|legacy_only))$"#,
+                    options: .regularExpression
+                ) != nil
+            }
+        }
+        return false
+    }
+
     private static func validEncodedSkillName(_ segment: String) -> Bool {
         guard segment.range(of: #"^(?:[A-Za-z0-9._~!*'()-]|%[0-9A-Fa-f]{2})+$"#, options: .regularExpression) != nil,
               let decoded = segment.removingPercentEncoding else { return false }

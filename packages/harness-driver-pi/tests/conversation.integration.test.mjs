@@ -4,8 +4,8 @@ import { mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
-import { Harness } from '@hh/harness-adapter';
-import { PiDriver } from '@hh/harness-driver-pi';
+import { Harness } from '@hi-harness/harness-adapter';
+import { PiDriver } from '@hi-harness/harness-driver-pi';
 import { piCli as cli } from '../../../tests/fixtures/pi-cli.mjs';
 test('Pi passes exact host context and tools, and blocks an unapproved file write', async (t) => {
   const cwd = await mkdtemp(join(tmpdir(), 'hh-pi-test-'));

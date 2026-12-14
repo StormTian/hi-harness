@@ -1,4 +1,4 @@
-import type { ModelUsageTotals } from '@hh/contracts';
+import type { ModelUsageTotals } from '@hi-harness/contracts';
 
 export function emptyUsageTotals(): ModelUsageTotals {
   return {

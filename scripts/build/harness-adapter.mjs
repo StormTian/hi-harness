@@ -19,7 +19,7 @@ const configuration = JSON.parse(await readFile(configFile, 'utf8'));
 if (!Array.isArray(configuration.drivers) || !configuration.drivers.length)
   throw new Error('Select at least one Harness implementation');
 const workspaces = new Map((await findWorkspaces()).map((item) => [item.manifest.name, item]));
-const adapter = workspaces.get('@hh/harness-adapter');
+const adapter = workspaces.get('@hi-harness/harness-adapter');
 const source = join(root, adapter.directory);
 const output = resolve(argument('--output') ?? source);
 const isolated = output !== source;
@@ -28,7 +28,7 @@ const selected = configuration.drivers.map((kind) => {
   if (typeof kind !== 'string' || !/^[a-z][a-z0-9-]*$/.test(kind) || names.has(kind))
     throw new Error('Invalid or duplicate selected Harness');
   names.add(kind);
-  const workspace = workspaces.get('@hh/harness-driver-' + kind);
+  const workspace = workspaces.get('@hi-harness/harness-driver-' + kind);
   if (!workspace) throw new Error(`Selected implementation is not a workspace package: ${kind}`);
   return { kind, workspace };
 });
@@ -41,7 +41,7 @@ function entryPath(workspace, subpath) {
 const contracts = isolated
   ? selected
   : [...workspaces].flatMap(([name, workspace]) => {
-      const driverPrefix = '@hh/harness-driver-';
+      const driverPrefix = '@hi-harness/harness-driver-';
       return name.startsWith(driverPrefix)
         ? [{ kind: name.slice(driverPrefix.length), workspace }]
         : [];
@@ -158,12 +158,15 @@ const self = {
   name: 'adapter-self',
   setup(builder) {
     // Driver and host must share runtime values such as native error classes.
-    builder.onResolve({ filter: /^@hh\/harness-driver-[a-z0-9-]+\/contract$/ }, ({ path }) => ({
-      path: './harness/' + path.split('/')[1].slice('harness-driver-'.length) + '.js',
-      external: true,
-    }));
-    builder.onResolve({ filter: /^@hh\/harness-adapter(?:\/.*)?$/ }, ({ path }) => ({
-      path: './' + (path.slice('@hh/harness-adapter/'.length) || 'index') + '.js',
+    builder.onResolve(
+      { filter: /^@hi-harness\/harness-driver-[a-z0-9-]+\/contract$/ },
+      ({ path }) => ({
+        path: './harness/' + path.split('/')[1].slice('harness-driver-'.length) + '.js',
+        external: true,
+      }),
+    );
+    builder.onResolve({ filter: /^@hi-harness\/harness-adapter(?:\/.*)?$/ }, ({ path }) => ({
+      path: './' + (path.slice('@hi-harness/harness-adapter/'.length) || 'index') + '.js',
       external: true,
     }));
   },
@@ -258,7 +261,7 @@ if (isolated) {
     adapter.manifest.dependencies,
     ...selected.map((item) => item.workspace.manifest.dependencies),
   );
-  delete versions['@hh/harness-adapter'];
+  delete versions['@hi-harness/harness-adapter'];
   manifest.dependencies = Object.fromEntries(
     [...external].sort().map((name) => {
       if (!versions[name]) throw new Error('No selected dependency version: ' + name);

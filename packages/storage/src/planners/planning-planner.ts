@@ -1,21 +1,26 @@
 import { createHash, randomUUID } from 'node:crypto';
 import {
   assertDataScope,
+  resolveProgressEmoji,
   type DataScope,
   type Goal,
   type GoalProgress,
   type GoalSession,
+  type JsonValue,
   type Page,
   type PageQuery,
+  type ProgressMetaV1,
   type Task,
   type TaskConfirmationReceipt,
-} from '@hh/contracts';
+} from '@hi-harness/contracts';
 import type {
   AppendGoalProgressInput,
   AppendGoalProgressResult,
   CreateStoredGoalInput,
   CreateStoredTaskInput,
   DeleteStoredTaskInput,
+  FeedProgressV2Query,
+  FeedProgressV2Result,
   GoalProgressQuota,
   GoalProgressStore,
   GoalRecord,
@@ -24,6 +29,7 @@ import type {
   GoalUpdateResult,
   ListStoredGoalsQuery,
   ListStoredTasksQuery,
+  ProgressRecordWithMeta,
   TaskCreateResult,
   TaskDeleteResult,
   TaskEditResult,
@@ -850,6 +856,34 @@ export function createPlanningPlanners(deps: PlanningPlannerDeps): PlannedPlanni
     },
   };
 
+  const matchesExistingProgress = (
+    existing: GoalProgress,
+    existingMeta: ProgressMetaV1 | null,
+    input: AppendGoalProgressInput,
+  ): boolean => {
+    if (existing.subject.type !== input.subject.type || existing.subject.id !== input.subject.id) {
+      return false;
+    }
+    if (input.allowChangedPayloadOnDuplicate) return true;
+    if (existingMeta?.requestDigest && input.meta?.requestDigest) {
+      return existingMeta.requestDigest === input.meta.requestDigest;
+    }
+    const existingHasMedia = Boolean(existingMeta?.attachments?.length || existingMeta?.cover);
+    const inputHasMedia = Boolean(input.meta?.attachments?.length || input.meta?.cover);
+    const existingEmoji = existingMeta?.emoji ?? '📌';
+    const inputEmoji = input.meta?.emoji ?? '📌';
+    return (
+      existing.summary === input.summary &&
+      existing.content === input.content &&
+      JSON.stringify(existing.evidenceRefs) === JSON.stringify(input.evidenceRefs ?? []) &&
+      JSON.stringify(existing.card ?? null) === JSON.stringify(input.card ?? null) &&
+      (existingMeta?.kind ?? 'update') === (input.meta?.kind ?? 'update') &&
+      existingEmoji === inputEmoji &&
+      (existingMeta?.taskId ?? undefined) === (input.meta?.taskId ?? undefined) &&
+      existingHasMedia === inputHasMedia
+    );
+  };
+
   const goalProgress: GoalProgressStore = {
     list(
       scope: GoalStorageScope,
@@ -863,15 +897,75 @@ export function createPlanningPlanners(deps: PlanningPlannerDeps): PlannedPlanni
     timeline(
       scope: GoalStorageScope,
       subject: GoalProgress['subject'],
-      query: PageQuery,
-    ): Promise<Page<GoalProgress>> {
+      query: PageQuery & { scope?: import('../api.js').GoalTimelineScope; ownerId?: string },
+    ): Promise<import('../api.js').GoalTimelinePage> {
       assertDataScope(scope);
       return readGateway.reader.planning.timelineProgress(scope, subject, query);
+    },
+
+    getMetaByIds(
+      scope: GoalStorageScope,
+      progressIds: readonly string[],
+    ): Promise<ReadonlyMap<string, ProgressMetaV1>> {
+      assertDataScope(scope);
+      if (!readGateway.reader.planning.getProgressMetaByIds || progressIds.length === 0) {
+        return Promise.resolve(new Map());
+      }
+      return readGateway.reader.planning.getProgressMetaByIds(scope, progressIds);
     },
 
     feed(scope: GoalStorageScope, ownerId: string, query: PageQuery): Promise<Page<GoalProgress>> {
       assertDataScope(scope);
       return readGateway.reader.planning.feedProgress(scope, ownerId, query);
+    },
+
+    feedV2(
+      scope: GoalStorageScope,
+      ownerId: string,
+      query?: FeedProgressV2Query,
+    ): Promise<FeedProgressV2Result> {
+      assertDataScope(scope);
+      if (!readGateway.reader.planning.feedProgressV2) {
+        return Promise.resolve({ items: [], latestSeq: 0 });
+      }
+      return readGateway.reader.planning.feedProgressV2(scope, ownerId, query);
+    },
+
+    getById(
+      scope: GoalStorageScope,
+      ownerId: string,
+      progressId: string,
+    ): Promise<ProgressRecordWithMeta | null> {
+      assertDataScope(scope);
+      if (!readGateway.reader.planning.getProgressById) {
+        return Promise.resolve(null);
+      }
+      return readGateway.reader.planning.getProgressById(scope, ownerId, progressId);
+    },
+
+    async getByOperation(
+      scope: GoalStorageScope,
+      operationId: string,
+    ): Promise<ProgressRecordWithMeta | null> {
+      assertDataScope(scope);
+      if (readGateway.reader.planning.getProgressWithMetaByOperation) {
+        return readGateway.reader.planning.getProgressWithMetaByOperation(scope, operationId);
+      }
+      const existing = await readGateway.reader.planning.getProgressByOperation(scope, operationId);
+      return existing ? { progress: existing, seq: 0, meta: null } : null;
+    },
+
+    listByTask(
+      scope: GoalStorageScope,
+      ownerId: string,
+      taskId: string,
+      query: PageQuery & { goalId?: string },
+    ): Promise<Page<ProgressRecordWithMeta>> {
+      assertDataScope(scope);
+      if (!readGateway.reader.planning.listTaskProgress) {
+        return Promise.resolve({ items: [] });
+      }
+      return readGateway.reader.planning.listTaskProgress(scope, ownerId, taskId, query);
     },
 
     countSince(
@@ -895,11 +989,28 @@ export function createPlanningPlanners(deps: PlanningPlannerDeps): PlannedPlanni
         const goal = await reader.getGoal(scope, input.subject.id);
         if (!goal) return { status: 'not_found' };
 
-        const existing = await reader.getProgressByOperation(scope, input.operationId);
+        const existingWithMeta = reader.getProgressWithMetaByOperation
+          ? await reader.getProgressWithMetaByOperation(scope, input.operationId)
+          : null;
+        const existing =
+          existingWithMeta?.progress ??
+          (await reader.getProgressByOperation(scope, input.operationId));
+        const existingMeta = existingWithMeta?.meta ?? null;
         const used = await reader.countProgressSince(scope, input.subject, quota?.since ?? '');
         if (existing) {
-          return { status: 'duplicate', progress: existing, used };
+          if (!matchesExistingProgress(existing, existingMeta, input)) {
+            return { status: 'conflict' };
+          }
+          return { status: 'duplicate', progress: existing, meta: existingMeta, used };
         }
+
+        if (input.meta?.taskId) {
+          const task = await reader.getTask(scope, input.meta.taskId);
+          if (!task || task.goalId !== goal.goalId) {
+            return { status: 'task_not_found' };
+          }
+        }
+
         if (quota && used >= quota.limit) {
           return { status: 'quota_exceeded', used };
         }
@@ -908,6 +1019,15 @@ export function createPlanningPlanners(deps: PlanningPlannerDeps): PlannedPlanni
         const progressId = randomUUID();
         const recordedAt = nowIso();
         const evidenceRefs = [...(input.evidenceRefs ?? [])];
+
+        const normalizedMeta: ProgressMetaV1 | undefined = input.meta
+          ? {
+              ...input.meta,
+              version: 1,
+              goalSessionId: input.meta.goalSessionId ?? goal.goalSessionId,
+              emoji: resolveProgressEmoji(input.meta.kind, input.meta.emoji),
+            }
+          : undefined;
 
         const progress: GoalProgress = {
           progressId,
@@ -919,51 +1039,101 @@ export function createPlanningPlanners(deps: PlanningPlannerDeps): PlannedPlanni
           ...(input.runId === undefined ? {} : { runId: input.runId }),
           evidenceRefs,
           ...(input.card === undefined ? {} : { card: input.card }),
+          ...(normalizedMeta
+            ? {
+                kind: normalizedMeta.kind,
+                ...(normalizedMeta.emoji ? { emoji: normalizedMeta.emoji } : {}),
+                ...(normalizedMeta.taskId ? { taskId: normalizedMeta.taskId } : {}),
+              }
+            : {}),
         };
 
-        try {
-          await commitMain(
+        const mutations: LogicalMutation[] = [
+          {
+            op: 'entity.put',
+            entityType: 'goal_progress',
             scope,
-            [
-              {
-                op: 'entity.put',
-                entityType: 'goal_progress',
-                scope,
-                key: progressId,
-                state: {
-                  seq,
-                  progressId,
-                  ownerId: goal.ownerPrincipalId,
-                  subjectType: input.subject.type,
-                  subjectId: input.subject.id,
-                  operationId: input.operationId,
-                  summary: input.summary,
-                  content: input.content,
-                  card: input.card ?? null,
-                  evidenceRefs,
-                  actorType: input.actor.type,
-                  actorId: input.actor.id,
-                  runId: input.runId ?? null,
-                  recordedAt,
-                },
-              },
-            ],
-            recordedAt,
-          );
+            key: progressId,
+            state: {
+              seq,
+              progressId,
+              ownerId: goal.ownerPrincipalId,
+              subjectType: input.subject.type,
+              subjectId: input.subject.id,
+              operationId: input.operationId,
+              summary: input.summary,
+              content: input.content,
+              card: input.card ?? null,
+              evidenceRefs,
+              actorType: input.actor.type,
+              actorId: input.actor.id,
+              runId: input.runId ?? null,
+              recordedAt,
+            },
+          },
+        ];
+
+        if (normalizedMeta) {
+          mutations.push({
+            op: 'record.put',
+            scope,
+            streamDomain: 'main',
+            collection: 'progress-meta',
+            id: progressId,
+            revision: 1,
+            expectedRevision: null,
+            value: normalizedMeta as unknown as JsonValue,
+          });
+        }
+
+        for (const pending of input.pendingArtifacts ?? []) {
+          mutations.push({
+            op: 'record.put',
+            scope,
+            streamDomain: 'main',
+            collection: 'progress-artifacts',
+            id: pending.id,
+            revision: 1,
+            expectedRevision: null,
+            value: pending.record,
+          });
+        }
+
+        try {
+          await commitMain(scope, mutations, recordedAt);
         } catch (error) {
-          const winner = await reader.getProgressByOperation(scope, input.operationId);
+          const winnerWithMeta = reader.getProgressWithMetaByOperation
+            ? await reader.getProgressWithMetaByOperation(scope, input.operationId)
+            : null;
+          const winner =
+            winnerWithMeta?.progress ??
+            (await reader.getProgressByOperation(scope, input.operationId));
           if (winner) {
+            const winnerMeta = winnerWithMeta?.meta ?? null;
+            if (!matchesExistingProgress(winner, winnerMeta, input)) {
+              return { status: 'conflict' };
+            }
             const currentUsed = await reader.countProgressSince(
               scope,
               input.subject,
               quota?.since ?? '',
             );
-            return { status: 'duplicate', progress: winner, used: currentUsed };
+            return {
+              status: 'duplicate',
+              progress: winner,
+              meta: winnerMeta,
+              used: currentUsed,
+            };
           }
           throw error;
         }
 
-        return { status: 'created', progress, used: used + 1 };
+        return {
+          status: 'created',
+          progress,
+          meta: normalizedMeta ?? null,
+          used: used + 1,
+        };
       });
     },
   };

@@ -9,7 +9,7 @@ import {
   readPrivateBytesFile,
   removePrivateFile,
   updatePrivateBytesFile,
-} from '@hh/fs';
+} from '@hi-harness/fs';
 import {
   ApplicationError,
   petManifestSchema,
@@ -19,7 +19,7 @@ import {
   type PetCatalogItem,
   type PetPluginManifest,
   type RequestContext,
-} from '@hh/contracts';
+} from '@hi-harness/contracts';
 import { petContentDigest, validatePetAtlas, type PetCatalogPort } from './pets.js';
 
 const legacyLimit = 12 * 1024 * 1024;

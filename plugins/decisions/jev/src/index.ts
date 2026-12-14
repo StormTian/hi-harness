@@ -1,6 +1,6 @@
-export type { JevConfig } from '@hh/jev-client';
+export type { JevConfig } from '@hi-harness/jev-client';
 export {
   createJevDecisionProvider,
   createJevChatCompletionsDecisionProvider,
-} from '@hh/jev-client';
+} from '@hi-harness/jev-client';
 export { decisionPlugins } from './plugins.js';

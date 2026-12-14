@@ -1,6 +1,6 @@
 import React from 'react';
 import { createRoot } from 'react-dom/client';
-import { hhColors } from '@hh/design-tokens';
+import { hhColors } from '@hi-harness/design-tokens';
 import { BackgroundBudgetNotice } from '../src/renderer/pages/models/background-budget';
 import { ModelUsagePanel } from '../src/renderer/pages/models/model-usage';
 import { SettingsDetailContext } from '../src/renderer/ui/components';

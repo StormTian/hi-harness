@@ -171,6 +171,22 @@ test('global edits and removals update visible links without rerunning the organ
   assert.match(await user(), /中文回复[\s\S]*先说背景/);
   assert.equal(calls.at(-1).existing_memories.filter((m) => m.global).length, 1);
 });
+test('an invented scope and ordinary edits never turn questions into personal checks', async (t) => {
+  const { send, svc, list } = await setup(t);
+  const subject = 'Keep updates short. When does the workshop start?';
+  const input = { global: false, confidence: 0.9 };
+  await send('message:q', subject, [{ ...input, check_scope: 'Unmentioned project' }]);
+  const [item] = await list();
+  assert.equal(item.checkScope, undefined);
+  const path = item.memoryId.replaceAll(':', '-') + '.md';
+  await send('message:edit', 'Use one paragraph for updates.', [
+    { ...input, type: 'edit', edit_target: path, check_scope: null },
+  ]);
+  const sources = await svc.recentFollowupSources(ctx, 'one');
+  assert.ok(sources.some((s) => s.text === subject));
+  assert.ok(sources.every((s) => !s.checkScope));
+});
+
 test('operations preserve source evidence and local calendar dates, support global reflection, and recall contextual preferences', async (t) => {
   const { send, list, user, store, svc } = await setup(t);
   const text = '昨天我吃了西红柿，明天结束试吃。以后写周报请列出风险。';

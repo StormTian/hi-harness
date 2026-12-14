@@ -4,7 +4,7 @@
 
 ## 边界与接入
 
-原生实现遵循 [DriverPort 接入协议](../harness-adapter/driver-api.html)。本包的 hi harness 依赖只有 `@hh/harness-adapter`。
+原生实现遵循 [DriverPort 接入协议](../harness-adapter/driver-api.html)。本包的 hi harness 依赖只有 `@hi-harness/harness-adapter`。
 
 Windows 宿主释放 stdio 会话时先关闭输入管道，让 Codex 完成退出清理。超过两秒仍在运行时终止子进程。
 

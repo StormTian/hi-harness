@@ -4,7 +4,7 @@ import {
   TaskTimeInputSchema,
   type JsonValue,
   type ToolDefinition,
-} from '@hh/contracts';
+} from '@hi-harness/contracts';
 
 const text = z.string().min(1).regex(/\S/);
 const strings = z.array(text);
@@ -50,6 +50,26 @@ const dependsOnHint = '前置任务 ID，须属于同一目标且不能成环。
 const dependsOn = strings.meta({ uniqueItems: true });
 const goalStates = z.enum(['active', 'paused', 'achieved', 'cancelled']);
 const nonEmpty = (patch: object) => Object.keys(patch).length > 0;
+const progressAttachmentInput = z.union([
+  z.strictObject({
+    artifactId: text.describe('当前可信来源会话中已注册的产物 ID。'),
+  }),
+  z.strictObject({
+    path: text.max(2000).describe('当前可信工作区内的精确文件路径（绝对路径或相对工作区路径）。'),
+    title: text.max(200).optional().describe('可选展示名称，默认使用文件名。'),
+  }),
+]);
+
+const progressCoverInput = z.union([
+  z.strictObject({
+    artifactId: text.describe('当前可信来源会话中已注册的本地图片产物 ID。'),
+    alt: text.max(200).optional().describe('图片替代文本。'),
+  }),
+  z.strictObject({
+    path: text.max(2000).describe('当前可信工作区内的精确本地图片路径（PNG/JPEG/GIF/WebP）。'),
+    alt: text.max(200).optional().describe('图片替代文本。'),
+  }),
+]);
 
 /** 工具入参的唯一定义：invoke 用它校验并补默认值，对外 JSON Schema 也由它生成。 */
 export const goalToolInputs = {
@@ -124,16 +144,47 @@ export const goalToolInputs = {
   }),
   goals_publish_progress: z.strictObject({
     goalId,
+    kind: z
+      .enum(['update', 'risk', 'insight'])
+      .optional()
+      .describe(
+        '进展分类，每次决定发布后须主动显式传入（仅兼容旧调用可省略并默认 update）。按读者核心收获选择：update（阶段成果、交付或阻塞解除）、insight（深度洞察、新发现或精选，须说明来源与入选理由）、risk（已阻塞或具体风险，须写明受影响目标和后果）；勿为换图标而改变分类。',
+      ),
+    emoji: z
+      .string()
+      .max(32)
+      .optional()
+      .describe(
+        '标题前视觉锚点，每次决定发布后须主动显式传入一个贴合具体主题的单个原生 emoji（risk 显式传 ⚠️），不要机械省略或只用默认图标；勿为换图标改变 kind（仅兼容旧调用省略或非法时按 kind 回退）。',
+      ),
+    taskId: taskId
+      .optional()
+      .describe('可选，关联当前目标下的具体任务 ID；仅限同目标已有任务，仍对全目标动态可见。'),
     summary: text
       .max(200)
       .describe(
-        '标题，20 字以内，必须带主语：「哪件事 + 到了什么状态」，读者不看正文也知道是什么事的什么进展，如“文档历史版本：灰度完成，下周全量”“待办交接方案：定为交给对应 Goal 会话”。不写没有主语的“下一步重点是…”“进展顺利”，不写“处理了 N 条消息”这类工作量。',
+        '必填，单句只讲一个核心结论（最多 200 字），必须带主语，读者不点开正文也能看懂；操作细节与展开依据下沉到 content 或附件，短消息可只填 summary 而省略 content。不写空洞流程词或无意义工作量统计。',
       ),
-    content: text
-      .max(4000)
+    content: z
+      .string()
+      .max(
+        800,
+        'content 超过 800 字上限：请提炼正文，将详细长文保存为 Markdown 或静态 HTML 文件并通过 attachments 引用；禁止静默截断或拆条绕限。',
+      )
+      .optional()
       .describe(
-        '支撑结论的要点，最多 3 条、150 字以内，信息密度优先，能少写就少写；要点不复述 summary，不写“尚无证据”“不等于落地”“建议确认后创建”这类保留话和流程话术，不重复已发布汇报里的内容；每条对应一个目标或任务，写清价值或影响，并给出支撑判断的依据或洞察，需要用户决定或行动的放最后一条。按 Markdown 渲染：每条要点用“- ”开头单独一行，单个换行不会分段，要分段请空一行。不按时间罗列过程，不写工具、事件来源，不复述上一次汇报。',
+        '可选补充正文（最多 800 字），支持 Markdown。多要点时用短小标题或加粗分组、关键判断与对比数字用 **粗体**、真正须关注的风险或行动单行用 > 引用强调、并列用 - 列表（有序才编号）、一项一意，避免成段堆砌、整段加粗或简单事实强套格式；一句说清或与 summary 重复时不写，长文改存 Markdown 或静态 HTML 文件通过 attachments 引用，禁止截断或拆条绕限。',
       ),
+    attachments: z
+      .array(progressAttachmentInput)
+      .max(8)
+      .optional()
+      .describe(
+        '可选引用附件（最多 8 个），支持当前可信来源会话已注册的 artifactId 或工作区精确文件路径；仅存引用，不额外向对话发卡片。',
+      ),
+    cover: progressCoverInput
+      .optional()
+      .describe('可选封面配图，支持当前可信来源会话的已注册图片 artifactId 或工作区精确图片路径。'),
     evidenceRefs: z
       .array(text.max(2000))
       .max(30)
@@ -176,6 +227,10 @@ export const goalToolInputs = {
   }),
   goals_list_progress: z.strictObject({
     goalId,
+    progressId: text
+      .max(128)
+      .optional()
+      .describe('按 progressId 精确回查本目标下的单条进展（含类型、任务与附件元信息）。'),
     ...pagination,
   }),
   tasks_create: z
@@ -234,7 +289,7 @@ export const goalToolInputs = {
           description: text
             .optional()
             .describe(
-              '维护定义、当前有效业务节点、相容批次范围、每单办理事实与必要 Markdown 入口，不追加执行流水或汇报历史。',
+              '维护定义、当前有效业务节点、相容批次范围、每单办理事实与必要 Markdown 入口，不追加执行流水或汇报历史。因外部材料待核实时，首行写明线索及所等原文，核实后用结果替换该行。仅当 worker=agent 且当前状态为 open 或 in_progress 时，才为此将 state 设为 in_progress；人工任务和 awaiting_confirmation 任务只更新描述，省略 state。',
             ),
           doneWhen: listEdit.optional().describe('修改可核实的验收条件，不用于记录进度。'),
           dependsOn: dependsOn.optional().describe(`整体替换前置任务列表。${dependsOnHint}`),
@@ -247,7 +302,7 @@ export const goalToolInputs = {
             .enum(['open', 'in_progress', 'awaiting_confirmation', 'done', 'closed'])
             .optional()
             .describe(
-              'done 表示该 Task 已完成。仅当 Task 的 worker=human 时，标记 done 前须取得用户对该事项的明确完成确认。仅在误标完成时重新打开。',
+              'done 表示该 Task 已完成。仅当 Task 的 worker=human 时，标记 done 前须取得用户对该事项的明确完成确认。若原任务在等原文，重读同一条通知预览不能作为核实依据。仅在误标完成时重新打开。',
             ),
         })
         .refine(nonEmpty, 'patch 不能为空')
@@ -281,9 +336,9 @@ const descriptions: Record<GoalToolName, string> = {
     '将当前 Goal 与用户有关的有用结果或待决事项交付主聊，来源和目的地由宿主绑定；告警、恢复消息或已记 Progress 不自动满足通知条件。summary 只交代新增、更正或待决事项，完整汇总按用户要求。wake 只控制主聊调度，不命令主聊 request_output；主聊独立判断是否告知用户。成功回执仅表示已交付或排队，不等于已处理、已读或答复。',
   goals_edit: `只修改 patch 中提供的字段；不记录进展。数组每次只做一种操作。${goalConversationIds}`,
   goals_publish_progress:
-    '给用户的简短汇报，进入「动态」，会占用用户的注意力。增量原则：调用前先看已经真正发布给用户的汇报（上下文中的最近进展，不够时用 goals_list_progress 中不带 legacy 的条目；legacy 旧记录用户从未看到，不算已汇报），只写相对上次发布的新变化，已发布过的结论、要点不再重复；没有新增就不调用。调用前先自问：围绕当前目标和未完成任务，这段时间是否真的发生了对用户有价值、值得占用其注意力的事？答不出具体价值就不调用，不为凑汇报或证明自己在工作而发。每个目标每 3 小时（北京时间固定窗口）最多 2 次，通常 1 次或不发；本窗口没有与目标实际相关的进展时不调用，与目标无关的事件不算工作量。高信息密度，按金字塔原则、结论先行：summary 是结论，content 只放支撑结论的新事实、判断与需要用户做的事，每个字都要有信息量；先给结论，再给支撑，围绕目标和任务说明这段工作对用户的价值——推进到哪、解决了什么、风险是什么、需要用户做什么。要给真知灼见：站在整个目标的高度，把分散的事件串起来，指出用户自己逐条看消息不容易看出的判断，如趋势、关联、矛盾、被忽视的风险或机会，以及它对目标走向的影响；不是事实的转述或流水账。不会通知主聊；需要立刻告诉用户的事另用 goals_notify。返回值附带本窗口剩余可汇报次数，超出时拒绝且不写入；只有真正重大的问题才用 force 突破配额。工作过程、等待条件和中间结论写工作笔记，不写这里。已发布的汇报不能修改或删除。',
+    '向用户发布面向异步阅读的进展，进入「动态」。对照最近已发布进展（不含 legacy，必要时按 progressId 回查），仅在有实质新结果、有价值发现、风险或待决事项时调用；时间经过、定时触发或例行检查完成不构成发布理由，无实质增量可静默。查询失败不等于无变化，排查写 note/；直接提问在原会话答复。每次决定发布后须主动显式传入 kind（update/insight/risk）与贴合具体主题的单个原生 emoji（risk 显式传 ⚠️，勿为换图标改变分类）。summary 为可独立读懂的单句核心结论（≤200 字），一句说清可省略 content；新发 content 最多 800 字，长文存为 Markdown 或静态 HTML 文件经 attachments 引用，禁止截断或拆条绕限，配图经 cover 或正文工作区图片引用，不额外发对话产物卡。每个目标每 3 小时（北京时间固定窗口）最多 2 次，超出拒绝且不写入；仅重大问题用 force。不通知主聊，紧急事项另用 goals_notify。已发布不可修改或删除。',
   goals_list_progress:
-    '按时间倒序分页查看目标历史进展；legacy 为 true 的是迁移前的旧记录，只读。nextCursor 存在表示未读完。',
+    '按时间倒序分页查看目标历史进展，或传 progressId 按 ID 精确回查本目标单条进展（含类型、任务与附件元信息）；legacy 为 true 的是迁移前的旧记录，只读。nextCursor 存在表示未读完。',
   tasks_create:
     '创建轻量待办，初始 open；不创建 Session、不自动执行。沿用已授权范围与明确责任，超范围、责任不清或新增用户承诺先对齐；用户请求创建须反馈实际结果、分工和时间。按实体参考核对 worker、去重批次及暂定复核；归属由宿主绑定。checkAt/dueAt 到点投给归属会话，不自动完成、延期或建下一周期；周期节奏用 Schedule。',
   tasks_get: '读取任务详情和 revision。',

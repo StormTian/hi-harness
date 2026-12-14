@@ -17,7 +17,7 @@ const web = resolve(webDirectory ?? join(root, 'apps/desktop/dist/web'));
 const development = mode === '--development';
 const collectorIdentifier =
   (development ? 'dev.hh.runtime-development' : 'dev.hh.collector') +
-  (distribution.package === '@hh/distribution-public' ? '.public' : '');
+  (distribution.package === '@hi-harness/distribution-public' ? '.public' : '');
 const devServer = devMode === '--dev-server';
 const standalone = devMode === '--client';
 const edition = macOSAppIdentity(distribution.package, false);

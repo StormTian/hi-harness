@@ -1,5 +1,5 @@
 import { AsyncLocalStorage } from 'node:async_hooks';
-import type { ModelTokenUsage, PromptCaptureSource } from '@hh/contracts';
+import type { ModelTokenUsage, PromptCaptureSource } from '@hi-harness/contracts';
 
 export const usageCapture = new AsyncLocalStorage<{
   model?: string;

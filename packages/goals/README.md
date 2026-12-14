@@ -31,7 +31,7 @@ Goal 会话调用 advanceGoal 时，在查询目标和交付消息前返回 forb
 
 方案必须包含已读来源、读取结果、后续读取路径、跟踪方法与未解决缺口；无可用来源或仍有缺口时保持 preparing，可以继续补资料或明确缩小范围，不能确认创建。每次调整记录当时的消息序号，确认只接受该版本之后的人工消息，调整当轮不能直接创建。老的未评估 ready 方案须重新整理；已开始的 confirming 操作仍按原身份恢复。来源内容与用户同意的业务含义由 Agent 核实和理解，服务端校验记录完整性、缺口状态、版本与消息顺序，不能据此声称已独立验证外部数据。
 
-`createGoalWorkspace` 管理 `dataRoot/goals/<goalId>/` 这个 Goal 专属工作空间，目录经 @hh/fs 准备。根目录有 `goal.md`，另有 `note/`（Agent 的笔记本）和 `projects/`（代码等专项工作），每一级都有 `index.md`，每行写条目的描述、作用、路径。`index.md` 缺失时补默认内容，已有内容不覆盖。
+`createGoalWorkspace` 管理 `dataRoot/goals/<goalId>/` 这个 Goal 专属工作空间，目录经 @hi-harness/fs 准备。根目录有 `goal.md`，另有 `note/`（Agent 的笔记本）和 `projects/`（代码等专项工作），每一级都有 `index.md`，每行写条目的描述、作用、路径。`index.md` 缺失时补默认内容，已有内容不覆盖。
 
 `goal.md` 由 SQLite 中的 Goal 定义、规则、未完成任务（含依赖）和最近 5 条进展渲染，只包含归属该 Goal 的任务；内容未变化时不写盘。只读由 prompt 约束，不做文件权限限制。
 

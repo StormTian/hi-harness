@@ -4,13 +4,16 @@ import type {
   DiagnosticWarningCode,
   JsonValue,
   RequestContext,
-} from '@hh/contracts';
-import type { StorageService } from '@hh/storage';
-import type { ChannelDiagnostic } from '@hh/contracts';
+} from '@hi-harness/contracts';
+import type { StorageService } from '@hi-harness/storage';
+import type { ChannelDiagnostic } from '@hi-harness/contracts';
 
 export interface DiagnosticService {
-  status(context: RequestContext): import('@hh/contracts').DiagnosticUploadStatus;
-  startUpload(context: RequestContext, input: unknown): import('@hh/contracts').DiagnosticUpload;
+  status(context: RequestContext): import('@hi-harness/contracts').DiagnosticUploadStatus;
+  startUpload(
+    context: RequestContext,
+    input: unknown,
+  ): import('@hi-harness/contracts').DiagnosticUpload;
   export(context: RequestContext, input: unknown): Promise<DiagnosticArchive>;
 }
 
@@ -48,11 +51,11 @@ export interface DiagnosticUploadFile {
 export interface DesktopDiagnosticReporter {
   upload(
     context: RequestContext,
-    report: import('@hh/contracts').DesktopDiagnosticReport,
+    report: import('@hi-harness/contracts').DesktopDiagnosticReport,
   ): Promise<void>;
   /** 仅准备发送动作；null 表示跳过，undefined 表示身份暂未就绪，持久记录尝试后才执行动作。 */
   prepareNotification?(
     context: RequestContext,
-    report: import('@hh/contracts').DesktopDiagnosticReport,
+    report: import('@hi-harness/contracts').DesktopDiagnosticReport,
   ): Promise<(() => Promise<boolean>) | null | undefined>;
 }

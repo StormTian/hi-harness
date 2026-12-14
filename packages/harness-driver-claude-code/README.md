@@ -4,7 +4,7 @@ Implements the `DriverPort` contract for the locally installed Claude Code CLI (
 
 ## Boundaries
 
-- Depends only on `@hh/harness-adapter` within the hi harness workspace, with zero additional runtime dependencies.
+- Depends only on `@hi-harness/harness-adapter` within the hi harness workspace, with zero additional runtime dependencies.
 - Configuration and plugin types are exported from `./contract`.
 - Preserves Claude Code's native authentication (OAuth login, `ANTHROPIC_API_KEY`, Bedrock, Vertex, Foundry), native tools, and permission settings when no session permission override is selected.
 - Maps session permission overrides (`ask` / `auto` / `full`), interactive tool approvals (`can_use_tool`), `AskUserQuestion` user-input requests, streaming updates, token usage, compaction, cancellation, native session resume, and native session fork directly to Claude Code's control protocol.

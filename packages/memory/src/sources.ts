@@ -1,5 +1,5 @@
-import type { ConversationSnapshot, EventRecord } from '@hh/contracts';
-import { SourceConversationSchema } from '@hh/contracts';
+import type { ConversationSnapshot, EventRecord } from '@hi-harness/contracts';
+import { SourceConversationSchema } from '@hi-harness/contracts';
 import type { MemoryInput, MemorySource } from './generation-api.js';
 
 /** Keep source-owned chat locators and full supplied background, without copying arbitrary client metadata. */

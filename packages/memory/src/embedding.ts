@@ -1,12 +1,16 @@
-import { currentModelUsageSource } from '@hh/model-usage';
-import { captureModelPrompt, captureModelResponse, type ModelUsageService } from '@hh/model-usage';
+import { currentModelUsageSource } from '@hi-harness/model-usage';
+import {
+  captureModelPrompt,
+  captureModelResponse,
+  type ModelUsageService,
+} from '@hi-harness/model-usage';
 import { randomUUID } from 'node:crypto';
-import type { RequestContext } from '@hh/contracts';
+import type { RequestContext } from '@hi-harness/contracts';
 import path from 'node:path';
 import { createHash } from 'node:crypto';
 import { z } from 'zod';
-import { ApplicationError } from '@hh/contracts';
-import { hashLocalFile, readTextFile, readOptionalTextFile } from '@hh/fs';
+import { ApplicationError } from '@hi-harness/contracts';
+import { hashLocalFile, readTextFile, readOptionalTextFile } from '@hi-harness/fs';
 import type { StoredMemoryChunk } from './memory-api.js';
 import type { EmbeddingConfiguration, EmbeddingProvider } from './ports.js';
 

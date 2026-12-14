@@ -1,4 +1,4 @@
-import type { ChannelPresentation } from '@hh/contracts';
+import type { ChannelPresentation } from '@hi-harness/contracts';
 
 export const presentation = {
   name: 'macOS 通知',

@@ -161,7 +161,7 @@ async function desktopFixture(dir, web, publicBuild) {
 test(
   'public desktop reports anonymous opens, actual screen transitions and manual queries',
   {
-    skip: distribution.package !== '@hh/distribution-public',
+    skip: distribution.package !== '@hi-harness/distribution-public',
   },
   async (t) => {
     const dir = await mkdtemp(join(tmpdir(), 'hh-analytics-'));
@@ -227,7 +227,7 @@ test('a distribution can replace or omit desktop analytics without the public SD
   await writeFile(
     file,
     JSON.stringify({
-      package: '@hh/distribution-fixture',
+      package: '@hi-harness/distribution-fixture',
       directory: relative(root, dir),
       desktopConfigDirectory: 'distributions/public/config',
     }),
@@ -250,7 +250,13 @@ test('a distribution can replace or omit desktop analytics without the public SD
     const web = join(dir, enabled ? 'local' : 'disabled');
     const hhDesktopAnalytics = enabled ? { entry: './src/analytics.ts' } : undefined;
     await writeFile(join(dir, 'package.json'), JSON.stringify({ hhDesktopAnalytics }));
-    const [command, args] = pnpmCommand(['--filter', '@hh/desktop', 'build:web', '--outDir', web]);
+    const [command, args] = pnpmCommand([
+      '--filter',
+      '@hi-harness/desktop',
+      'build:web',
+      '--outDir',
+      web,
+    ]);
     await promisify(execFile)(command, args, {
       env: { ...process.env, HH_DISTRIBUTION_FILE: file },
     });

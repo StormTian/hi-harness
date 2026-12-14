@@ -1,4 +1,4 @@
-import type { PreparedSessionReference } from '@hh/contracts';
+import type { PreparedSessionReference } from '@hi-harness/contracts';
 import type { Attachment } from './attachments.js';
 
 export type ComposerDraft = {

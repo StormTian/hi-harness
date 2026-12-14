@@ -1037,7 +1037,14 @@ export class Harness {
       await this.observer.async(
         'native.session.resume',
         { 'hh.session.id': receipt.id, 'hh.native.session.id': receipt.nativeId },
-        () => this.driver.resume(receipt.nativeId, structuredClone(snapshot)),
+        () =>
+          this.driver.resume(receipt.nativeId, structuredClone(snapshot), (model) => {
+            const { model: _selected, ...configuration } = snapshot;
+            return sessionFingerprint(
+              { ...configuration, ...optional('model', model) },
+              extensions,
+            );
+          }),
       );
       const session = { ...receipt, closed: false };
       this.bindings.set(session.id, {

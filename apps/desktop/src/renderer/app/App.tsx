@@ -50,7 +50,7 @@ import { DesktopUpdateButton, DesktopUpdateProvider } from '../pages/settings/de
 import { appendDraftText, ConversationDrafts } from '../pages/chat/composer-draft.js';
 import { ChatView, type AttentionNavigation, type MainDraftRequest } from '../pages/chat/chat.js';
 import { SchedulesPanel } from '../pages/schedules/schedules.js';
-import type { IdeaView } from '@hh/contracts';
+import type { IdeaView } from '@hi-harness/contracts';
 import {
   IdeaChoice,
   IdeaDialog,
@@ -61,9 +61,17 @@ import {
   ideaGroupTitle,
   ideaOpensDialog,
 } from '../pages/ideas/ideas.js';
-import { GoalUpdatesPanel, useGoalUpdates } from '../pages/goals/goal-updates.js';
-import { dataScopeKey } from '@hh/contracts';
-import { GoalRules, GoalTasks } from '../pages/goals/goal-detail.js';
+import {
+  GoalUpdatesPanel,
+  isNotFoundError,
+  ProgressMarkdownBody,
+  useGoalUpdates,
+  useProgressOverlays,
+  type ProgressFeedDelta,
+} from '../pages/goals/goal-updates.js';
+import { GoalTaskDetailPanel } from '../pages/goals/task-progress-timeline.js';
+import { dataScopeKey } from '@hi-harness/contracts';
+import { GoalRules, GoalTaskPreviewList, GoalTasks } from '../pages/goals/goal-detail.js';
 import { ItemsPage } from '../pages/goals/items-page.js';
 import { GoalActions, GoalPage } from '../pages/goals/goal-page.js';
 import { GoalStatusChip } from '../pages/goals/goal-status-chip.js';
@@ -76,9 +84,11 @@ import type {
   Goal as FullGoal,
   GoalProgress,
   GoalSummary,
+  GoalUpdateV2FeedItem,
   AccountSessionView,
   ChatSnapshot,
-} from '@hh/contracts';
+  Task,
+} from '@hi-harness/contracts';
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Drawer, Icon, SettingsDetailContext } from '../ui/components.js';
@@ -252,23 +262,118 @@ const goalTimelineTime = (value: string) =>
     hour12: false,
   });
 
+function progressToFeedItem(item: GoalProgress, goalTitle: string): GoalUpdateV2FeedItem {
+  const preview = (
+    (item as { previewText?: string }).previewText ??
+    (item.content.trim() === item.summary.trim() ? '' : item.content)
+  ).trim();
+  return {
+    updateId: item.progressId,
+    seq: 0,
+    goalId: item.subject.id,
+    goalTitle: item.subjectTitle ?? goalTitle,
+    kind: item.kind ?? 'update',
+    emoji: item.emoji ?? '📌',
+    title: item.summary,
+    preview,
+    hasDetail: true,
+    publishedAt: item.recordedAt,
+    extraAttachmentCount: 0,
+  };
+}
+
+function feedDeltaToGoalProgress(item: GoalUpdateV2FeedItem): GoalProgress & {
+  previewText?: string;
+} {
+  return {
+    progressId: item.updateId,
+    seq: item.seq,
+    subject: { type: 'goal', id: item.goalId },
+    subjectTitle: item.goalTitle,
+    summary: item.title,
+    content: item.preview || item.title,
+    previewText: item.preview,
+    kind: item.kind,
+    emoji: item.emoji,
+    evidenceRefs: [],
+    actor: { type: 'agent', id: '' },
+    recordedAt: item.publishedAt,
+  };
+}
+
+function mergeGoalProgressItems(
+  current: readonly GoalProgress[],
+  incoming: readonly GoalProgress[],
+): GoalProgress[] {
+  return [
+    ...new Map([...current, ...incoming].map((item) => [item.progressId, item])).values(),
+  ].sort((a, b) => {
+    if (a.recordedAt !== b.recordedAt) return b.recordedAt < a.recordedAt ? -1 : 1;
+    if (a.seq !== undefined && b.seq !== undefined) return b.seq - a.seq;
+    if (a.progressId === b.progressId) return 0;
+    return b.progressId < a.progressId ? -1 : 1;
+  });
+}
+
 function GoalRuntimeDetail({
   versions,
+  latestDelta,
   goalId,
+  goalTitle,
   state,
   managing,
   onCloseManagement,
+  activeTaskId,
+  selectedTaskSnapshot,
+  onSelectTask,
+  onBackToGoal,
+  onActiveTaskTitleChange,
+  restoreTask,
 }: {
   goalId: string;
+  goalTitle: string;
   versions: ReturnType<typeof useGoalVersions>;
+  latestDelta?: ProgressFeedDelta | undefined;
   state: GoalSummary['state'];
   managing: boolean;
   onCloseManagement(): void;
+  activeTaskId: string;
+  selectedTaskSnapshot?: Task | undefined;
+  onSelectTask(task: Task, scrollTop: number): void;
+  onBackToGoal(deleted?: boolean): void;
+  onActiveTaskTitleChange(title: string): void;
+  restoreTask?: { taskId: string; scrollTop: number; seq: number } | undefined;
 }) {
+  useDesktopLanguage();
   const [goal, setGoal] = useState<FullGoal>();
-  const [progress, setProgress] = useState<readonly GoalProgress[]>([]);
   const [failed, setFailed] = useState(false);
-  const [selectedProgressId, setSelectedProgressId] = useState('');
+  const [fallbackDetailItem, setFallbackDetailItem] = useState<GoalProgress>();
+  const [deletedNotice, setDeletedNotice] = useState(false);
+
+  // Layer 1 goal-only progress state (tracks scopeApplied + hasLegacy + live incremental updates without page resets).
+  const [progressItems, setProgressItems] = useState<GoalProgress[]>([]);
+  const [progressCursor, setProgressCursor] = useState<string>();
+  const [progressLoading, setProgressLoading] = useState(true);
+  const [progressLoadingMore, setProgressLoadingMore] = useState(false);
+  const [progressFailed, setProgressFailed] = useState(false);
+  const [progressScopeApplied, setProgressScopeApplied] = useState<
+    'all' | 'goal_only' | 'legacy_only' | undefined
+  >('goal_only');
+  const [hasLegacy, setHasLegacy] = useState(false);
+  const [progressReloadTick, setProgressReloadTick] = useState(0);
+  const progressReqSeqRef = useRef(0);
+  const lastAppliedGoalDeltaSeqRef = useRef(0);
+
+  // Pre-migration legacy archive (lazy-loaded on demand when hasLegacy === true).
+  const [legacyOpen, setLegacyOpen] = useState(false);
+  const [legacyItems, setLegacyItems] = useState<GoalProgress[]>([]);
+  const [legacyCursor, setLegacyCursor] = useState<string>();
+  const [legacyLoading, setLegacyLoading] = useState(false);
+  const [legacyFailed, setLegacyFailed] = useState(false);
+  const [legacyLoadedOnce, setLegacyLoadedOnce] = useState(false);
+
+  const progressOverlays = useProgressOverlays({});
+
   useEffect(() => {
     let live = true;
     void client
@@ -286,31 +391,286 @@ function GoalRuntimeDetail({
       live = false;
     };
   }, [goalId, versions?.goalsVersion]);
+
   useEffect(() => {
+    const seq = ++progressReqSeqRef.current;
     let live = true;
-    let timer: ReturnType<typeof setTimeout>;
-    async function read() {
-      try {
-        if (!document.hidden) {
-          const page = await client.progress(goalId);
-          if (live) setProgress(page.items);
+    lastAppliedGoalDeltaSeqRef.current = latestDelta?.seq ?? 0;
+    setProgressItems([]);
+    setProgressCursor(undefined);
+    setProgressLoadingMore(false);
+    setProgressScopeApplied(undefined);
+    setProgressLoading(true);
+    setProgressFailed(false);
+    setLegacyOpen(false);
+    setLegacyItems([]);
+    setLegacyCursor(undefined);
+    setLegacyLoadedOnce(false);
+    setLegacyFailed(false);
+    void client
+      .progress(goalId, undefined, 20, 'goal_only')
+      .then((page) => {
+        if (!live || progressReqSeqRef.current !== seq) return;
+        // Keep deltas received while the initial page was in flight.
+        if (page.scopeApplied === 'goal_only') {
+          setProgressItems((current) => mergeGoalProgressItems(current, page.items));
+          setProgressCursor(page.nextCursor);
+        } else {
+          setProgressItems([]);
         }
-      } catch {
-        if (live) setFailed(true);
-      } finally {
-        if (live) timer = setTimeout(() => void read(), 4000);
-      }
-    }
-    void read();
+        setProgressScopeApplied(page.scopeApplied);
+        setHasLegacy(page.scopeApplied === 'goal_only' && Boolean(page.hasLegacy));
+        setProgressLoading(false);
+      })
+      .catch(() => {
+        if (!live || progressReqSeqRef.current !== seq) return;
+        setProgressFailed(true);
+        setProgressLoading(false);
+      });
     return () => {
       live = false;
-      clearTimeout(timer);
     };
-  }, [goalId]);
+  }, [goalId, progressReloadTick]);
+
+  // Incrementally prepend new goal-overall progress without extra queries or pagination resets.
+  useEffect(() => {
+    if (!latestDelta || latestDelta.seq <= lastAppliedGoalDeltaSeqRef.current) return;
+    lastAppliedGoalDeltaSeqRef.current = latestDelta.seq;
+    if (!progressLoading && progressScopeApplied !== 'goal_only') return;
+    const matching = latestDelta.items
+      .filter((item) => item.goalId === goalId && !item.taskId)
+      .map(feedDeltaToGoalProgress);
+    if (matching.length === 0) return;
+    setProgressItems((current) => mergeGoalProgressItems(current, matching));
+  }, [latestDelta, goalId, progressLoading, progressScopeApplied]);
+
+  const loadMoreProgress = useCallback(async () => {
+    if (!progressCursor || progressLoadingMore) return;
+    const seq = progressReqSeqRef.current;
+    setProgressLoadingMore(true);
+    try {
+      const page = await client.progress(goalId, progressCursor, 20, 'goal_only');
+      if (progressReqSeqRef.current !== seq) return;
+      setProgressFailed(false);
+      if (page.scopeApplied !== 'goal_only') {
+        setProgressScopeApplied(page.scopeApplied);
+        setProgressCursor(undefined);
+        setHasLegacy(false);
+        return;
+      }
+      setProgressItems((current) => mergeGoalProgressItems(current, page.items));
+      setProgressCursor(page.nextCursor);
+    } catch {
+      if (progressReqSeqRef.current === seq) setProgressFailed(true);
+    } finally {
+      if (progressReqSeqRef.current === seq) setProgressLoadingMore(false);
+    }
+  }, [goalId, progressCursor, progressLoadingMore]);
+
+  const loadLegacyHistory = useCallback(
+    async (cursor?: string) => {
+      if (legacyLoading) return;
+      setLegacyLoading(true);
+      setLegacyFailed(false);
+      try {
+        const page = await client.progress(goalId, cursor, 20, 'legacy_only');
+        if (page.scopeApplied !== 'legacy_only') throw new Error('Unsupported legacy scope');
+        setLegacyItems((current) =>
+          cursor ? mergeGoalProgressItems(current, page.items) : [...page.items],
+        );
+        setLegacyCursor(page.nextCursor);
+        setLegacyLoadedOnce(true);
+      } catch {
+        setLegacyFailed(true);
+      } finally {
+        setLegacyLoading(false);
+      }
+    },
+    [goalId, legacyLoading],
+  );
+
   const readTasks = useCallback((cursor?: string) => client.tasks(goalId, cursor, 20), [goalId]);
-  const tasks = useGoalPages(readTasks, versions?.tasksVersion, managing);
+  const tasks = useGoalPages(readTasks, versions?.tasksVersion, true);
   const readCounts = useCallback(() => client.taskCounts(goalId), [goalId]);
-  const counts = useGoalPages(readCounts, versions?.tasksVersion, managing);
+  const counts = useGoalPages(readCounts, versions?.tasksVersion, true);
+
+  // Single-task fallback guarantees Page-2 tasks survive tasksVersion reloads and external deletions return cleanly.
+  const taskFromList = activeTaskId
+    ? tasks.items.find((item) => item.taskId === activeTaskId)
+    : undefined;
+  const [singleTaskState, setSingleTaskState] = useState<{
+    taskId: string;
+    task?: Task;
+    loading: boolean;
+    error: string;
+  }>({ taskId: '', loading: false, error: '' });
+  const [singleTaskReloadTick, setSingleTaskReloadTick] = useState(0);
+  const singleTaskSeqRef = useRef(0);
+
+  useEffect(() => {
+    if (!activeTaskId) {
+      setSingleTaskState({ taskId: '', loading: false, error: '' });
+      return;
+    }
+    setDeletedNotice(false);
+    if (taskFromList) {
+      setSingleTaskState({ taskId: activeTaskId, task: taskFromList, loading: false, error: '' });
+      return;
+    }
+    // Wait until initial/reloaded tasks page settles before confirming absence with single-task GET.
+    if (tasks.loading) return;
+    const seq = ++singleTaskSeqRef.current;
+    let live = true;
+    setSingleTaskState((prev) => ({
+      taskId: activeTaskId,
+      ...(prev.taskId === activeTaskId && prev.task
+        ? { task: prev.task }
+        : selectedTaskSnapshot?.taskId === activeTaskId
+          ? { task: selectedTaskSnapshot }
+          : {}),
+      loading: true,
+      error: '',
+    }));
+    void client
+      .task(activeTaskId)
+      .then((loaded) => {
+        if (!live || singleTaskSeqRef.current !== seq) return;
+        if (loaded.goalId !== goalId) {
+          setDeletedNotice(true);
+          onBackToGoal(true);
+          return;
+        }
+        setSingleTaskState({ taskId: activeTaskId, task: loaded, loading: false, error: '' });
+      })
+      .catch((err) => {
+        if (!live || singleTaskSeqRef.current !== seq) return;
+        if (isNotFoundError(err)) {
+          setDeletedNotice(true);
+          onBackToGoal(true);
+          return;
+        }
+        setSingleTaskState((prev) => ({
+          ...prev,
+          taskId: activeTaskId,
+          loading: false,
+          error: t('desktop.task.loadDetailFailed'),
+        }));
+      });
+    return () => {
+      live = false;
+    };
+  }, [
+    activeTaskId,
+    taskFromList,
+    tasks.loading,
+    versions?.tasksVersion,
+    singleTaskReloadTick,
+    goalId,
+    onBackToGoal,
+    selectedTaskSnapshot,
+  ]);
+
+  const activeTask = activeTaskId
+    ? (taskFromList ??
+      (singleTaskState.taskId === activeTaskId ? singleTaskState.task : undefined) ??
+      (selectedTaskSnapshot?.taskId === activeTaskId ? selectedTaskSnapshot : undefined))
+    : undefined;
+
+  useEffect(() => {
+    if (activeTask) onActiveTaskTitleChange(activeTask.title);
+  }, [activeTask?.title, onActiveTaskTitleChange]);
+
+  const taskActions = {
+    create: (input: Parameters<typeof client.createTask>[1]) => client.createTask(goalId, input),
+    update: async (task: Task, patch: Parameters<typeof client.updateTask>[2]) => {
+      try {
+        return await client.updateTask(goalId, task.taskId, patch, task.revision);
+      } catch (error) {
+        if (error instanceof Error && error.message === 'conflict') {
+          const latest = await client.task(task.taskId);
+          tasks.setItems((current) =>
+            current.map((row) =>
+              row.taskId === latest.taskId && row.revision < latest.revision ? latest : row,
+            ),
+          );
+          setSingleTaskState((prev) =>
+            prev.taskId === latest.taskId ? { ...prev, task: latest, error: '' } : prev,
+          );
+        }
+        throw error;
+      }
+    },
+    remove: (task: Task) => client.deleteTask(goalId, task.taskId, task.revision),
+  };
+
+  function handleTaskChanged(result?: import('../pages/goals/goal-task-editor.js').TaskSaveResult) {
+    if (result && 'status' in result && result.status === 'deleted') {
+      tasks.reload();
+      counts.reload();
+      return;
+    }
+    if (result && 'revision' in result) {
+      setSingleTaskState((prev) =>
+        prev.taskId === result.taskId ? { ...prev, task: result, error: '' } : prev,
+      );
+    }
+    if (
+      !result ||
+      !('revision' in result) ||
+      !tasks.items.some((item) => item.taskId === result.taskId)
+    ) {
+      tasks.reload();
+      counts.reload();
+      return;
+    }
+    tasks.setItems((current) =>
+      current.map((item) =>
+        item.taskId === result.taskId && item.revision <= result.revision ? result : item,
+      ),
+    );
+    counts.reload();
+  }
+
+  if (activeTaskId) {
+    if (activeTask) {
+      return (
+        <GoalTaskDetailPanel
+          key={activeTask.taskId}
+          task={activeTask}
+          tasks={tasks.items}
+          goalTitle={goal?.title ?? goalTitle}
+          actions={taskActions}
+          latestDelta={latestDelta}
+          refreshError={
+            singleTaskState.taskId === activeTaskId && singleTaskState.error
+              ? singleTaskState.error
+              : undefined
+          }
+          onRetryRefresh={() => setSingleTaskReloadTick((n) => n + 1)}
+          onChanged={handleTaskChanged}
+          onBack={() => onBackToGoal(false)}
+        />
+      );
+    }
+    return (
+      <div className="evidence">
+        {singleTaskState.error ? (
+          <div className="task-timeline-error-state" role="alert">
+            <p className="update-feed-error">{singleTaskState.error}</p>
+            <button
+              type="button"
+              className="update-load-more-btn"
+              onClick={() => setSingleTaskReloadTick((n) => n + 1)}
+            >
+              {t('desktop.task.timelineRetry')}
+            </button>
+          </div>
+        ) : (
+          <LoadingLabel>{t('desktop.task.loadingDetail')}</LoadingLabel>
+        )}
+      </div>
+    );
+  }
   if (!goal)
     return (
       <div className="evidence">
@@ -321,7 +681,6 @@ function GoalRuntimeDetail({
         )}
       </div>
     );
-  const selectedProgress = progress.find((p) => p.progressId === selectedProgressId);
   const list = (items: readonly string[]) => (
     <ul>
       {items.map((x, i) => (
@@ -329,33 +688,179 @@ function GoalRuntimeDetail({
       ))}
     </ul>
   );
+  const scopeUnsupported =
+    !progressLoading && !progressFailed && progressScopeApplied !== 'goal_only';
+
+  function openGoalProgressDetail(item: GoalProgress) {
+    if (!item.legacy && progressScopeApplied === 'goal_only') {
+      progressOverlays.openUpdate(progressToFeedItem(item, goal?.title ?? goalTitle));
+    } else {
+      setFallbackDetailItem(item);
+    }
+  }
+
   return (
     <>
-      {failed && (
+      {deletedNotice && <FeedbackToast>{t('desktop.task.deletedNotice')}</FeedbackToast>}
+      {(failed || progressFailed) && (
         <FeedbackToast tone="danger">{t('settings.App.couldNotRefreshShowingThe')}</FeedbackToast>
       )}
+      <GoalTaskPreviewList
+        tasks={tasks.items}
+        counts={counts.loading || counts.failed ? undefined : counts.items}
+        loading={tasks.loading}
+        failed={tasks.failed}
+        hasMore={Boolean(tasks.cursor)}
+        onMore={tasks.more}
+        onReload={tasks.reload}
+        onSelectTask={onSelectTask}
+        restoreTask={restoreTask}
+      />
       <div className="goal-timeline-heading">
         <h3>{t('settings.App.activity')}</h3>
         <GoalStatusChip state={state} />
       </div>
-      <ol className="goal-timeline">
-        {[...progress]
-          .sort((a, b) => Date.parse(b.recordedAt) - Date.parse(a.recordedAt))
-          .map((item) => (
-            <li key={item.progressId}>
-              <time dateTime={item.recordedAt}>{goalTimelineTime(item.recordedAt)}</time>
-              <button type="button" onClick={() => setSelectedProgressId(item.progressId)}>
-                <strong>{item.summary}</strong>
-                <p>{item.content}</p>
-              </button>
+      {scopeUnsupported && (
+        <p className="goal-scope-notice" role="status">
+          {t('desktop.goal.scopeUnsupportedNotice')}
+        </p>
+      )}
+      {progressFailed && !progressCursor ? (
+        <div className="task-timeline-error-state" role="alert">
+          <button
+            type="button"
+            className="update-load-more-btn"
+            onClick={() => setProgressReloadTick((n) => n + 1)}
+          >
+            {t('desktop.task.timelineRetry')}
+          </button>
+        </div>
+      ) : null}
+      {progressScopeApplied === 'goal_only' && (
+        <ol className="goal-timeline">
+          {progressItems.map((item) => {
+            const preview = ((item as { previewText?: string }).previewText ?? item.content).trim();
+            return (
+              <li key={item.progressId} data-goal-progress-id={item.progressId}>
+                <time dateTime={item.recordedAt}>{goalTimelineTime(item.recordedAt)}</time>
+                <button type="button" onClick={() => openGoalProgressDetail(item)}>
+                  <strong>
+                    {item.summary}
+                    {item.legacy && (
+                      <span className="goal-legacy-badge">
+                        {t('desktop.goal.legacyHistoryBadge')}
+                      </span>
+                    )}
+                  </strong>
+                  {preview && preview !== item.summary.trim() && <p>{preview}</p>}
+                </button>
+              </li>
+            );
+          })}
+          {!progressCursor && (
+            <li>
+              <time dateTime={goal.createdAt}>{goalTimelineTime(goal.createdAt)}</time>
+              <strong>{t('settings.App.goalCreated')}</strong>
+              <p>{goal.description}</p>
             </li>
-          ))}
-        <li>
-          <time dateTime={goal.createdAt}>{goalTimelineTime(goal.createdAt)}</time>
-          <strong>{t('settings.App.goalCreated')}</strong>
-          <p>{goal.description}</p>
-        </li>
-      </ol>
+          )}
+        </ol>
+      )}
+      {progressCursor && (
+        <button
+          type="button"
+          className="pill"
+          disabled={progressLoadingMore}
+          onClick={() => void loadMoreProgress()}
+        >
+          {progressLoadingMore ? (
+            <LoadingLabel>{t('desktop.action.loading')}</LoadingLabel>
+          ) : progressFailed ? (
+            t('desktop.task.timelineRetry')
+          ) : (
+            t('settings.refinement.loadMore')
+          )}
+        </button>
+      )}
+      {hasLegacy && (
+        <section className="goal-legacy-section" aria-label={t('desktop.goal.legacyHistoryTitle')}>
+          <button
+            type="button"
+            className="pill goal-legacy-toggle"
+            aria-expanded={legacyOpen}
+            onClick={() => {
+              const next = !legacyOpen;
+              setLegacyOpen(next);
+              if (next && !legacyLoadedOnce && !legacyLoading) {
+                void loadLegacyHistory();
+              }
+            }}
+          >
+            {legacyOpen ? t('desktop.goal.legacyHistoryHide') : t('desktop.goal.legacyHistoryShow')}
+          </button>
+          {legacyOpen && (
+            <>
+              <p className="goal-legacy-note">{t('desktop.goal.legacyHistoryNote')}</p>
+              {legacyLoading && legacyItems.length === 0 ? (
+                <p role="status">
+                  <LoadingLabel>{t('desktop.goal.updatesLoading')}</LoadingLabel>
+                </p>
+              ) : legacyFailed && legacyItems.length === 0 ? (
+                <div className="task-timeline-error-state" role="alert">
+                  <p className="update-feed-error">{t('desktop.goal.legacyHistoryLoadFailed')}</p>
+                  <button
+                    type="button"
+                    className="update-load-more-btn"
+                    onClick={() => void loadLegacyHistory()}
+                  >
+                    {t('desktop.task.timelineRetry')}
+                  </button>
+                </div>
+              ) : (
+                <>
+                  <ol className="goal-timeline" data-goal-legacy-timeline="true">
+                    {legacyItems.map((item) => {
+                      const preview = (
+                        (item as { previewText?: string }).previewText ?? item.content
+                      ).trim();
+                      return (
+                        <li key={item.progressId} data-legacy-progress-id={item.progressId}>
+                          <time dateTime={item.recordedAt}>
+                            {goalTimelineTime(item.recordedAt)}
+                          </time>
+                          <button type="button" onClick={() => setFallbackDetailItem(item)}>
+                            <strong>
+                              {item.summary}
+                              <span className="goal-legacy-badge">
+                                {t('desktop.goal.legacyHistoryBadge')}
+                              </span>
+                            </strong>
+                            {preview && preview !== item.summary.trim() && <p>{preview}</p>}
+                          </button>
+                        </li>
+                      );
+                    })}
+                  </ol>
+                  {legacyCursor && (
+                    <button
+                      type="button"
+                      className="pill"
+                      disabled={legacyLoading}
+                      onClick={() => void loadLegacyHistory(legacyCursor)}
+                    >
+                      {legacyLoading ? (
+                        <LoadingLabel>{t('desktop.action.loading')}</LoadingLabel>
+                      ) : (
+                        t('settings.refinement.loadMore')
+                      )}
+                    </button>
+                  )}
+                </>
+              )}
+            </>
+          )}
+        </section>
+      )}
       <OverlayPresence>
         {managing && (
           <Drawer
@@ -384,44 +889,8 @@ function GoalRuntimeDetail({
             <GoalTasks
               tasks={tasks.items}
               counts={counts.loading || counts.failed ? undefined : counts.items}
-              actions={{
-                create: (input) => client.createTask(goalId, input),
-                update: async (task, patch) => {
-                  try {
-                    return await client.updateTask(goalId, task.taskId, patch, task.revision);
-                  } catch (error) {
-                    if (error instanceof Error && error.message === 'conflict') {
-                      const latest = await client.task(task.taskId);
-                      tasks.setItems((current) =>
-                        current.map((row) =>
-                          row.taskId === latest.taskId && row.revision < latest.revision
-                            ? latest
-                            : row,
-                        ),
-                      );
-                    }
-                    throw error;
-                  }
-                },
-                remove: (task) => client.deleteTask(goalId, task.taskId, task.revision),
-              }}
-              onChanged={(result) => {
-                if (
-                  !result ||
-                  !('revision' in result) ||
-                  !tasks.items.some((item) => item.taskId === result.taskId)
-                ) {
-                  tasks.reload();
-                  return;
-                }
-                tasks.setItems((current) =>
-                  current.map((item) =>
-                    item.taskId === result.taskId && item.revision <= result.revision
-                      ? result
-                      : item,
-                  ),
-                );
-              }}
+              actions={taskActions}
+              onChanged={handleTaskChanged}
             />
             {tasks.failed && <button onClick={tasks.reload}>{t('desktop.items.reload')}</button>}
             {tasks.cursor && (
@@ -434,18 +903,31 @@ function GoalRuntimeDetail({
           </Drawer>
         )}
       </OverlayPresence>
+      {progressOverlays.overlays}
       <OverlayPresence>
-        {selectedProgress && (
+        {fallbackDetailItem && (
           <Drawer
-            title={t('settings.App.progressDetails')}
+            title={
+              fallbackDetailItem.legacy
+                ? `${t('settings.App.progressDetails')} · ${t('desktop.goal.legacyHistoryBadge')}`
+                : t('settings.App.progressDetails')
+            }
             className="prd-dialog"
-            onClose={() => setSelectedProgressId('')}
+            onClose={() => setFallbackDetailItem(undefined)}
           >
-            <h2>{selectedProgress.summary}</h2>
-            <time className="progress-detail-time" dateTime={selectedProgress.recordedAt}>
-              {fmtTime(selectedProgress.recordedAt)}
+            <h2>{fallbackDetailItem.summary}</h2>
+            <time className="progress-detail-time" dateTime={fallbackDetailItem.recordedAt}>
+              {fmtTime(fallbackDetailItem.recordedAt)}
             </time>
-            <p className="progress-detail-content">{selectedProgress.content}</p>
+            {fallbackDetailItem.content.trim() &&
+              fallbackDetailItem.content.trim() !== fallbackDetailItem.summary.trim() && (
+                <div className="progress-detail-content">
+                  <ProgressMarkdownBody
+                    progressId={fallbackDetailItem.progressId}
+                    content={fallbackDetailItem.content}
+                  />
+                </div>
+              )}
           </Drawer>
         )}
       </OverlayPresence>
@@ -840,6 +1322,17 @@ function PersonalAgentApp({
   const [runtimeCountSlot, setRuntimeCountSlot] = useState<HTMLSpanElement | null>(null);
   const [selectedId, setSelectedId] = useState('');
   const [goalManaging, setGoalManaging] = useState(false);
+  const [selectedGoalTask, setSelectedGoalTask] = useState<{
+    taskId: string;
+    title: string;
+    scrollTop: number;
+    snapshot: Task;
+  }>();
+  const [restoreGoalTask, setRestoreGoalTask] = useState<{
+    taskId: string;
+    scrollTop: number;
+    seq: number;
+  }>();
   const [selection, setSelectedIdea] = useState<IdeaView>();
   const [pendingIdeaKey, setPendingIdeaKey] = useState('');
   const [ideaStartError, setIdeaStartError] = useState('');
@@ -894,6 +1387,10 @@ function PersonalAgentApp({
   currentChatTarget.current = chatTarget;
   const [sessionQuery, setSessionQuery] = useState('');
   const scopeKey = dataScopeKey(scope);
+  useEffect(() => {
+    setSelectedGoalTask(undefined);
+    setRestoreGoalTask(undefined);
+  }, [scopeKey, selectedId]);
   const [attention, setAttention] = useState<AttentionNavigation>();
   const [attentionOpenError, setAttentionOpenError] = useState('');
   const attentionVersion = useRef(0);
@@ -2007,29 +2504,80 @@ function PersonalAgentApp({
       <OverlayPresence>
         {selectedGoal && (
           <Drawer
-            title={selectedGoal.title}
+            title={selectedGoalTask ? selectedGoalTask.title : selectedGoal.title}
             className="prd-dialog goal-detail-dialog"
             focusTitleOnOpen
-            onClose={() => setSelectedId('')}
-            actions={goalActions(selectedGoal, true)}
+            onBack={
+              selectedGoalTask
+                ? () => {
+                    const prevTask = selectedGoalTask;
+                    setSelectedGoalTask(undefined);
+                    setRestoreGoalTask((prev) => ({
+                      taskId: prevTask.taskId,
+                      scrollTop: prevTask.scrollTop,
+                      seq: (prev?.seq ?? 0) + 1,
+                    }));
+                  }
+                : undefined
+            }
+            backLabel={t('desktop.task.backToGoal')}
+            onClose={() => {
+              setSelectedGoalTask(undefined);
+              setRestoreGoalTask(undefined);
+              setSelectedId('');
+            }}
+            actions={selectedGoalTask ? undefined : goalActions(selectedGoal, true)}
           >
-            <p className="goal-modal-description">{selectedGoal.description}</p>
-            {goalActionError && <FeedbackToast tone="danger">{goalActionError}</FeedbackToast>}
-            {goalsError && <FeedbackToast tone="danger">{goalsError}</FeedbackToast>}
-            <button
-              type="button"
-              className="pill goal-modal-continue"
-              onClick={() => openGoalChat(selectedGoal)}
-            >
-              {t('settings.App.openSession')}
-            </button>
+            {!selectedGoalTask && (
+              <>
+                <p className="goal-modal-description">{selectedGoal.description}</p>
+                {goalActionError && <FeedbackToast tone="danger">{goalActionError}</FeedbackToast>}
+                {goalsError && <FeedbackToast tone="danger">{goalsError}</FeedbackToast>}
+                <button
+                  type="button"
+                  className="pill goal-modal-continue"
+                  onClick={() => openGoalChat(selectedGoal)}
+                >
+                  {t('settings.App.openSession')}
+                </button>
+              </>
+            )}
             <GoalRuntimeDetail
               key={selectedGoal.goalId}
               goalId={selectedGoal.goalId}
+              goalTitle={selectedGoal.title}
               state={selectedGoal.state}
               versions={versions}
+              latestDelta={goalUpdates.latestDelta}
               managing={goalManaging}
               onCloseManagement={() => setGoalManaging(false)}
+              activeTaskId={selectedGoalTask?.taskId ?? ''}
+              selectedTaskSnapshot={selectedGoalTask?.snapshot}
+              restoreTask={restoreGoalTask}
+              onSelectTask={(task, scrollTop) => {
+                setSelectedGoalTask({
+                  taskId: task.taskId,
+                  title: task.title,
+                  scrollTop,
+                  snapshot: task,
+                });
+              }}
+              onBackToGoal={(deleted) => {
+                const prevTask = selectedGoalTask;
+                setSelectedGoalTask(undefined);
+                if (prevTask && !deleted) {
+                  setRestoreGoalTask((prev) => ({
+                    taskId: prevTask.taskId,
+                    scrollTop: prevTask.scrollTop,
+                    seq: (prev?.seq ?? 0) + 1,
+                  }));
+                }
+              }}
+              onActiveTaskTitleChange={(title) => {
+                setSelectedGoalTask((current) =>
+                  current && current.title !== title ? { ...current, title } : current,
+                );
+              }}
             />
           </Drawer>
         )}

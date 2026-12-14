@@ -9,22 +9,22 @@ import type {
   RequestContext,
   ToolOrigin,
   ToolResult,
-} from '@hh/contracts';
-import type { ConversationContextPort, ConversationExecutionPort } from '@hh/conversations';
-import type { EnterpriseContextLoader } from '@hh/context';
-import type { GatewayOptions } from '@hh/gateway';
-import type { LogThreshold } from '@hh/observability';
+} from '@hi-harness/contracts';
+import type { ConversationContextPort, ConversationExecutionPort } from '@hi-harness/conversations';
+import type { EnterpriseContextLoader } from '@hi-harness/context';
+import type { GatewayOptions } from '@hi-harness/gateway';
+import type { LogThreshold } from '@hi-harness/observability';
 import type {
   AgentDefineProviderPlugin,
   PluginRegistration,
   PluginStaticConfiguration,
-} from '@hh/plugin-sdk';
-import type { StorageService } from '@hh/storage';
+} from '@hi-harness/plugin-sdk';
+import type { StorageService } from '@hi-harness/storage';
 
 export interface RuntimeServiceHandle {
   url: string;
   storage?: Pick<
-    import('@hh/storage').SqliteStorageHandle,
+    import('@hi-harness/storage').SqliteStorageHandle,
     'databasePath' | 'schemaVersion' | 'startup'
   >;
   /** Trusted desktop host only. Returns true after pausing dispatch for a planned restart. */
@@ -49,17 +49,18 @@ export interface BrowserHostServices {
     ctx: RequestContext,
     conversationId: string,
     runId: string,
-  ): Promise<readonly import('@hh/contracts').MessageView[]>;
-  storage: Pick<import('@hh/storage').SqliteStorageHandle, 'transaction' | 'tasks'>;
-  secrets: import('@hh/credentials').SecretStore;
+  ): Promise<readonly import('@hi-harness/contracts').MessageView[]>;
+  storage: Pick<import('@hi-harness/storage').SqliteStorageHandle, 'transaction' | 'tasks'>;
+  secrets: import('@hi-harness/credentials').SecretStore;
   selectionTurns(
     ctx: RequestContext,
     conversationId: string,
-  ): Promise<{ cursor: string; turns: import('@hh/contracts').TurnView[] }>;
-  deliverMessage(
+  ): Promise<{ cursor: string; turns: import('@hi-harness/contracts').TurnView[] }>;
+  /** Trusted server-side tool action. User sends enter through the normal chat API. */
+  appendToolMessage(
     ctx: RequestContext,
     message: { conversationId: string; clientMessageId: string; text: string; displayText: string },
-  ): Promise<{ message: Pick<import('@hh/contracts').MessageView, 'messageId' | 'steering'> }>;
+  ): Promise<void>;
   mainConversation(ctx: RequestContext): Promise<{ conversationId: string }>;
   url(): string;
   authenticate(bearer: string, agentId: string): Promise<RequestContext>;
@@ -67,36 +68,35 @@ export interface BrowserHostServices {
   previewRuntimeImage?(
     root: string,
     filename: string,
-    snapshot: import('@hh/contracts').ChatSnapshot,
-  ): Promise<import('@hh/contracts').ArtifactPreview> | undefined;
-  events(): import('@hh/events').EventService | undefined;
+    snapshot: import('@hi-harness/contracts').ChatSnapshot,
+  ): Promise<import('@hi-harness/contracts').ArtifactPreview> | undefined;
+  channels():
+    | Pick<
+        import('@hi-harness/channel-host').ChannelHost,
+        'publishFromSource' | 'disconnect' | 'list'
+      >
+    | undefined;
   markViewed(ctx: RequestContext, conversationId: string, ids: string[]): Promise<void>;
   hasPendingWork(ctx: RequestContext): Promise<boolean>;
-  conversation(ctx: RequestContext, id: string): Promise<import('@hh/contracts').ConversationView>;
+  conversation(
+    ctx: RequestContext,
+    id: string,
+  ): Promise<import('@hi-harness/contracts').ConversationView>;
+  resourcesDir?: string;
   maintenanceError?(error: unknown): void;
 }
 export interface LocalBrowserContribution {
   open(
     root: string,
     services: BrowserHostServices,
-  ): NonNullable<import('@hh/gateway').GatewayServices['browserPairing']> & {
+  ): NonNullable<import('@hi-harness/gateway').GatewayServices['browserPairing']> & {
     paired(ctx: RequestContext): boolean;
-    invoke(ctx: RequestContext, call: import('@hh/contracts').ToolInvocation): Promise<JsonValue>;
+    invoke(
+      ctx: RequestContext,
+      call: import('@hi-harness/contracts').ToolInvocation,
+    ): Promise<JsonValue>;
     restore(): Promise<void>;
     close(): Promise<void>;
-    taskEdited(
-      ctx: RequestContext,
-      edit: {
-        before: import('@hh/contracts').Task;
-        task: import('@hh/contracts').Task;
-        origin: ToolOrigin;
-      },
-      outputs: Pick<import('@hh/contracts').OutputService, 'request' | 'observePresence'>,
-    ): void;
-    taskReceiptKey(
-      ctx: RequestContext,
-      task: import('@hh/contracts').Task,
-    ): Promise<string | undefined>;
   };
 }
 export interface RuntimeServiceDependencies {
@@ -111,8 +111,11 @@ export interface RuntimeServiceDependencies {
   /** Optional supervisor deadline assertion invoked during offline startup migration. */
   assertStartupMigrationCurrent?(): void;
   /** Optional pre-opened storage handle (for unit tests injecting a custom handle). */
-  storage?: import('@hh/storage').StorageManager | import('@hh/storage').StandaloneStorageHandle;
+  storage?:
+    | import('@hi-harness/storage').StorageManager
+    | import('@hi-harness/storage').StandaloneStorageHandle;
   localBrowser?: { id: string; toolName: string; open: LocalBrowserContribution['open'] };
+  bundledResources?: string;
   harnessInstallations?: ReturnType<
     typeof import('./install/harness-tools.js').createHarnessInstallations
   >;
@@ -127,24 +130,24 @@ export interface RuntimeServiceDependencies {
   backgroundSubagentRecovery?: boolean;
   /** Defer slow external I/O (managed harness daemon boot and channel restore) off the startup critical path. */
   deferBackgroundStartup?: boolean;
-  embeddingTransport?: import('@hh/memory').EmbeddingTransport;
-  embeddingSettings?: import('@hh/gateway').GatewayServices['embeddingSettings'];
+  embeddingTransport?: import('@hi-harness/memory').EmbeddingTransport;
+  embeddingSettings?: import('@hi-harness/gateway').GatewayServices['embeddingSettings'];
   registerEmbeddingActivation?(
     activate: (
-      configuration: import('@hh/memory').EmbeddingConfiguration | undefined,
-      transport: import('@hh/memory').EmbeddingTransport,
+      configuration: import('@hi-harness/memory').EmbeddingConfiguration | undefined,
+      transport: import('@hi-harness/memory').EmbeddingTransport,
     ) => Promise<void>,
   ): void;
-  resolvePetArchive?: import('@hh/gateway').GatewayDependencies['resolvePetArchive'];
+  resolvePetArchive?: import('@hi-harness/gateway').GatewayDependencies['resolvePetArchive'];
   /**
    * Distribution-supplied relevance selection for Memory recall. Used unless
    * hh.json memory.rerank.enabled is false; an explicitly enabled memory.rerank.llm takes precedence.
    */
-  memoryReranker?: import('@hh/memory').MemoryReranker;
+  memoryReranker?: import('@hi-harness/memory').MemoryReranker;
   /** Native relevance scores for a distribution's decision model, when available. */
   memoryDecisionReranker?: {
     providerId: string;
-    create(model: string): import('@hh/memory').MemoryReranker;
+    create(model: string): import('@hi-harness/memory').MemoryReranker;
   };
   /**
    * Revalidate the current source before reading historical candidates for a Goal. Return a
@@ -164,28 +167,32 @@ export interface RuntimeServiceDependencies {
   createConversationIntegration?(ports: {
     storage: StorageService;
     conversations: Pick<
-      import('@hh/conversations').ConversationService,
+      import('@hi-harness/conversations').ConversationService,
       'get' | 'deliver' | 'enqueueBackground' | 'notifyRunUpdated'
     >;
   }): {
     snapshotData: NonNullable<
-      import('@hh/conversations').RuntimeConversationOptions['snapshotData']
+      import('@hi-harness/conversations').RuntimeConversationOptions['snapshotData']
     >;
-    tools: import('@hh/contracts').ToolService;
+    tools: import('@hi-harness/contracts').ToolService;
     sidechatToolNames: readonly string[];
-    excludedTools(kind: import('@hh/contracts').RuntimeKind | undefined): readonly string[];
+    excludedTools(kind: import('@hi-harness/contracts').RuntimeKind | undefined): readonly string[];
     resume(context: RequestContext): Promise<void>;
     isIdle(): boolean;
     close(): Promise<void>;
   };
-  onQuery?: import('@hh/conversations').RuntimeConversationOptions['onQuery'];
+  onQuery?: import('@hi-harness/conversations').RuntimeConversationOptions['onQuery'];
   /** 发行层订阅对话执行异常；不影响既有监控与业务错误处理。 */
-  onRuntimeError?: import('@hh/conversations').RuntimeConversationOptions['onRuntimeError'];
-  onHttpError?: import('@hh/gateway').GatewayDependencies['onHttpError'];
+  onRuntimeError?: import('@hi-harness/conversations').RuntimeConversationOptions['onRuntimeError'];
+  onHttpError?: import('@hi-harness/gateway').GatewayDependencies['onHttpError'];
   monitoring?: {
     identify(context: RequestContext): void;
-    run(context: RequestContext, runId: string, event: import('@hh/contracts').RuntimeEvent): void;
-    selection?: import('@hh/conversations').RuntimeConversationOptions['onRuntimeSelection'];
+    run(
+      context: RequestContext,
+      runId: string,
+      event: import('@hi-harness/contracts').RuntimeEvent,
+    ): void;
+    selection?: import('@hi-harness/conversations').RuntimeConversationOptions['onRuntimeSelection'];
     /** Installed monitoring adapter only; metadata, never activity or judgment bodies. */
     activity?(
       context: RequestContext,
@@ -212,9 +219,12 @@ export interface RuntimeServiceDependencies {
     ): void;
   };
   /** 可选的自动诊断交付适配器，只由可信发行装配。 */
-  diagnosticReporter?: import('@hh/diagnostics').DesktopDiagnosticReporter;
+  diagnosticReporter?: import('@hi-harness/diagnostics').DesktopDiagnosticReporter;
   /** Desktop-owned log path/build metadata; never accepted from product HTTP input. */
-  diagnostics?: Pick<import('@hh/diagnostics').DiagnosticOptions, 'logPath' | 'build' | 'upload'>;
+  diagnostics?: Pick<
+    import('@hi-harness/diagnostics').DiagnosticOptions,
+    'logPath' | 'build' | 'upload'
+  >;
   /** Ignore legacy channel entries that are not included in this distribution. */
   ignoreUnknownIngestionChannels?: boolean;
   /** Private installed-desktop tools made available to the built-in Codex profile. */
@@ -241,13 +251,13 @@ export interface RuntimeServiceDependencies {
   /** Trusted process-level provider plugins, in addition to the selected installation. */
   agentDefineProviders?: readonly AgentDefineProviderPlugin[];
   authorizePluginManagement?(context: RequestContext): Promise<void>;
-  installedPlugins?: import('@hh/plugin-sdk').InstalledPlugins;
+  installedPlugins?: import('@hi-harness/plugin-sdk').InstalledPlugins;
   /** Bind installed extensions to service-owned storage at the composition boundary. */
   configurePlugin?(
     registration: PluginRegistration,
     dataRoot: string,
     services: {
-      channels(): import('@hh/channel-host').ChannelHost | undefined;
+      channels(): import('@hi-harness/channel-host').ChannelHost | undefined;
       browserConnection?():
         | Pick<ReturnType<LocalBrowserContribution['open']>, 'paired' | 'invoke'>
         | undefined;
@@ -258,54 +268,57 @@ export interface RuntimeServiceDependencies {
   ): PluginRegistration;
   referenceSources?(
     context: RequestContext,
-    channels?: import('@hh/channel-host').ChannelHost,
-  ): Promise<import('@hh/contracts').SessionReferenceProvider[]>;
+    channels?: import('@hi-harness/channel-host').ChannelHost,
+  ): Promise<import('@hi-harness/contracts').SessionReferenceProvider[]>;
   managesAccountSchedules?(providerId: string | undefined): boolean;
-  ideaPrompts?: import('@hh/prompts').PromptService;
+  ideaPrompts?: import('@hi-harness/prompts').PromptService;
   skillSync?: { id: string; run(context: RequestContext, workspace: string): Promise<JsonValue> };
   syncDefaultSkills?: {
     providerId: string;
     run(context: RequestContext, workspace: string, signal: AbortSignal): Promise<void>;
   };
-  accountLoginProviders?: readonly import('@hh/plugin-sdk').AccountLoginProvider[];
+  accountLoginProviders?: readonly import('@hi-harness/plugin-sdk').AccountLoginProvider[];
   /** Distribution-owned default choice from the available executor model catalog. */
   reviewModelPriority?: readonly string[];
-  onOutputGate?: import('@hh/contracts').OutputGateObserver;
+  onOutputGate?: import('@hi-harness/contracts').OutputGateObserver;
   /** Distribution policy for a one-time upgrade of persisted conversation model choices. */
   prepareProfileMigration?(
     profiles: readonly unknown[],
   ): (
     context: RequestContext,
-    conversations: Pick<import('@hh/conversations').ConversationService, 'main' | 'selectProfile'>,
-    profiles: readonly import('@hh/runtime').RuntimeProfile[],
+    conversations: Pick<
+      import('@hi-harness/conversations').ConversationService,
+      'main' | 'selectProfile'
+    >,
+    profiles: readonly import('@hi-harness/runtime').RuntimeProfile[],
   ) => Promise<void>;
-  conversationModelUpgrade?: import('@hh/conversations').ConversationModelUpgrade & {
+  conversationModelUpgrade?: import('@hi-harness/conversations').ConversationModelUpgrade & {
     select(
-      runtime: import('@hh/contracts').RuntimeKind,
-      models: () => Promise<readonly import('@hh/contracts').RuntimeModel[]>,
-    ): Promise<import('@hh/contracts').RuntimeModelSelection | undefined>;
+      runtime: import('@hi-harness/contracts').RuntimeKind,
+      models: () => Promise<readonly import('@hi-harness/contracts').RuntimeModel[]>,
+    ): Promise<import('@hi-harness/contracts').RuntimeModelSelection | undefined>;
   };
   defaultAccountModel?(
     context: RequestContext,
-    models: readonly import('@hh/contracts').RuntimeModel[],
-    runtime: import('@hh/contracts').RuntimeKind,
-  ): Promise<import('@hh/contracts').RuntimeModelSelection | undefined>;
-  accountModelProviders?: readonly import('@hh/plugin-sdk').AccountModelProvider[];
+    models: readonly import('@hi-harness/contracts').RuntimeModel[],
+    runtime: import('@hi-harness/contracts').RuntimeKind,
+  ): Promise<import('@hi-harness/contracts').RuntimeModelSelection | undefined>;
+  accountModelProviders?: readonly import('@hi-harness/plugin-sdk').AccountModelProvider[];
   /** Distribution-owned enterprise profile loader, called when an Agent is initialized. */
   enterpriseContext?: EnterpriseContextLoader;
-  legacyFollowupSource?: import('@hh/goals').LegacyFollowupSource;
-  messageExtension?: import('@hh/conversations').RuntimeConversationOptions['messageExtension'];
+  legacyFollowupSource?: import('@hi-harness/goals').LegacyFollowupSource;
+  messageExtension?: import('@hi-harness/conversations').RuntimeConversationOptions['messageExtension'];
   createAccountOpening?(ports: {
-    goalTasks: import('@hh/goals').GoalTaskService;
-    storage: Pick<import('@hh/storage').SqliteStorageHandle, 'goals' | 'transaction'>;
+    goalTasks: import('@hi-harness/goals').GoalTaskService;
+    storage: Pick<import('@hi-harness/storage').SqliteStorageHandle, 'goals' | 'transaction'>;
     conversations: Pick<
-      import('@hh/conversations').ConversationService,
+      import('@hi-harness/conversations').ConversationService,
       'main' | 'appendExternalMessage'
     >;
-    account(context: RequestContext): Promise<import('@hh/contracts').AccountView | null>;
+    account(context: RequestContext): Promise<import('@hi-harness/contracts').AccountView | null>;
     agent(context: RequestContext): Promise<{ name: string; usesDefaultName?: true }>;
     enterpriseContext(context: RequestContext): Promise<string>;
-    channels(): import('@hh/channel-host').ChannelHost | undefined;
+    channels(): import('@hi-harness/channel-host').ChannelHost | undefined;
     goalsEnabled(): boolean;
     extensionEnabled(context: RequestContext, pluginId: string): Promise<boolean>;
     refreshGoal?(context: RequestContext, goalId: string): Promise<void>;
@@ -335,7 +348,7 @@ export interface ModelProviderFileConfig {
 }
 export interface HhConfigFile {
   version: 1;
-  /** Validated and resolved by @hh/memory at the configuration boundary. */
+  /** Validated and resolved by @hi-harness/memory at the configuration boundary. */
   memory?: Readonly<Record<string, JsonValue>>;
   eventMaxAgeSeconds?: number;
   selfCheck?: { enabled?: boolean; intervalSeconds?: number };
@@ -349,9 +362,9 @@ export interface HhConfigFile {
   databasePath?: string;
   runtimeConfigPath?: string;
   ingestionConfigPath?: string;
-  ingestionScope?: import('@hh/contracts').DataScope;
+  ingestionScope?: import('@hi-harness/contracts').DataScope;
   decision?: DecisionFileConfig;
-  storage?: import('@hh/storage').SqliteStorageOptions;
+  storage?: import('@hi-harness/storage').SqliteStorageOptions;
   accounts?: readonly (Pick<LocalAccount, 'accountId' | 'token'> &
     Partial<Pick<LocalAccount, 'tenantId' | 'manageHarnesses'>>)[];
   debugExecution?: 'echo' | 'off';
@@ -368,7 +381,7 @@ export interface HhConfigFile {
   };
 }
 export interface RuntimeServiceConfig {
-  memory?: import('@hh/memory').MemoryConfiguration;
+  memory?: import('@hi-harness/memory').MemoryConfiguration;
   eventMaxAgeSeconds: number;
   gateway: GatewayOptions;
   apiToken?: string;
@@ -380,10 +393,10 @@ export interface RuntimeServiceConfig {
   dataRootExplicit?: boolean;
   runtimeConfigPath?: string;
   ingestionConfigPath?: string;
-  ingestionScope?: import('@hh/contracts').DataScope;
+  ingestionScope?: import('@hi-harness/contracts').DataScope;
   /** Explicit hh.json policy; omission preserves the legacy ingestion file settings. */
   decision?: DecisionConfiguration;
-  storage: import('@hh/storage').SqliteStorageOptions;
+  storage: import('@hi-harness/storage').SqliteStorageOptions;
   debugExecution: boolean;
   agent: {
     provider: string;
@@ -406,13 +419,13 @@ export interface LoadConfigOptions {
   memoryEnvironment?: Readonly<Record<string, string | undefined>>;
 }
 
-import type { DecisionProvider, DecisionSnapshot } from '@hh/contracts';
-import type { ChannelRegistration } from '@hh/channel-host';
-import type { GatewayAuthorization } from '@hh/gateway';
-import type { EventDeliveryReceiver } from '@hh/events';
+import type { DecisionProvider, DecisionSnapshot } from '@hi-harness/contracts';
+import type { ChannelRegistration } from '@hi-harness/channel-host';
+import type { GatewayAuthorization } from '@hi-harness/gateway';
+import type { EventDeliveryReceiver } from '@hi-harness/events';
 
 export type DecisionProviderConfig = { provider: string } & Readonly<
-  Record<string, import('@hh/contracts').JsonValue | undefined>
+  Record<string, import('@hi-harness/contracts').JsonValue | undefined>
 >;
 
 export type DecisionFileConfig =
@@ -425,9 +438,9 @@ export type DecisionConfiguration =
 
 export interface IngestionServiceOptions {
   shellEnvironment?: RuntimeServiceDependencies['shellEnvironment'];
-  installedPlugins?: import('@hh/plugin-sdk').InstalledPlugins;
+  installedPlugins?: import('@hi-harness/plugin-sdk').InstalledPlugins;
   pluginConfiguration?: Readonly<
-    Record<string, import('@hh/plugin-sdk').PluginStaticConfiguration>
+    Record<string, import('@hi-harness/plugin-sdk').PluginStaticConfiguration>
   >;
   decisionDefaults?: DecisionConfiguration;
   eventMaxAgeSeconds?: number;
@@ -438,11 +451,11 @@ export interface IngestionServiceOptions {
   /** Omit both in capture-only mode; durable events remain queued for a future Decision. */
   provider?: DecisionProvider;
   snapshot?: DecisionSnapshot | ((context: RequestContext) => Promise<DecisionSnapshot>);
-  deployments?: readonly import('@hh/plugin-sdk').ChannelDeployment[];
+  deployments?: readonly import('@hi-harness/plugin-sdk').ChannelDeployment[];
   channels: readonly ChannelRegistration[];
   pollConnections?: readonly { connectionId: string; intervalMs: number }[];
   authorization?: GatewayAuthorization;
-  accountModelProviders?: readonly import('@hh/plugin-sdk').AccountModelProvider[];
+  accountModelProviders?: readonly import('@hi-harness/plugin-sdk').AccountModelProvider[];
   /** Distribution-owned enterprise profile loader, called when an Agent is initialized. */
   enterpriseContext?: EnterpriseContextLoader;
   receiver?: EventDeliveryReceiver;

@@ -1,4 +1,4 @@
-import { serveChannelWorker } from '@hh/plugin-sdk/channel-worker';
+import { serveChannelWorker } from '@hi-harness/plugin-sdk/channel-worker';
 import { calendarCheckpoint, reconcileCalendar } from './calendar.js';
 
 serveChannelWorker(async (input, ctx) => {

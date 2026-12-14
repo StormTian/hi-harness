@@ -1,6 +1,6 @@
 import * as Popover from '@radix-ui/react-popover';
-import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type PointerEvent } from 'react';
-import type { RuntimeKind, RuntimeModel } from '@hh/contracts';
+import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react';
+import type { RuntimeKind, RuntimeModel } from '@hi-harness/contracts';
 import { Icon } from '../../ui/components.js';
 import { harnessLabels, runtimeIcons } from '../harnesses/harness-settings.js';
 import { t } from '../../i18n/locale.js';
@@ -62,20 +62,37 @@ function moveFocus(event: KeyboardEvent<HTMLElement>) {
 
 type RowProps = {
   selected: string;
+  committed: string;
   kind: RuntimeKind | undefined;
-  choose(model: RuntimeModel): void;
+  choose(model: RuntimeModel, close?: boolean): void;
+  inspect(group: PickerGroup, focusLevels?: boolean): void;
+  active: string | undefined;
+  busy: boolean;
 };
 
-function ModelRow({ group, selected, kind, choose }: RowProps & { group: PickerGroup }) {
+function ModelRow({
+  group,
+  selected,
+  committed,
+  kind,
+  choose,
+  inspect,
+  active,
+  busy = false,
+}: RowProps & { group: PickerGroup }) {
   const current = group.models.find((model) => modelKey(model) === selected);
+  const committedModel = group.models.find((model) => modelKey(model) === committed);
   const model =
-    current ??
+    (current?.available !== false ? current : undefined) ??
+    (committedModel?.available !== false ? committedModel : undefined) ??
     group.models.find(
       (m) =>
         m.available !== false &&
-        m.reasoningEffort &&
-        m.reasoningEffort === m.defaultReasoningEffort,
+        m.reasoningEffort === m.defaultReasoningEffort &&
+        !!m.reasoningEffort,
     ) ??
+    group.models.find((m) => m.available !== false && m.isDefault) ??
+    group.models.find((m) => m.available !== false && m.levelKey === 'high') ??
     group.models.find((m) => m.available !== false) ??
     group.models[0]!;
   const multiple = group.models.length > 1;
@@ -83,125 +100,32 @@ function ModelRow({ group, selected, kind, choose }: RowProps & { group: PickerG
   const detail =
     model.available === false
       ? model.unavailableReason || t('desktop.chat.unavailable')
-      : model.consumptionLabel || model.levelLabel || model.budgetLabel;
+      : model.consumptionLabel || (multiple ? undefined : model.levelLabel) || model.budgetLabel;
   return (
-    <div className="model-picker-row" data-selected={!!current}>
+    <div
+      className="model-picker-row"
+      data-selected={!!current}
+      data-active={active === group.id}
+      data-group-id={group.id}
+    >
       <button
         type="button"
         className="model-picker-choice"
         aria-pressed={!!current}
-        disabled={model.available === false}
+        disabled={busy || model.available === false}
         data-ui-tooltip={[model.name, model.unavailableReason, model.budgetLabel]
           .filter(Boolean)
           .join(' · ')}
-        onClick={() => choose(model)}
+        onClick={() => {
+          inspect(group);
+          choose(model, !multiple);
+        }}
       >
         <ModelIcon model={model} kind={kind} />
         <span>{label}</span>
         {detail && <small>{detail}</small>}
       </button>
-      {multiple && (
-        <Popover.Root>
-          <Popover.Trigger
-            className="model-picker-adjust"
-            aria-label={t('desktop.modelPicker.adjust', { name: label })}
-            data-ui-tooltip={t('desktop.modelPicker.levels')}
-          >
-            <Icon name="sliders" />
-          </Popover.Trigger>
-          <Popover.Portal>
-            <Popover.Content
-              className="model-picker-panel model-picker-sub"
-              side="right"
-              align="start"
-              sideOffset={3}
-              collisionPadding={8}
-              aria-label={t('desktop.modelPicker.levels')}
-              onKeyDown={moveFocus}
-            >
-              <div className="model-picker-heading">{t('desktop.modelPicker.levels')}</div>
-              {group.models.map((m) => (
-                <button
-                  type="button"
-                  className="model-picker-level"
-                  key={modelKey(m)}
-                  aria-pressed={modelKey(m) === selected}
-                  disabled={m.available === false}
-                  data-ui-tooltip={m.unavailableReason ?? m.name}
-                  onClick={() => choose(m)}
-                >
-                  {m.levelLabel || m.levelKey || m.name}
-                  {modelKey(m) === selected && <Icon name="check" />}
-                </button>
-              ))}
-            </Popover.Content>
-          </Popover.Portal>
-        </Popover.Root>
-      )}
     </div>
-  );
-}
-
-function MoreModels({ groups, ...rows }: RowProps & { groups: PickerGroup[] }) {
-  const [open, setOpen] = useState(false);
-  const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
-  const byHover = useRef(false);
-  const cancelClose = () => clearTimeout(timer.current);
-  useEffect(() => cancelClose, []);
-  function leave() {
-    if (byHover.current) timer.current = setTimeout(() => setOpen(false), 250);
-  }
-  return (
-    <Popover.Root open={open} onOpenChange={setOpen}>
-      <Popover.Trigger
-        className="model-picker-more"
-        onPointerEnter={(event) => {
-          if (event.pointerType === 'mouse') {
-            cancelClose();
-            if (!open) {
-              byHover.current = true;
-              setOpen(true);
-            }
-          }
-        }}
-        onPointerLeave={leave}
-        onClick={(event) => {
-          if (byHover.current && open) event.preventDefault();
-          byHover.current = false;
-          cancelClose();
-        }}
-      >
-        {t('desktop.modelPicker.more')}
-        <Icon name="chevron" />
-      </Popover.Trigger>
-      <Popover.Portal>
-        <Popover.Content
-          className="model-picker-panel model-picker-sub"
-          side="right"
-          align="start"
-          sideOffset={3}
-          collisionPadding={8}
-          aria-label={t('desktop.modelPicker.more')}
-          onOpenAutoFocus={(event) => {
-            if (byHover.current) event.preventDefault();
-          }}
-          onCloseAutoFocus={(event) => {
-            if (byHover.current) event.preventDefault();
-          }}
-          onPointerEnter={cancelClose}
-          onPointerLeave={leave}
-          onKeyDown={moveFocus}
-          onClick={() => {
-            byHover.current = false;
-            cancelClose();
-          }}
-        >
-          {groups.map((group) => (
-            <ModelRow key={group.id} group={group} {...rows} />
-          ))}
-        </Popover.Content>
-      </Popover.Portal>
-    </Popover.Root>
   );
 }
 
@@ -213,6 +137,7 @@ export function ModelPicker({
   unlisted,
   label,
   disabled,
+  busy = false,
   onSelect,
   onSettings,
 }: {
@@ -223,17 +148,22 @@ export function ModelPicker({
   unlisted: string | undefined;
   label: string;
   disabled: boolean;
+  busy?: boolean;
   onSelect(key: string): void;
   onSettings(): void;
 }) {
   const [open, setOpen] = useState(false);
   const [sourceId, setSourceId] = useState('');
+  const [draftKey, setDraftKey] = useState<string>();
+  const cancelClose = useRef(false);
+  const [activeGroupId, setActiveGroupId] = useState<string>();
   const panel = useRef<HTMLDivElement>(null);
-  const hoverTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
-  const openedByHover = useRef(false);
   useEffect(() => {
-    if (disabled) setOpen(false);
-    return () => clearTimeout(hoverTimer.current);
+    if (disabled) {
+      setOpen(false);
+      setDraftKey(undefined);
+      cancelClose.current = false;
+    }
   }, [disabled]);
 
   const sources = useMemo(
@@ -249,65 +179,72 @@ export function ModelPicker({
   const selectedSourceId = selectedModel && pickerSourceId(selectedModel);
   const source = sources.find((s) => s.id === (sourceId || selectedSourceId)) ?? sources[0];
   const groups = [...(source?.groups.values() ?? [])];
+  const visualKey = open && draftKey !== undefined ? draftKey : selected;
+  const selectedGroup = groups.find((group) => group.models.some((m) => modelKey(m) === visualKey));
+  const activeGroup =
+    groups.find((group) => group.id === activeGroupId) ?? selectedGroup ?? groups[0];
 
-  function cancelHoverTimer() {
-    clearTimeout(hoverTimer.current);
-  }
-
-  function openPicker(byHover: boolean) {
-    openedByHover.current = byHover;
+  function openPicker() {
+    setDraftKey(undefined);
+    cancelClose.current = false;
     setSourceId(selectedSourceId ?? '');
+    setActiveGroupId(undefined);
     setOpen(true);
-  }
-
-  function leaveHover(event: PointerEvent<HTMLElement>) {
-    if (event.pointerType !== 'mouse') return;
-    cancelHoverTimer();
-    if (open && openedByHover.current) hoverTimer.current = setTimeout(() => setOpen(false), 320);
-  }
-
-  // 主动操作后交回 Radix 的点击、外点关闭和键盘流程。
-  function engagePicker() {
-    cancelHoverTimer();
-    openedByHover.current = false;
   }
 
   const rows = {
     kind,
-    selected,
-    choose(model: RuntimeModel) {
-      cancelHoverTimer();
-      setOpen(false);
-      onSelect(modelKey(model));
+    selected: visualKey,
+    committed: selected,
+    active: activeGroup?.id,
+    busy,
+    inspect(group: PickerGroup, focusLevels = false) {
+      setActiveGroupId(group.id);
+      if (focusLevels)
+        requestAnimationFrame(() => {
+          const container = panel.current?.querySelector('.model-picker-levels');
+          (
+            container?.querySelector<HTMLButtonElement>(
+              'button[aria-pressed="true"]:not(:disabled)',
+            ) ?? container?.querySelector<HTMLButtonElement>('button:not(:disabled)')
+          )?.focus();
+        });
+    },
+    choose(model: RuntimeModel, close = true) {
+      if (busy) return;
+      const key = modelKey(model);
+      setDraftKey(close ? undefined : key);
+      if (close) {
+        setOpen(false);
+        if (key !== selected) onSelect(key);
+      }
     },
   };
   return (
     <Popover.Root
       open={open && !disabled}
       onOpenChange={(next) => {
-        cancelHoverTimer();
-        if (next) openPicker(false);
-        else setOpen(false);
+        if (next) openPicker();
+        else {
+          setOpen(false);
+          if (
+            !cancelClose.current &&
+            !busy &&
+            draftKey !== undefined &&
+            draftKey !== selected &&
+            models.some((m) => modelKey(m) === draftKey && m.available !== false)
+          )
+            onSelect(draftKey);
+          cancelClose.current = false;
+          setDraftKey(undefined);
+        }
       }}
     >
       <Popover.Trigger
         className="ui-select model-picker-trigger"
-        disabled={disabled}
+        disabled={disabled || (busy && !open)}
         aria-label={label}
         aria-description={modelName}
-        onPointerEnter={(event) => {
-          if (event.pointerType !== 'mouse' || disabled) return;
-          cancelHoverTimer();
-          if (!open) openPicker(true);
-        }}
-        onPointerLeave={leaveHover}
-        onClick={(event) => {
-          if (!open || !openedByHover.current) return;
-          event.preventDefault();
-          engagePicker();
-          if (event.detail === 0)
-            panel.current?.querySelector<HTMLButtonElement>('button:not(:disabled)')?.focus();
-        }}
       >
         <ModelIcon model={selectedModel} kind={kind} />
         <span className="ui-select-value">{modelName}</span>
@@ -315,27 +252,32 @@ export function ModelPicker({
       <Popover.Portal>
         <Popover.Content
           ref={panel}
-          className="model-picker-panel"
+          className={`model-picker-panel${groups.some((group) => group.models.length > 1) ? ' model-picker-expanded' : ''}`}
           aria-label={label}
           side="top"
           align="end"
           sideOffset={6}
           collisionPadding={8}
+          onEscapeKeyDown={() => {
+            cancelClose.current = true;
+          }}
           onOpenAutoFocus={(event) => {
-            if (openedByHover.current) event.preventDefault();
+            const target =
+              panel.current?.querySelector<HTMLButtonElement>(
+                '.model-picker-choice[aria-pressed="true"]:not(:disabled)',
+              ) ??
+              panel.current?.querySelector<HTMLButtonElement>(
+                '.model-picker-choice:not(:disabled)',
+              );
+            if (!target) return;
+            event.preventDefault();
+            target.focus();
           }}
-          onCloseAutoFocus={(event) => {
-            if (openedByHover.current) event.preventDefault();
-          }}
-          onPointerEnter={cancelHoverTimer}
-          onPointerLeave={leaveHover}
-          onPointerDown={engagePicker}
-          onFocusCapture={engagePicker}
-          onKeyDown={moveFocus}
         >
           {source && sources.length > 1 && (
             <div
               className="model-picker-sources"
+              onKeyDown={moveFocus}
               role="group"
               aria-label={t('desktop.modelPicker.sources')}
             >
@@ -344,28 +286,99 @@ export function ModelPicker({
                   type="button"
                   key={s.id}
                   aria-pressed={s.id === source.id}
-                  onClick={() => setSourceId(s.id)}
+                  onClick={() => {
+                    setSourceId(s.id);
+                    setActiveGroupId(undefined);
+                  }}
                 >
                   {s.label}
                 </button>
               ))}
             </div>
           )}
-          <div className="model-picker-list" key={source?.id}>
-            {unlisted && (
-              <button className="model-picker-level" type="button" disabled>
-                {unlisted}
-                <small>{t('desktop.chat.currentSelection')}</small>
-              </button>
+          <div
+            className="model-picker-columns"
+            onKeyDown={(event) => {
+              if (
+                event.key === 'ArrowRight' &&
+                (event.target as HTMLElement).closest('.model-picker-list')
+              ) {
+                const row = (event.target as HTMLElement).closest<HTMLElement>('[data-group-id]');
+                const group = groups.find((candidate) => candidate.id === row?.dataset.groupId);
+                if (group && group.models.length > 1) {
+                  event.preventDefault();
+                  rows.inspect(group, true);
+                }
+              } else if (
+                event.key === 'ArrowLeft' &&
+                (event.target as HTMLElement).closest('.model-picker-levels')
+              ) {
+                const row =
+                  event.currentTarget.querySelector<HTMLButtonElement>(
+                    '[data-active="true"] .model-picker-choice:not(:disabled)',
+                  ) ??
+                  event.currentTarget.querySelector<HTMLButtonElement>(
+                    '.model-picker-choice:not(:disabled)',
+                  );
+                if (row) {
+                  event.preventDefault();
+                  row.focus();
+                }
+              }
+            }}
+          >
+            <div className="model-picker-list" key={source?.id} onKeyDown={moveFocus}>
+              {unlisted && (
+                <button className="model-picker-level" type="button" disabled>
+                  {unlisted}
+                  <small>{t('desktop.chat.currentSelection')}</small>
+                </button>
+              )}
+              {groups.map((group) => (
+                <ModelRow key={group.id} group={group} {...rows} />
+              ))}
+              {!source && <div className="model-picker-heading">{placeholder}</div>}
+            </div>
+            {groups.some((group) => group.models.length > 1) && (
+              <div
+                id="model-picker-levels"
+                role="group"
+                className="model-picker-levels"
+                aria-label={t('desktop.modelPicker.levels')}
+                onKeyDown={moveFocus}
+              >
+                <div className="model-picker-heading">
+                  {t('desktop.modelPicker.levels')}
+                  {activeGroup?.models.length && activeGroup.models.length > 1
+                    ? ` · ${activeGroup.models[0]?.groupLabel || activeGroup.models[0]?.name}`
+                    : ''}
+                </div>
+                {activeGroup &&
+                  activeGroup.models.length > 1 &&
+                  activeGroup.models.map((model) => (
+                    <button
+                      type="button"
+                      className="model-picker-level"
+                      key={modelKey(model)}
+                      aria-pressed={modelKey(model) === visualKey}
+                      disabled={busy || model.available === false}
+                      data-ui-tooltip={model.unavailableReason ?? model.name}
+                      onClick={() => rows.choose(model)}
+                    >
+                      {model.levelLabel || model.levelKey || model.name}
+                      {modelKey(model) === visualKey && <Icon name="check" />}
+                    </button>
+                  ))}
+              </div>
             )}
-            {groups.slice(0, 3).map((group) => (
-              <ModelRow key={group.id} group={group} {...rows} />
-            ))}
-            {groups.length > 3 && <MoreModels groups={groups.slice(3)} {...rows} />}
-            {!source && <div className="model-picker-heading">{placeholder}</div>}
           </div>
           <div className="model-picker-footer">
-            <Popover.Close onClick={onSettings}>
+            <Popover.Close
+              onClick={() => {
+                cancelClose.current = true;
+                onSettings();
+              }}
+            >
               <Icon name="sliders" />
               {t('desktop.chat.modelSettingsMenu')}
             </Popover.Close>

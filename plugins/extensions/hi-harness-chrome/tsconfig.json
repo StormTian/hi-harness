@@ -16,9 +16,6 @@
       "path": "../../../packages/contracts"
     },
     {
-      "path": "../../../packages/events"
-    },
-    {
       "path": "../../../packages/fs"
     },
     {

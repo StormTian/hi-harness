@@ -1,6 +1,6 @@
 import { FeedbackToast } from '../../ui/result-toast.js';
 import { useEffect, useState } from 'react';
-import type { RuntimeModel, RuntimeModelSelection } from '@hh/contracts';
+import type { RuntimeModel, RuntimeModelSelection } from '@hi-harness/contracts';
 import { client } from '../../host/chat-client.js';
 import { LoadingLabel } from '../../ui/loading.js';
 import { t } from '../../i18n/locale.js';

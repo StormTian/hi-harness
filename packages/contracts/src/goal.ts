@@ -21,7 +21,8 @@ export interface GoalContextSnapshot {
   > &
     /** Snapshots frozen before worker/checkAt/dueAt existed omit them; those tasks were Agent-driven and untimed. */
     Partial<Pick<Task, 'worker' | 'checkAt' | 'dueAt' | 'state' | 'confirmation'>>)[];
-  progress: readonly Pick<GoalProgress, 'progressId' | 'recordedAt' | 'summary' | 'content'>[];
+  progress: readonly (Pick<GoalProgress, 'progressId' | 'recordedAt' | 'summary' | 'content'> &
+    Partial<Pick<GoalProgress, 'kind' | 'taskId' | 'evidenceRefs'>>)[];
 }
 
 /** Explicit desktop request to start an ongoing Goal; ownership and home chat are host-bound. */
@@ -93,7 +94,11 @@ export interface ProgressCard {
  * 只追加的进展记录；不改变所关联对象的定义或状态，更正以新记录追加。
  * subject 为空表示不挂任何对象；goalId 仅在关联 Goal 时存在，供旧调用方读取。
  */
+export type ProgressKind = 'update' | 'risk' | 'insight';
+
 export interface GoalProgress {
+  /** Stable publication order on goal-only timeline pages. */
+  seq?: number;
   progressId: string;
   subject: { type: 'goal'; id: string };
   summary: string;
@@ -103,6 +108,12 @@ export interface GoalProgress {
   runId?: string;
   evidenceRefs: readonly string[];
   card?: ProgressCard;
+  /** Defaults to update when metadata is missing. */
+  kind?: ProgressKind;
+  /** Validated emoji. Risks always use the warning symbol. */
+  emoji?: string;
+  /** Optional task within the same goal. Global feed visibility is unchanged. */
+  taskId?: string;
   /** 迁移前的旧进展，只读保留在目标时间线，不进入动态、配额或上下文。 */
   legacy?: true;
   /** 查询时关联出的对象标题，不落库；对象已删除时缺省。 */

@@ -3,8 +3,8 @@ import type {
   JsonValue,
   RuntimeModelSelection,
   RuntimePermission,
-} from '@hh/contracts';
-import type { StorageTransaction } from '@hh/storage';
+} from '@hi-harness/contracts';
+import type { StorageTransaction } from '@hi-harness/storage';
 
 /**
  * One Runtime/permission selection per PA, with per-Goal model overrides and per-sidechat

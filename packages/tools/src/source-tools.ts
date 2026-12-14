@@ -5,9 +5,9 @@ import {
   EventSearchQuerySchema,
   type JsonValue,
   type ToolDefinition,
-} from '@hh/contracts';
-import type { EventService } from '@hh/events';
-import type { ChannelHost } from '@hh/channel-host';
+} from '@hi-harness/contracts';
+import type { EventService } from '@hi-harness/events';
+import type { ChannelHost } from '@hi-harness/channel-host';
 import type { ToolService } from './api.js';
 
 const eventSearchInput = EventSearchQuerySchema.safeExtend({

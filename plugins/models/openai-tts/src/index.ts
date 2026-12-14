@@ -1,14 +1,14 @@
 import { randomUUID } from 'node:crypto';
 import { join } from 'node:path';
 import { z } from 'zod';
-import { ApplicationError } from '@hh/contracts';
-import { createPrivateFile, removePrivateFile } from '@hh/fs';
+import { ApplicationError } from '@hi-harness/contracts';
+import { createPrivateFile, removePrivateFile } from '@hi-harness/fs';
 import {
   synthesizeSpeech,
   registerSpeechOutput,
   registerMediaModelSettings,
   type PluginDefinition,
-} from '@hh/plugin-sdk';
+} from '@hi-harness/plugin-sdk';
 
 const input = z.strictObject({
   text: z.string().trim().min(1).max(4096),

@@ -1,5 +1,5 @@
 import { AsyncLocalStorage } from 'node:async_hooks';
-import { dataScopeKey, type ModelUsageSource, type RequestContext } from '@hh/contracts';
+import { dataScopeKey, type ModelUsageSource, type RequestContext } from '@hi-harness/contracts';
 
 const sourceContext = new AsyncLocalStorage<{
   scope: string;

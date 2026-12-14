@@ -5,9 +5,9 @@ import { DatabaseSync } from 'node:sqlite';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { gzipSync } from 'node:zlib';
-import { ApplicationError } from '@hh/contracts';
-import { identifyPrivatePath } from '@hh/fs';
-import { loadInstalledPlugins } from '@hh/plugin-sdk';
+import { ApplicationError } from '@hi-harness/contracts';
+import { identifyPrivatePath } from '@hi-harness/fs';
+import { loadInstalledPlugins } from '@hi-harness/plugin-sdk';
 import { closeRuntimeStorage, openRuntimeStorage } from '../../apps/runtime-service/dist/index.js';
 import {
   createStorageInstancesController,

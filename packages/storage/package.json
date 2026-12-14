@@ -1,5 +1,5 @@
 {
-  "name": "@hh/storage",
+  "name": "@hi-harness/storage",
   "version": "0.0.0",
   "private": true,
   "type": "module",
@@ -25,9 +25,9 @@
     "typecheck": "tsc --build --pretty false"
   },
   "dependencies": {
-    "@hh/contracts": "workspace:*",
-    "@hh/fs": "workspace:*",
-    "@hh/observability": "workspace:*",
+    "@hi-harness/contracts": "workspace:*",
+    "@hi-harness/fs": "workspace:*",
+    "@hi-harness/observability": "workspace:*",
     "rregex": "1.12.0"
   },
   "devDependencies": {

@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto';
 import { inflateSync, crc32 } from 'node:zlib';
 import { resolve } from 'node:path';
-import { readPackageAsset } from '@hh/fs';
+import { readPackageAsset } from '@hi-harness/fs';
 import {
   ApplicationError,
   petAssetPathSchema,
@@ -14,7 +14,7 @@ import {
   type PetDefinition,
   type PetPluginManifest,
   type RequestContext,
-} from '@hh/contracts';
+} from '@hi-harness/contracts';
 import { z } from 'zod';
 import { validatePetGif, validatePetSvg } from './pet-media.js';
 import type { PluginRegistry } from './registry.js';

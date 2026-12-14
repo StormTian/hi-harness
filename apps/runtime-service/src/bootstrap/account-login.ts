@@ -1,8 +1,8 @@
 import { createHash, randomBytes, randomUUID, timingSafeEqual } from 'node:crypto';
-import { ApplicationError } from '@hh/contracts';
-import type { AccountAuthentication } from '@hh/identity';
-import type { ExternalAccountLogin } from '@hh/gateway';
-import type { AccountLoginProvider } from '@hh/plugin-sdk';
+import { ApplicationError } from '@hi-harness/contracts';
+import type { AccountAuthentication } from '@hi-harness/identity';
+import type { ExternalAccountLogin } from '@hi-harness/gateway';
+import type { AccountLoginProvider } from '@hi-harness/plugin-sdk';
 
 const digest = (value: string) => createHash('sha256').update(value).digest();
 type Flow = {

@@ -1,7 +1,7 @@
 import { createHash, randomUUID } from 'node:crypto';
 import { z } from 'zod';
-import { ChannelError, type ChannelAdapter } from '@hh/contracts';
-import type { ChannelPluginContext } from '@hh/plugin-sdk';
+import { ChannelError, type ChannelAdapter } from '@hi-harness/contracts';
+import type { ChannelPluginContext } from '@hi-harness/plugin-sdk';
 import type { FeishuIdentity } from './cli.js';
 
 export const watchRoot = z.object({

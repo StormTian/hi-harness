@@ -1,15 +1,16 @@
-import { createScopedSecretStore } from '@hh/credentials';
+import { createScopedSecretStore } from '@hi-harness/credentials';
 import { createServer, type Socket, type Server } from 'node:net';
 
 import { basename, join } from 'node:path';
 import { once } from 'node:events';
 import { z } from 'zod';
-import { ApplicationError, type RequestContext } from '@hh/contracts';
-import { GatewayClientError } from '@hh/client-sdk';
-import { writePrivateTextFile, removePrivateFile } from '@hh/fs';
+import { ApplicationError, type RequestContext } from '@hi-harness/contracts';
+import { GatewayClientError } from '@hi-harness/client-sdk';
+import { writePrivateTextFile, removePrivateFile } from '@hi-harness/fs';
 import { parsePairingFile, readPairingFile, type Peer } from './pairing-file.js';
 import { hash, installChromeHost, publishInstance } from './discovery.js';
 import { browserOperation, withCommandReminder, type BrowserOperations } from './operations.js';
+import { disconnectBrowserActivity } from './activity.js';
 import { browserIdentity } from './browser-state.js';
 import { createLiveBrowserState } from './live-state.js';
 import { day, pruneBrowserSnapshots } from './snapshots.js';
@@ -116,7 +117,7 @@ export function createBrowserCompanion(
         ...(action.language ? { language: action.language } : {}),
       };
       await ops.actions.prepareSend(ctx, forwarded, text);
-      await ops.deliverMessage(ctx, {
+      await ops.appendToolMessage(ctx, {
         conversationId: mainId,
         clientMessageId: id,
         text,
@@ -350,8 +351,15 @@ export function createBrowserCompanion(
             for (const [other, scope] of sockets)
               if (scope?.digest === digest && other !== socket) other.destroy();
             bearerCache.delete(p.scope + '/' + digest);
-            if (!peers.some((current) => current.scope === p.scope && current.grants.length))
+            const hasRemainingGrants = peers.some(
+              (current) => current.scope === p.scope && current.grants.length,
+            );
+            if (!hasRemainingGrants) {
               untrack(p.scope);
+              await disconnectBrowserActivity(ops.channels(), contextFor(p)).catch((error) =>
+                ops.maintenanceError?.(error),
+              );
+            }
             await stopWhenIdle();
             await secrets(p).delete(digest);
           });
@@ -373,6 +381,7 @@ export function createBrowserCompanion(
           }
         } else {
           if (req.op === 'watch') socket.setTimeout(0);
+          else if (req.op === 'send') socket.setTimeout(35_000);
           data = await browserOperation(
             ops,
             { ...p, bearer: await credential(p, grant.hash) },
@@ -424,14 +433,13 @@ export function createBrowserCompanion(
     shutdown.abort();
     for (const socket of sockets.keys()) socket.destroy();
   }
-  async function restorePeers(saved?: Uint8Array | string, authorizationRead?: () => void) {
+  async function restorePeers(saved?: Uint8Array | string) {
     const contents = saved ?? (await readPairingFile(file));
     if (shutdown.signal.aborted) return;
     if (contents !== undefined) peers = parsePairingFile(contents);
     const authorized = peers.filter((p) => p.grants.length);
     let migrated = false;
     for (const peer of authorized) suspended.add(peer.scope);
-    authorizationRead?.();
     for (const peer of authorized) {
       try {
         for (const grant of peer.grants) {
@@ -472,12 +480,11 @@ export function createBrowserCompanion(
   }
   return {
     live: { definition: live.definition, paired: live.paired, tools: live.tools },
-    taskChanged: live.taskChanged,
     track,
     cancelRestore,
-    restore(saved?: Uint8Array | string, authorizationRead?: () => void) {
+    restore(saved?: Uint8Array | string) {
       if (shutdown.signal.aborted) return Promise.resolve();
-      return (restoring ??= restorePeers(saved, authorizationRead).finally(() => {
+      return (restoring ??= restorePeers(saved).finally(() => {
         restoring = undefined;
       }));
     },
@@ -545,6 +552,9 @@ export function createBrowserCompanion(
         await save(peers.filter((p) => p.scope !== scope));
         suspended.delete(scope);
         untrack(scope);
+        await disconnectBrowserActivity(ops.channels(), ctx).catch((error) =>
+          ops.maintenanceError?.(error),
+        );
         scheduleExpiry();
         await stopWhenIdle();
         for (const [socket, identity] of sockets) if (identity?.scope === scope) socket.destroy();

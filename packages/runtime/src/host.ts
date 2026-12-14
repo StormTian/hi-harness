@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { createLogger } from '@hh/observability';
+import { createLogger } from '@hi-harness/observability';
 import { listReferencePage, listReferenceProjects } from './reference-projects.js';
 import {
   EventDispatchSchema,
@@ -11,8 +11,13 @@ import {
   assertDataScope,
   dataScopeKey,
   isRuntimeKind,
-} from '@hh/contracts';
-import { type Harness, ExtensionBridge, type HookName } from '@hh/harness-adapter';
+} from '@hi-harness/contracts';
+import {
+  WorkspaceError,
+  type Harness,
+  ExtensionBridge,
+  type HookName,
+} from '@hi-harness/harness-adapter';
 import type {
   RequestContext,
   ChatProfile,
@@ -21,7 +26,7 @@ import type {
   RuntimeAdapter,
   RuntimeRunHandle,
   ToolOrigin,
-} from '@hh/contracts';
+} from '@hi-harness/contracts';
 import type {
   ConfiguredRuntimeHost,
   RuntimeHostOptions,
@@ -31,7 +36,7 @@ import type {
 } from './api.js';
 import { createToolExtension } from './tool-extension.js';
 import { managedModelProviderPrefix } from './model-settings.js';
-import type { PluginDefinition } from '@hh/plugin-sdk';
+import type { PluginDefinition } from '@hi-harness/plugin-sdk';
 
 interface RuntimeConnection {
   harness: Harness;
@@ -84,7 +89,7 @@ function productHistorySession({
   title,
   cwd,
   updatedAt,
-}: import('@hh/contracts').RuntimeHistorySession) {
+}: import('@hi-harness/contracts').RuntimeHistorySession) {
   return {
     nativeSessionId,
     nativeSessionVersion,
@@ -213,7 +218,10 @@ export function createRuntimeHost(
       ),
     );
   };
-  const nativePlugin: PluginDefinition<import('@hh/harness-adapter').Extension, RequestContext> = {
+  const nativePlugin: PluginDefinition<
+    import('@hi-harness/harness-adapter').Extension,
+    RequestContext
+  > = {
     manifest: {
       id: 'hh-tools',
       name: 'PA 工具接入',
@@ -247,7 +255,10 @@ export function createRuntimeHost(
             ...(extension.tools ?? []),
             ...eventDispatchTools.map((tool) => ({
               ...tool,
-              inputSchema: tool.inputSchema as Record<string, import('@hh/harness-adapter').Json>,
+              inputSchema: tool.inputSchema as Record<
+                string,
+                import('@hi-harness/harness-adapter').Json
+              >,
             })),
           ]),
         )
@@ -368,7 +379,15 @@ export function createRuntimeHost(
         ...(profile.artifactRoot ? { artifactRoot: profile.artifactRoot } : {}),
         product: {
           ...(options.storage ? { storage: options.storage } : {}),
-          ...(options.onSubagentActivity ? { onSubagentActivity: options.onSubagentActivity } : {}),
+          ...(options.onSubagentActivity
+            ? {
+                onSubagentActivity: (activityContext, activity) =>
+                  options.onSubagentActivity!(activityContext, {
+                    ...activity,
+                    ...(nativeSession ? { nativeSession: true } : {}),
+                  }),
+              }
+            : {}),
           ...(options.onSubagentError ? { onSubagentError: options.onSubagentError } : {}),
           ...(options.computerUseAccess ? { computerUseAccess: options.computerUseAccess } : {}),
         },
@@ -577,7 +596,7 @@ export function createRuntimeHost(
     context: RequestContext,
     requested: RuntimeProfile,
     selection?: {
-      model?: import('@hh/contracts').RuntimeModelSelection;
+      model?: import('@hi-harness/contracts').RuntimeModelSelection;
       conversationId: string;
       nativeSession?: boolean;
       nativeSessionId?: string;
@@ -611,7 +630,9 @@ export function createRuntimeHost(
                 selected?.model.provider ?? selection.model?.provider,
                 selected?.model.id ?? selection.model?.id,
               ])
-            : 'sidechat'
+            : selected
+              ? 'sidechat:' + JSON.stringify([selection.conversationId, selected.model.provider])
+              : 'sidechat'
         : selected
           ? JSON.stringify([selection?.conversationId, selected.model.provider])
           : 'native');
@@ -680,7 +701,8 @@ export function createRuntimeHost(
       if (
         (connection.isCurrent() &&
           !(selection?.nativeSession
-            ? profiles.get(requested.profileId)?.nativeSessionScope !== undefined
+            ? profiles.get(requested.profileId)?.nativeSessionScope !== undefined ||
+              Boolean(selection?.model?.configurationId || selection?.model?.accountProviderId)
             : selection?.model?.configurationId || selection?.model?.accountProviderId)) ||
         !connection.idle()
       )
@@ -757,8 +779,11 @@ export function createRuntimeHost(
     await connection.closing;
     if (desktopDefaults.get(key) === attempt) desktopDefaults.delete(key);
   }
+  function supportsSidechat(profile: RuntimeProfileConfiguration): boolean {
+    return profile.sidechat ?? profile.historySidechat === true;
+  }
   function exposesHistory(profile: RuntimeProfileConfiguration): boolean {
-    return profile.historySidechat === true;
+    return profile.nativeHistory ?? profile.historySidechat === true;
   }
   function historyProfile(context: RequestContext, profileId: string) {
     const profile = authorized(context, profileId);
@@ -954,6 +979,13 @@ export function createRuntimeHost(
         },
       };
     },
+    sidechatSources(context) {
+      assertDataScope(context.scope);
+      if (closed) throw new Error('runtime_host_closed');
+      return [...profiles.values()]
+        .filter((profile) => permitted(context, profile) && supportsSidechat(profile))
+        .map(({ profileId, kind }) => ({ profileId, kind }));
+    },
     historySources(context) {
       assertDataScope(context.scope);
       if (closed) throw new Error('runtime_host_closed');
@@ -1116,9 +1148,38 @@ export function createRuntimeHost(
       }
     },
     registerProfile,
-    async readSubagentResult(context, profileId, childThreadId) {
+    async readSubagentResult(context, profileId, childThreadId, readOptions) {
       const profile = authorized(context, profileId);
-      return (await connectionFor(context, profile)).harness.readSubagentResult(childThreadId);
+      const translate = async (harness: Harness) => {
+        try {
+          return await harness.readSubagentResult(childThreadId);
+        } catch (error) {
+          if (error instanceof WorkspaceError && error.code === 'unavailable')
+            throw new ApplicationError('not_found', 'Subagent thread not found');
+          throw error;
+        }
+      };
+      if (!readOptions?.nativeSession)
+        return translate((await connectionFor(context, profile)).harness);
+      const key = readOptions.parentThreadId
+        ? cachePrefix(context, profileId) + 'sidechat:' + readOptions.parentThreadId
+        : undefined;
+      const writer = key ? connections.get(key) : undefined;
+      const prepared = await writer;
+      if (prepared?.closing) await prepared.closing;
+      const connection =
+        prepared && !prepared.closing ? prepared : await historyConnection(context, profile);
+      try {
+        return await translate(connection.harness);
+      } catch (error) {
+        if (
+          connection !== prepared ||
+          (!connection.closing && (!key || connections.get(key) === writer))
+        )
+          throw error;
+        await connection.closing;
+        return translate((await historyConnection(context, profile)).harness);
+      }
     },
     list(context) {
       assertDataScope(context.scope);

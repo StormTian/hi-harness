@@ -13,7 +13,7 @@ export async function installLocalHost(product) {
   await mkdir(host, { recursive: true });
   await cp(join(source, 'dist'), join(host, 'dist'), { recursive: true });
   await cp(join(source, 'package.json'), join(host, 'package.json'));
-  const runtime = await realpath(join(modules, '@hh/runtime-service'));
+  const runtime = await realpath(join(modules, '@hi-harness/runtime-service'));
   // Both processes use the production libraries already selected for this Runtime.
   if (dirname(dirname(runtime)) !== modules)
     await symlink(relative(host, dirname(dirname(runtime))), join(host, 'node_modules'));

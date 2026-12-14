@@ -1,4 +1,4 @@
-import type { MessageView } from '@hh/contracts';
+import type { MessageView } from '@hi-harness/contracts';
 
 export const recoveryMessageLimit = 10_000;
 

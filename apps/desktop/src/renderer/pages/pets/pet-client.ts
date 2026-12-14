@@ -1,5 +1,5 @@
 import { desktopBridge, windowsHost, windowsRequest } from '../../host/desktop-bridge.js';
-import type { PetCatalog, PetCatalogItem } from '@hh/contracts';
+import type { PetCatalog, PetCatalogItem } from '@hi-harness/contracts';
 import { client } from '../../host/chat-client.js';
 import { desktopIdentity } from '../../host/account-client.js';
 

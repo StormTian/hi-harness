@@ -1,7 +1,7 @@
 import path from 'node:path';
 import { createHash } from 'node:crypto';
-import { assertDataScope, dataScopeKey, type DataScope } from '@hh/contracts';
-import type { AgentDefineProviderPlugin } from '@hh/plugin-sdk';
+import { assertDataScope, dataScopeKey, type DataScope } from '@hi-harness/contracts';
+import type { AgentDefineProviderPlugin } from '@hi-harness/plugin-sdk';
 import type { LocalAgentConfig, LocalAgentSettings } from './api.js';
 export type * from './api.js';
 

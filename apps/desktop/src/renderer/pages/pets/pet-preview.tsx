@@ -1,7 +1,7 @@
 import { t } from '../../i18n/locale.js';
 import { IconButton } from '../../ui/components.js';
 import { useState } from 'react';
-import { petActions, type PetAction, type PetCatalogItem } from '@hh/contracts';
+import { petActions, type PetAction, type PetCatalogItem } from '@hi-harness/contracts';
 import { PetSprite } from './pet-sprite.js';
 import { UiSelect } from '../../ui/ui-select.js';
 

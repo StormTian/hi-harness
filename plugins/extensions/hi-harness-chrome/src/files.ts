@@ -1,5 +1,5 @@
 import path from 'node:path';
-import { canonicalWorkspaceRoot, resolveWorkspaceFile, WorkspaceReadError } from '@hh/fs';
+import { canonicalWorkspaceRoot, resolveWorkspaceFile, WorkspaceReadError } from '@hi-harness/fs';
 
 /** Resolve a chat reference using only the roots authorized for the current conversation. */
 export async function resolveBrowserFile(roots: readonly string[], filename: string) {

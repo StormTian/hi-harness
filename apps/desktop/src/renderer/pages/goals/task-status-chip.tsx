@@ -1,4 +1,4 @@
-import type { Task } from '@hh/contracts';
+import type { Task } from '@hi-harness/contracts';
 import { t } from '../../i18n/locale.js';
 import { taskStatusLabel } from './task-status.js';
 

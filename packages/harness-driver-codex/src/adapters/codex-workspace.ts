@@ -1,4 +1,4 @@
-import { WorkspaceError } from '@hh/harness-adapter/driver';
+import { WorkspaceError } from '@hi-harness/harness-adapter/driver';
 import { z } from 'zod';
 import { NativeRpcError, type Rpc } from './rpc.js';
 

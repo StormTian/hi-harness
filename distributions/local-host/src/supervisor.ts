@@ -1,8 +1,8 @@
 import { fork, spawn } from 'node:child_process';
 import { once } from 'node:events';
 import { setTimeout as delay } from 'node:timers/promises';
-import { createLogger } from '@hh/observability';
-import { prepareAgentWorkspace } from '@hh/fs';
+import { createLogger } from '@hi-harness/observability';
+import { prepareAgentWorkspace } from '@hi-harness/fs';
 import { join } from 'node:path';
 import { randomBytes, randomUUID } from 'node:crypto';
 import { createInterface } from 'node:readline';
@@ -21,7 +21,7 @@ import {
   type RuntimeReady,
   type RuntimeStartupMigrationProgress,
   type RuntimeStartupState,
-} from '@hh/runtime-service/launch-control';
+} from '@hi-harness/runtime-service/launch-control';
 import { breadcrumbBatchSchema } from './breadcrumbs.js';
 import type { prepareLocalLaunch } from './launch.js';
 

@@ -1,8 +1,8 @@
 import { spawn } from 'node:child_process';
 import { join } from 'node:path';
 import { createInterface } from 'node:readline';
-import { ChannelError } from '@hh/contracts';
-import { prepareAgentWorkspace } from '@hh/fs';
+import { ChannelError } from '@hi-harness/contracts';
+import { prepareAgentWorkspace } from '@hi-harness/fs';
 
 export interface FeishuIdentity {
   appId: string;

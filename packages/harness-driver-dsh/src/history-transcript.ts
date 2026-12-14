@@ -7,7 +7,7 @@ import {
   WorkspaceError,
   formatReferenceTurn,
   referenceTurnSeparator,
-} from '@hh/harness-adapter/driver';
+} from '@hi-harness/harness-adapter/driver';
 
 const maxTranscriptBytes = 16 * 1024 * 1024;
 const maxRecordBytes = 64 * 1024 * 1024;

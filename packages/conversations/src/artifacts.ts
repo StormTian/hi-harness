@@ -1,13 +1,77 @@
 import { createHash, randomUUID } from 'node:crypto';
 import type {
   ConversationView,
+  ConversationArtifactInput,
+  JsonValue,
   SaveConversationArtifactsInput,
   SavedConversationArtifact,
   ConversationArtifact,
   ToolOrigin,
-} from '@hh/contracts';
-import { ApplicationError } from '@hh/contracts';
-import type { StorageTransaction } from '@hh/storage';
+} from '@hi-harness/contracts';
+import { ApplicationError } from '@hi-harness/contracts';
+import type { StorageTransaction } from '@hi-harness/storage';
+
+function artifactRecord(
+  saved: SavedConversationArtifact,
+  conversation: Pick<ConversationView, 'conversationId' | 'title'>,
+  principalId: string,
+  timestamp: number,
+  batchIndex: number,
+  call?: { origin: ToolOrigin; callId: string },
+) {
+  return {
+    ...saved,
+    conversationId: conversation.conversationId,
+    sessionTitle: conversation.title,
+    principalId,
+    ...(call
+      ? {
+          runId: call.origin.runId,
+          callId: call.callId,
+          fileRoot: call.origin.artifactRoot,
+          batchIndex,
+        }
+      : {}),
+    firstSeen: timestamp,
+    lastUpdated: timestamp,
+  };
+}
+
+// Prepare only. The progress planner owns the atomic commit alongside the publication.
+export function prepareProgressArtifact(
+  input: ConversationArtifactInput,
+  conversation: Pick<ConversationView, 'conversationId' | 'title'>,
+  principalId: string,
+  timestamp: number,
+  batchIndex: number,
+  call: { origin: ToolOrigin; callId: string },
+) {
+  const id = randomUUID();
+  return {
+    id,
+    record: artifactRecord(
+      { ...input, id },
+      conversation,
+      principalId,
+      timestamp,
+      batchIndex,
+      call,
+    ) as unknown as JsonValue,
+  };
+}
+
+export async function readArtifactRecord(
+  tx: StorageTransaction,
+  artifactId: string,
+  progress: boolean,
+) {
+  if (progress) {
+    const row = await tx.get<StoredArtifact>('progress-artifacts', artifactId);
+    if (row) return row;
+  }
+  const row = await tx.get<StoredArtifact>('conversation-artifacts', artifactId);
+  return !progress && row?.value.hidden ? null : row;
+}
 
 /** Separate rows keep artifact batches out of the conversation history aggregate. */
 export async function saveConversationArtifacts(
@@ -17,13 +81,18 @@ export async function saveConversationArtifacts(
   input: SaveConversationArtifactsInput,
   call?: { origin: ToolOrigin; callId: string },
 ): Promise<SavedConversationArtifact[]> {
-  const operationId =
-    call &&
-    createHash('sha256')
-      .update(
-        JSON.stringify([principalId, conversation.conversationId, call.origin.runId, call.callId]),
-      )
-      .digest('hex');
+  const operationId = call
+    ? createHash('sha256')
+        .update(
+          JSON.stringify([
+            principalId,
+            conversation.conversationId,
+            call.origin.runId,
+            call.callId,
+          ]),
+        )
+        .digest('hex')
+    : undefined;
   const fingerprint = createHash('sha256').update(JSON.stringify(input.artifacts)).digest('hex');
   if (operationId) {
     const previous = await tx.get<{ fingerprint: string; items: SavedConversationArtifact[] }>(
@@ -47,21 +116,8 @@ export async function saveConversationArtifacts(
       id: saved.id,
       expectedRevision: null,
       value: {
-        ...saved,
-        conversationId: conversation.conversationId,
-        sessionTitle: conversation.title,
-        principalId,
-        ...(call
-          ? {
-              runId: call.origin.runId,
-              callId: call.callId,
-              fileRoot: call.origin.artifactRoot,
-              batchIndex: items.length,
-            }
-          : {}),
+        ...artifactRecord(saved, conversation, principalId, timestamp, items.length, call),
         ...(input.sessionId === undefined ? {} : { sessionId: input.sessionId }),
-        firstSeen: timestamp,
-        lastUpdated: timestamp,
       },
     });
     items.push(saved);
@@ -83,6 +139,8 @@ export type StoredArtifact = SavedConversationArtifact & {
   callId?: string;
   fileRoot?: string;
   batchIndex?: number;
+  /** Older preview builds stored progress media here instead of in a separate collection. */
+  hidden?: boolean;
 };
 
 export function artifactView(row: StoredArtifact): ConversationArtifact {
@@ -140,7 +198,11 @@ export async function listConversationArtifacts(
       ...(cursor ? { cursor } : {}),
     });
     for (const row of page.items)
-      if (row.value.conversationId === conversationId && row.value.principalId === principalId)
+      if (
+        row.value.conversationId === conversationId &&
+        row.value.principalId === principalId &&
+        !row.value.hidden
+      )
         items.push(row.value);
     cursor = page.nextCursor;
   } while (cursor);

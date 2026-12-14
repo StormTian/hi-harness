@@ -58,6 +58,8 @@ export interface RuntimeCapabilities {
   kind: RuntimeKind;
   version: string;
   supportsResume: boolean;
+  /** The native runtime can start a turn (e.g. OpenClaw `chat.send` with observable `chat` events). Missing means unsupported. */
+  supportsTurnStart?: boolean;
   supportsSteer: boolean;
   /** Safe to append without creating an unobserved native follow-up. Missing means unsupported. */
   supportsCurrentRunSteer?: boolean;

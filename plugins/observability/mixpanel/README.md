@@ -1,4 +1,4 @@
-# @hh/observability-mixpanel
+# @hi-harness/observability-mixpanel
 
 hi harness selects this browser plugin at build time through [its desktop adapter](../../../distributions/public/src/desktop-analytics.ts). The plugin owns the SDK, wire event names, property allowlists and anonymous device persistence. It runs in the renderer before login and needs no Runtime account or plugin catalog entry.
 

@@ -1,8 +1,12 @@
 import { randomUUID } from 'node:crypto';
-import { DecisionProviderError, type DecisionProvider, type RequestContext } from '@hh/contracts';
-import { parseMemoryGenerationOutput } from '@hh/memory/generation';
-import { createPromptService } from '@hh/prompts';
-import type { ConfiguredRuntimeHost } from '@hh/runtime';
+import {
+  DecisionProviderError,
+  type DecisionProvider,
+  type RequestContext,
+} from '@hi-harness/contracts';
+import { parseMemoryGenerationOutput } from '@hi-harness/memory/generation';
+import { createPromptService } from '@hi-harness/prompts';
+import type { ConfiguredRuntimeHost } from '@hi-harness/runtime';
 import { z } from 'zod';
 import type { MemoryContextAssessor } from './memory-context.js';
 

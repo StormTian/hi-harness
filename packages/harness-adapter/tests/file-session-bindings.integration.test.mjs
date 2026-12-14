@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { readFile, readdir } from 'node:fs/promises';
 import { spawn } from 'node:child_process';
-import { FileSessionBindings, NativeExtensionHost } from '@hh/harness-adapter';
+import { FileSessionBindings, NativeExtensionHost } from '@hi-harness/harness-adapter';
 
 const extension = (version = '1', execute = async () => 'synthetic') => ({
   id: 'guarded',
@@ -53,7 +53,7 @@ test('file bindings are private metadata and survive host restart without exposi
 });
 test('simultaneous processes publish one complete binding and cannot overwrite another version', async (t) => {
   const directory = await temporary(t);
-  const moduleURL = import.meta.resolve('@hh/harness-adapter');
+  const moduleURL = import.meta.resolve('@hi-harness/harness-adapter');
   const binding = {
     harness: 'test',
     extensionId: 'test',

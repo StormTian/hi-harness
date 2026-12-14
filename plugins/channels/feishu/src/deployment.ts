@@ -1,8 +1,17 @@
-import { singleApplication } from '@hh/plugin-sdk';
+import { singleApplication } from '@hi-harness/plugin-sdk';
 import { resolve } from 'node:path';
 import { z } from 'zod';
-import { ChannelError, type Event, type JsonValue, type PluginManifest } from '@hh/contracts';
-import { createChannelWorker, type ChannelPluginFactory, type ChannelWorker } from '@hh/plugin-sdk';
+import {
+  ChannelError,
+  type Event,
+  type JsonValue,
+  type PluginManifest,
+} from '@hi-harness/contracts';
+import {
+  createChannelWorker,
+  type ChannelPluginFactory,
+  type ChannelWorker,
+} from '@hi-harness/plugin-sdk';
 import { createFeishuAccess } from './authorization.js';
 import type { FeishuIdentity } from './cli.js';
 import { desktop, managedCliPath, prepareFeishuCli } from './desktop.js';

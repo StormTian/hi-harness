@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import type { ChatSnapshot, RuntimeEvent } from '@hh/contracts';
+import type { ChatSnapshot, RuntimeEvent } from '@hi-harness/contracts';
 import { currentRunProgress, progressLabel } from './run-progress.js';
 
 type Payload<T> = T extends RuntimeEvent ? Omit<T, 'sequence' | 'nativeRunId'> : never;

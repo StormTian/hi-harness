@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { TextArea } from '@heroui/react/textarea';
-import type { PromptCapture } from '@hh/contracts';
+import type { PromptCapture } from '@hi-harness/contracts';
 import { desktopLanguage, t } from '../../i18n/locale.js';
 import type {
   PromptTokenEstimate,

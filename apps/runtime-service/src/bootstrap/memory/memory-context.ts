@@ -1,6 +1,11 @@
 import { createHash } from 'node:crypto';
-import { DecisionProviderError, type PromptMemoryRecall, type RequestContext } from '@hh/contracts';
-import type { MemoryReranker } from '@hh/memory';
+import {
+  DecisionProviderError,
+  type PromptMemoryRecall,
+  type RecalledMemorySummary,
+  type RequestContext,
+} from '@hi-harness/contracts';
+import type { MemoryReranker } from '@hi-harness/memory';
 
 export interface MemoryContextAssessor {
   assess?(
@@ -45,6 +50,16 @@ async function assessWithTimeout<T>(assess: (signal: AbortSignal) => Promise<T>)
   }
 }
 
+const memoryExcerptMaxChars = 160;
+const generatedMemoryPrefix = 'generated:';
+const memoryExcerpt = (text: string) => {
+  const normalized = text.replace(/\s+/g, ' ').trim();
+  const chars = Array.from(normalized);
+  return chars.length > memoryExcerptMaxChars
+    ? chars.slice(0, memoryExcerptMaxChars).join('') + '…'
+    : normalized;
+};
+
 /** One budget for all recall sources. User text is never parsed or rewritten. */
 export async function compileMemoryInjection(
   context: RequestContext,
@@ -63,6 +78,8 @@ export async function compileMemoryInjection(
   hashes: readonly string[];
   initialText: string;
   initialHashes: readonly string[];
+  recalledMemories: readonly RecalledMemorySummary[];
+  initialRecalledMemories: readonly RecalledMemorySummary[];
 }> {
   const previous = new Set(input.previous);
   const statuses = input.recalls.map(({ source, partial, reason }) => ({
@@ -171,7 +188,11 @@ export async function compileMemoryInjection(
   // Do not backfill remembered slots with progressively weaker candidates on later turns.
   const selected = initial.filter((item) => !previous.has(item.hash));
   const partial = statuses.filter((status) => status.partial);
-  const render = (selected: typeof items, emitted: string[]) => {
+  const render = (
+    selected: typeof items,
+    emitted: string[],
+    summaries: RecalledMemorySummary[],
+  ) => {
     if (!selected.length && !partial.length) return '';
     const dated = input.now !== undefined && selected.some((item) => item.occurredAt);
     const timeGuidance = dated
@@ -226,21 +247,44 @@ export async function compileMemoryInjection(
       const candidate = { ...item, content };
       if (withinBudget(encode([...packed, candidate]))) {
         packed.push(candidate);
-        emitted.push(selected[index]!.hash);
+        const raw = selected[index]!;
+        emitted.push(raw.hash);
+        const wikiId =
+          raw.source === 'local' && raw.memoryId?.startsWith(generatedMemoryPrefix)
+            ? raw.memoryId.slice(generatedMemoryPrefix.length)
+            : undefined;
+        summaries.push({
+          source: raw.source,
+          ...(wikiId ? { memoryId: wikiId } : {}),
+          ...(raw.readPath ? { path: raw.readPath } : {}),
+          ...(raw.title ? { title: raw.title } : {}),
+          ...(raw.occurredAt ? { occurredAt: raw.occurredAt } : {}),
+          excerpt: memoryExcerpt(raw.content),
+        });
       }
     }
     const text = encode(packed);
     if (!withinBudget(text)) {
       emitted.length = 0;
+      summaries.length = 0;
       return '<system-reminder><memory>{"items":[],"partial":true,"reason":"memory_injection_budget_exceeded"}</memory></system-reminder>';
     }
     return text;
   };
   const emitted: string[] = [],
     initialEmitted: string[] = [];
-  const text = render(selected, emitted),
-    initialText = render(initial, initialEmitted);
-  return { text, hashes: [...previous, ...emitted], initialText, initialHashes: initialEmitted };
+  const recalledMemories: RecalledMemorySummary[] = [],
+    initialRecalledMemories: RecalledMemorySummary[] = [];
+  const text = render(selected, emitted, recalledMemories),
+    initialText = render(initial, initialEmitted, initialRecalledMemories);
+  return {
+    text,
+    hashes: [...previous, ...emitted],
+    initialText,
+    initialHashes: initialEmitted,
+    recalledMemories,
+    initialRecalledMemories,
+  };
 }
 
 /** Relative age of a remembered local date, anchored to the trigger's local day. */

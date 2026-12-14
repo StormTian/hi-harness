@@ -1,4 +1,4 @@
-import { ApplicationError } from '@hh/contracts';
+import { ApplicationError } from '@hi-harness/contracts';
 import { getRunBodies } from './run-details.js';
 import type { AttentionInput, AttentionTurnReference } from './api.js';
 import type {
@@ -6,7 +6,7 @@ import type {
   ConversationSnapshot,
   ConversationView,
   MessageView,
-} from '@hh/contracts';
+} from '@hi-harness/contracts';
 import type { ConversationRows, Work } from './conversation-rows.js';
 
 type State = Pick<

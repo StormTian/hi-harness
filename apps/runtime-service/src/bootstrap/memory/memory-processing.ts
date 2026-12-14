@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { withModelUsageSource } from '@hh/model-usage';
+import { withModelUsageSource } from '@hi-harness/model-usage';
 import {
   ApplicationError,
   backgroundPauseFor,
@@ -9,8 +9,8 @@ import {
   type EventRecord,
   type MessageView,
   type RequestContext,
-} from '@hh/contracts';
-import { createLogger } from '@hh/observability';
+} from '@hi-harness/contracts';
+import { createLogger } from '@hi-harness/observability';
 import {
   createMemoryService,
   createMemoryGenerationProjection,
@@ -18,10 +18,10 @@ import {
   type MemoryGenerationProjection,
   type MemoryEmbeddingConfig,
   type MemoryModel,
-} from '@hh/memory/generation';
-import type { MemoryService as RecallStore } from '@hh/memory';
-import type { ConversationService } from '@hh/conversations';
-import type { StorageService, StorageTransaction, StoredRecord } from '@hh/storage';
+} from '@hi-harness/memory/generation';
+import type { MemoryService as RecallStore } from '@hi-harness/memory';
+import type { ConversationService } from '@hi-harness/conversations';
+import type { StorageService, StorageTransaction, StoredRecord } from '@hi-harness/storage';
 import { startLoop, type LoopHandle } from '../events/event-processing.js';
 
 /** 巡检间隔：默认 60s 扫一次会话变更流；不做产品配置项，仅留环境变量便于本地联调。 */
@@ -161,7 +161,7 @@ function readIntEnv(name: string, fallbackMs: number, minSeconds: number): numbe
 
 export function createMemoryProcessing(deps: {
   flushProfileProjections?(context: RequestContext, allowOrganization: boolean): Promise<void>;
-  canStartBackground?: import('@hh/contracts').BackgroundAdmissionCheck;
+  canStartBackground?: import('@hi-harness/contracts').BackgroundAdmissionCheck;
   storage: StorageService;
   conversations: Pick<ConversationService, 'changes' | 'history' | 'syncCursor' | 'list' | 'get'>;
   username?: (context: RequestContext) => Promise<string | undefined>;

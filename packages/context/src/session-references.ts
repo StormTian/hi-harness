@@ -6,9 +6,9 @@ import {
   type RequestContext,
   type SessionReferenceProvider,
   type SessionReferenceService,
-} from '@hh/contracts';
-import { readTextFile, writePrivateTextFile } from '@hh/fs';
-import { createPromptService } from '@hh/prompts';
+} from '@hi-harness/contracts';
+import { readTextFile, writePrivateTextFile } from '@hi-harness/fs';
+import { createPromptService } from '@hi-harness/prompts';
 
 /** Snapshot selected material once; neither listings nor references resume native sessions. */
 export function createSessionReferenceService(options: {

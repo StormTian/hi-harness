@@ -6,7 +6,7 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import test from 'node:test';
 import { zstdCompressSync } from 'node:zlib';
-import { createHarness } from '@hh/harness-adapter';
+import { createHarness } from '@hi-harness/harness-adapter';
 
 async function openDsh(t) {
   const home = await mkdtemp(join(tmpdir(), 'dsh-history-'));

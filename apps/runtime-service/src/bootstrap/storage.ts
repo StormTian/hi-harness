@@ -9,7 +9,7 @@ import {
   type JsonValue,
   type StorageInstanceCleanupProof,
   type StorageInstancesController,
-} from '@hh/contracts';
+} from '@hi-harness/contracts';
 import {
   acquireStorageProcessLock,
   cleanupAbandonedStagedCleanupTarget,
@@ -28,12 +28,12 @@ import {
   syncPrivateFile,
   verifyCleanupProofIdentity,
   writePrivateTextFile,
-} from '@hh/fs';
+} from '@hi-harness/fs';
 import type {
   InstalledPlugins,
   StorageMigrationProgressEvent,
   StoragePluginRegistration,
-} from '@hh/plugin-sdk';
+} from '@hi-harness/plugin-sdk';
 import {
   createStorageInstancesController,
   createStorageRetirementManager,
@@ -46,7 +46,7 @@ import {
   type StorageFormatRegistration,
   type StorageInstanceRecord,
   type StorageTopologyLayout,
-} from '@hh/storage';
+} from '@hi-harness/storage';
 import type { RuntimeStartupMigrationProgress } from '../launch/control.js';
 
 const DEFAULT_V2_INSTANCE_ID = formatStorageInstanceName('standard', 'sqlite', 2, 1);

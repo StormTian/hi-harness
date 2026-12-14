@@ -8,7 +8,7 @@ import {
   type RequestContext,
   type Task,
   type TaskOwner,
-} from '@hh/contracts';
+} from '@hi-harness/contracts';
 import type {
   GoalStore,
   CreateStoredGoalInput,
@@ -19,7 +19,7 @@ import type {
   DeleteStoredTaskInput,
   UpdateStoredGoalInput,
   SqliteStorageHandle,
-} from '@hh/storage';
+} from '@hi-harness/storage';
 
 type Definition = Omit<CreateStoredGoalInput, 'ownerPrincipalId'>;
 

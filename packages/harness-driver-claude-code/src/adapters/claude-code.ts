@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { isAbsolute } from 'node:path';
-import type { ClaudeCodeOptions } from '@hh/harness-driver-claude-code/contract';
+import type { ClaudeCodeOptions } from '@hi-harness/harness-driver-claude-code/contract';
 import type {
   ApprovalDecision,
   CapabilityDescriptor,
@@ -16,13 +16,13 @@ import type {
   Snapshot,
   TokenUsage,
   UserInputRequest,
-} from '@hh/harness-adapter/driver';
+} from '@hi-harness/harness-adapter/driver';
 import {
   optional,
   toolFailureText,
   traceText,
   UserInputDeniedError,
-} from '@hh/harness-adapter/driver';
+} from '@hi-harness/harness-adapter/driver';
 import {
   ClaudeCodeClient,
   ClaudeControlError,
@@ -31,7 +31,7 @@ import {
   type ClaudeStreamMessage,
 } from './protocol.js';
 
-export type { ClaudeCodeOptions } from '@hh/harness-driver-claude-code/contract';
+export type { ClaudeCodeOptions } from '@hi-harness/harness-driver-claude-code/contract';
 
 type PromptInputBlocks = Parameters<DriverPort['run']>[5];
 type ToolInvoker = Parameters<DriverPort['run']>[2];

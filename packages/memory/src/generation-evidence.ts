@@ -1,5 +1,23 @@
 /** Characters a model re-spaces or drops when it copies a quote out of Markdown text. */
 const loose = /[\s*`_~]/u;
+/** Full-width punctuation that models retype as ASCII when quoting Chinese text. */
+const halfWidth: Record<string, string> = {
+  '，': ',',
+  '。': '.',
+  '：': ':',
+  '；': ';',
+  '？': '?',
+  '！': '!',
+  '（': '(',
+  '）': ')',
+  '“': '"',
+  '”': '"',
+  '‘': "'",
+  '’': "'",
+};
+/** One UTF-16 unit in, one out, so positions in the folded text map back to the source. */
+const fold = (unit: string) =>
+  halfWidth[unit] ?? (unit >= 'A' && unit <= 'Z' ? unit.toLowerCase() : unit);
 
 function locate(fragment: string, text: string): string | undefined {
   if (text.includes(fragment)) return fragment;
@@ -7,11 +25,11 @@ function locate(fragment: string, text: string): string | undefined {
   const at: number[] = [];
   for (let i = 0; i < text.length; i++) {
     if (loose.test(text[i]!)) continue;
-    compact += text[i];
+    compact += fold(text[i]!);
     at.push(i);
   }
   let needle = '';
-  for (const unit of fragment) if (!loose.test(unit)) needle += unit;
+  for (const unit of fragment) if (!loose.test(unit)) needle += fold(unit);
   // A very short loose match could land anywhere; exact matches above have no such limit.
   if (needle.length < 4) return undefined;
   const start = compact.indexOf(needle);

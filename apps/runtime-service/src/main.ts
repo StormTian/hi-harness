@@ -1,8 +1,8 @@
 import { once } from 'node:events';
-import { readLocalConfigText, writePrivateTextFile } from '@hh/fs';
+import { readLocalConfigText, writePrivateTextFile } from '@hi-harness/fs';
 import { dirname, resolve } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
-import { configureLogging, createLogger } from '@hh/observability';
+import { configureLogging, createLogger } from '@hi-harness/observability';
 import { cleanupCodexDownloads, provisionBundledCodex } from './install/codex.js';
 import { createHarnessInstallations } from './install/harness-tools.js';
 import { startRuntimeService } from './bootstrap/application.js';
@@ -310,12 +310,9 @@ async function main(
     await provisionBundledCodex(directory, resources).catch(() =>
       log.warn('runtime.codex_bundle_unavailable'),
     );
+    const bundledResources = launch?.resources ?? env['HH_DEV_HARNESS_RESOURCES'] ?? resources;
     const installations = createHarnessInstallations(directory, resources, launch?.codexLogin);
-    harnesses = createManagedHarnesses(
-      directory,
-      launch?.resources ?? env['HH_DEV_HARNESS_RESOURCES'] ?? resources,
-      installations,
-    );
+    harnesses = createManagedHarnesses(directory, bundledResources, installations);
     startupPhase('codex_provision');
     monitoring = supervised ? startRuntimeMonitoring() : undefined;
     const migrationReporter =
@@ -333,6 +330,7 @@ async function main(
           ignoreUnknownIngestionChannels: true,
         }),
         deferBackgroundStartup,
+        bundledResources,
         harnessInstallations: installations,
         connectManagedHarness: harnesses.connect,
         ...dependencies,

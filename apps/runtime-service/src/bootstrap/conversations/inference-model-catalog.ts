@@ -3,9 +3,9 @@ import type {
   OutputReviewModelOption,
   OutputService,
   RuntimeModel,
-} from '@hh/contracts';
-import { createSidechatTitleSettings, type createRuntimeModelSettings } from '@hh/runtime';
-import type { StorageService } from '@hh/storage';
+} from '@hi-harness/contracts';
+import { createSidechatTitleSettings, type createRuntimeModelSettings } from '@hi-harness/runtime';
+import type { StorageService } from '@hi-harness/storage';
 
 export function modelSettingsRoutes(
   storage: StorageService,

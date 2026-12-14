@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto';
 import { z } from 'zod';
-import { ChannelError, type Event } from '@hh/contracts';
+import { ChannelError, type Event } from '@hi-harness/contracts';
 import { directKey, groupKey } from './messages.js';
 
 export const subscriptions = {

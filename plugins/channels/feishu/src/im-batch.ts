@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto';
 import { setTimeout as sleep } from 'node:timers/promises';
-import { ChannelError, EventSchema, type Event } from '@hh/contracts';
-import type { ChannelWorkerContext } from '@hh/plugin-sdk';
+import { ChannelError, EventSchema, type Event } from '@hi-harness/contracts';
+import type { ChannelWorkerContext } from '@hi-harness/plugin-sdk';
 import { z } from 'zod';
 import type { MessagePriority, PriorityEntry } from './priority.js';
 

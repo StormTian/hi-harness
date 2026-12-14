@@ -26,6 +26,6 @@ export {
   applySqliteV1Migrations,
   SQLITE_V1_LATEST_SCHEMA_VERSION,
   type SqliteV1MigrationOptions,
-} from '@hh/sqlite-store-shared';
+} from '@hi-harness/sqlite-store-shared';
 export { migrateSqliteV1ToV2 } from './v1-to-v2.js';
 export { migrateSqliteV2ToV2 } from './v2-to-v2.js';

@@ -5,7 +5,7 @@ import {
   storageInstancesCommandSchema,
   type StorageInstancesCommand,
   type StorageInstancesController,
-} from '@hh/contracts';
+} from '@hi-harness/contracts';
 
 export const hostStoragePath = '/_hh/runtime/storage-instances';
 const MAX_BODY_BYTES = 64 * 1024;

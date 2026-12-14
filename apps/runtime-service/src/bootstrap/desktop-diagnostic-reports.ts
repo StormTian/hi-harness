@@ -1,15 +1,19 @@
 import { createHash } from 'node:crypto';
 import { join } from 'node:path';
 import { z } from 'zod';
-import { ApplicationError, type DesktopDiagnosticReport, type RequestContext } from '@hh/contracts';
-import { type DesktopDiagnosticReporter, redactDiagnostics } from '@hh/diagnostics';
+import {
+  ApplicationError,
+  type DesktopDiagnosticReport,
+  type RequestContext,
+} from '@hi-harness/contracts';
+import { type DesktopDiagnosticReporter, redactDiagnostics } from '@hi-harness/diagnostics';
 import {
   listRegularFiles,
   readLocalConfigText,
   removePrivateFile,
   writePrivateTextFile,
-} from '@hh/fs';
-import { createLogger } from '@hh/observability';
+} from '@hi-harness/fs';
+import { createLogger } from '@hi-harness/observability';
 
 const day = 86_400_000;
 const maxBytes = 5 * 1024 ** 2;

@@ -1,6 +1,6 @@
 {
   "directory": "distributions/public",
-  "package": "@hh/distribution-public",
+  "package": "@hi-harness/distribution-public",
   "desktopConfigDirectory": "distributions/public/config",
   "macInstallGuide": "distributions/public/macos-install.md",
   "updateOrigins": []

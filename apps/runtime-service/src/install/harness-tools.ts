@@ -1,12 +1,12 @@
 import { z } from 'zod';
-import { readLocalCodexLogin } from '@hh/credentials';
+import { readLocalCodexLogin } from '@hi-harness/credentials';
 import {
   installableHarnessKinds,
   pluginPackageSpec,
   isInstallableHarnessKind,
   type CodexInstallationStatus,
   type InstallableHarnessKind,
-} from '@hh/contracts';
+} from '@hi-harness/contracts';
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 import { devNull, homedir } from 'node:os';
@@ -23,8 +23,8 @@ import {
   isLocalRegularFile,
   isPrivateTempDirectoryError,
   listDirectories,
-} from '@hh/fs';
-import { createHarness, selectedHarnesses } from '@hh/harness-adapter';
+} from '@hi-harness/fs';
+import { createHarness, selectedHarnesses } from '@hi-harness/harness-adapter';
 import {
   managedCodexEntries,
   releaseForStatus,
@@ -601,23 +601,42 @@ export function createHarnessInstallations(
         entries.push(entry);
       }
     }
-    const verified = await Promise.all(
+    const results = await Promise.allSettled(
       entries.map(async (entry) => {
         const version = await probe('codex', entry);
         return version ? { command: entry.command, version } : undefined;
       }),
     );
-    return verified.filter((item) => item !== undefined);
+    const failure = results.find((result) => result.status === 'rejected');
+    if (failure?.status === 'rejected') throw failure.reason;
+    return results.flatMap((result) =>
+      result.status === 'fulfilled' && result.value ? [result.value] : [],
+    );
   }
   return {
     async codexStatus(selectedOnly = false): Promise<CodexInstallationStatus> {
-      const [all, release, policy] = await Promise.all([
-        selectedOnly
-          ? discover('codex', true).then((entry) => (entry ? [entry] : []))
-          : codexCandidates(),
-        selectedOnly ? undefined : releaseForStatus(directory),
-        distributionPolicy(resources),
+      const abort = new AbortController();
+      const allTask = selectedOnly
+        ? discover('codex', true).then((entry) => (entry ? [entry] : []))
+        : codexCandidates();
+      const releaseTask = selectedOnly
+        ? Promise.resolve(undefined)
+        : releaseForStatus(directory, abort.signal);
+      const policyTask = distributionPolicy(resources);
+      void allTask.catch(() => abort.abort());
+      void releaseTask.catch(() => abort.abort());
+      void policyTask.catch(() => abort.abort());
+      const [allResult, releaseResult, policyResult] = await Promise.allSettled([
+        allTask,
+        releaseTask,
+        policyTask,
       ]);
+      if (allResult.status === 'rejected') throw allResult.reason;
+      if (releaseResult.status === 'rejected') throw releaseResult.reason;
+      if (policyResult.status === 'rejected') throw policyResult.reason;
+      const all = allResult.value;
+      const release = releaseResult.value;
+      const policy = policyResult.value;
       const selected = selectedHarnesses().includes('codex') ? all[0] : undefined;
       const local = login.isolatedCodexHome ? await readLocalCodexLogin() : undefined;
       const loginStatus =

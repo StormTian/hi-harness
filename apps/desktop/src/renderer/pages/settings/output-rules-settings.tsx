@@ -6,7 +6,7 @@ import {
   outputReviewModelKey,
   type OutputReviewModelOption,
   type OutputSettings,
-} from '@hh/contracts';
+} from '@hi-harness/contracts';
 import { desktopIdentity } from '../../host/account-client.js';
 import { client } from '../../host/chat-client.js';
 import { Button } from '@heroui/react/button';

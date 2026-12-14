@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
 import { pathToFileURL } from 'node:url';
-import { configurationRestartExitCode } from '@hh/runtime-service/launch-control';
+import { configurationRestartExitCode } from '@hi-harness/runtime-service/launch-control';
 import { superviseRuntime } from '../dist/supervisor.js';
 
 test('superviseRuntime force-kills a worker stuck after hh.shuttingDown and starts the replacement worker', async (t) => {

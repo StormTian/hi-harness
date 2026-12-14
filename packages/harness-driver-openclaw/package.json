@@ -1,5 +1,5 @@
 {
-  "name": "@hh/harness-driver-openclaw",
+  "name": "@hi-harness/harness-driver-openclaw",
   "version": "0.0.0",
   "private": true,
   "type": "module",
@@ -38,7 +38,7 @@
     "typecheck": "tsc --build --pretty false"
   },
   "dependencies": {
-    "@hh/harness-adapter": "workspace:*",
+    "@hi-harness/harness-adapter": "workspace:*",
     "@openclaw/gateway-client": "2026.10.9",
     "@openclaw/gateway-protocol": "2026.10.9"
   },

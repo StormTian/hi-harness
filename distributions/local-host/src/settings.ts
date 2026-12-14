@@ -1,5 +1,5 @@
-import { resolveDecisionPreset } from '@hh/plugin-sdk';
-import { selectedHarnesses } from '@hh/harness-adapter';
+import { resolveDecisionPreset } from '@hi-harness/plugin-sdk';
+import { selectedHarnesses } from '@hi-harness/harness-adapter';
 import { createHash, randomBytes, randomUUID } from 'node:crypto';
 import { homedir } from 'node:os';
 import { isAbsolute, join } from 'node:path';
@@ -9,10 +9,10 @@ import {
   readLocalConfigText,
   removePrivateFile,
   writePrivateTextFile,
-} from '@hh/fs';
-import { readLocalCodexLogin, type SecretStore } from '@hh/credentials';
-import type { HhConfigFile } from '@hh/runtime-service';
-import { installedPlugins } from '@hh/runtime-service/launch-control';
+} from '@hi-harness/fs';
+import { readLocalCodexLogin, type SecretStore } from '@hi-harness/credentials';
+import type { HhConfigFile } from '@hi-harness/runtime-service';
+import { installedPlugins } from '@hi-harness/runtime-service/launch-control';
 import { desktopDecisionSchema, decisionProviderSettings, readDesktopDefaults } from './bundle.js';
 
 const text = z

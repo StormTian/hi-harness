@@ -1,7 +1,7 @@
 import { createServer, type Server } from 'node:http';
 import { randomBytes, timingSafeEqual } from 'node:crypto';
-import type { DriverPort, Json, Tool } from '@hh/harness-adapter/driver';
-import { toolFailureText } from '@hh/harness-adapter/driver';
+import type { DriverPort, Json, Tool } from '@hi-harness/harness-adapter/driver';
+import { toolFailureText } from '@hi-harness/harness-adapter/driver';
 
 type ToolDeclaration = Omit<Tool, 'execute'>;
 type ToolInvoker = Parameters<DriverPort['run']>[2];

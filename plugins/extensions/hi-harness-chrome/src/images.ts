@@ -8,15 +8,15 @@ import {
   type ArtifactPreview,
   type ConversationArtifact,
   type ConversationView,
-} from '@hh/contracts';
-import { attachmentMarkdown } from '@hh/contracts/chat-attachment';
+} from '@hi-harness/contracts';
+import { attachmentMarkdown } from '@hi-harness/contracts/chat-attachment';
 import {
   canonicalWorkspaceRoot,
   ensurePrivateDirectory,
   prepareAgentWorkspace,
   readPrivateBytesFile,
   updatePrivateBytesFile,
-} from '@hh/fs';
+} from '@hi-harness/fs';
 import { resolveBrowserFile } from './files.js';
 import type { Binding } from './operations.js';
 

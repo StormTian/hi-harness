@@ -1,7 +1,7 @@
 import path from 'node:path';
-import { ApplicationError, type RequestContext } from '@hh/contracts';
-import { readWorkspaceText, WorkspaceReadError } from '@hh/fs';
-import type { SqliteStorageHandle } from '@hh/storage';
+import { ApplicationError, type RequestContext } from '@hi-harness/contracts';
+import { readWorkspaceText, WorkspaceReadError } from '@hi-harness/fs';
+import type { SqliteStorageHandle } from '@hi-harness/storage';
 import { subagentResultDirectory } from './conversations/subagent-results.js';
 
 /** 先按宿主身份授权 PA、Goal 或子任务结果，再读取模型提供的路径。 */

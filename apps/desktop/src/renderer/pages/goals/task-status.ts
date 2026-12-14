@@ -1,6 +1,6 @@
 import type { MessageKey } from '../../i18n/locale-messages.js';
 import { t } from '../../i18n/locale.js';
-import type { Task } from '@hh/contracts';
+import type { Task } from '@hi-harness/contracts';
 
 export const taskStatusOrder = ['awaiting_confirmation', 'open', 'done', 'closed'] as const;
 const taskStatusKeys: Record<Task['state'], MessageKey> = {
@@ -10,6 +10,11 @@ const taskStatusKeys: Record<Task['state'], MessageKey> = {
   done: 'desktop.task.completed',
   closed: 'desktop.task.closed',
 };
+
+export function taskProgressPreview(task: Pick<Task, 'worker' | 'state' | 'description'>) {
+  if (task.worker !== 'agent' || task.state !== 'in_progress') return '';
+  return task.description.trim().split('\n', 1)[0]?.trim() ?? '';
+}
 
 export function taskStatusLabel(state: Task['state']) {
   return t(taskStatusKeys[state]);

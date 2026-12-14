@@ -1,5 +1,5 @@
-import type { JsonValue, RequestContext } from '@hh/contracts';
-import type { ToolService } from '@hh/tools';
+import type { JsonValue, RequestContext } from '@hi-harness/contracts';
+import type { ToolService } from '@hi-harness/tools';
 
 /** Product binding belongs outside the Goal tool validator and the Harness SDK. */
 export function bindGoalTools(

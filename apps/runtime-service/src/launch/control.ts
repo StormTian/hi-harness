@@ -14,7 +14,7 @@ export interface RuntimeLaunchInput {
     reuseLocalCodexLogin?: boolean | undefined;
     localCodexAccountKey?: string | undefined;
   };
-  diagnostics?: { logPath: string; build: import('@hh/contracts').JsonValue };
+  diagnostics?: { logPath: string; build: import('@hi-harness/contracts').JsonValue };
 }
 export interface RuntimeReady {
   url: string;

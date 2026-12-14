@@ -1,8 +1,8 @@
-import { redactDiagnostics } from '@hh/diagnostics';
-import { ApplicationError, RuntimeRecoveringError } from '@hh/contracts';
+import { redactDiagnostics } from '@hi-harness/diagnostics';
+import { ApplicationError, RuntimeRecoveringError } from '@hi-harness/contracts';
 import { rememberCodexModelFork } from './model-fork.js';
 import { preparePromptInput } from './prompt-input.js';
-import { RunNotActiveError, type RunHandle, type RunResult } from '@hh/harness-adapter';
+import { RunNotActiveError, type RunHandle, type RunResult } from '@hi-harness/harness-adapter';
 import {
   dataScopeKey,
   runtimeSessionConfigurationKey,
@@ -16,8 +16,12 @@ import {
   type RuntimeSession,
   type RuntimeApproval,
   type ToolOrigin,
-} from '@hh/contracts';
-import { runtimeCapabilities, type RuntimeBindingInput, type RuntimeBinding } from '@hh/runtime';
+} from '@hi-harness/contracts';
+import {
+  runtimeCapabilities,
+  type RuntimeBindingInput,
+  type RuntimeBinding,
+} from '@hi-harness/runtime';
 
 const state = (status: string) =>
   status === 'completed'
@@ -70,7 +74,7 @@ export async function createHarnessRuntime(
     {
       receipt: RuntimeRunHandle;
       state: 'cancelled' | 'failed';
-      failureReason: import('@hh/contracts').RuntimeFailureReason;
+      failureReason: import('@hi-harness/contracts').RuntimeFailureReason;
     }
   >();
   const stopSubagents = sdk.subscribeSubagents((activity) => {
@@ -739,7 +743,7 @@ export async function createHarnessRuntime(
         }
     },
   };
-  function validateContext(pack: import('@hh/contracts').ContextPack) {
+  function validateContext(pack: import('@hi-harness/contracts').ContextPack) {
     if (dataScopeKey(pack.scope) !== dataScopeKey(trusted.scope))
       throw new Error('runtime_scope_mismatch');
     if (

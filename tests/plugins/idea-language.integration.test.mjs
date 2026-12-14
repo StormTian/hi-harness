@@ -81,12 +81,19 @@ test('Ideas use the requesting desktop language through draft rendering and Main
       assert.equal(/\p{Script=Han}/u.test(draft), locale === 'zh-CN', idea.id);
       if (idea.id === 'meetings') {
         await gateway.send(main.conversationId, draft, randomUUID());
-        await t.waitFor(async () =>
-          assert.ok(
-            (await gateway.snapshot()).messages.some(
-              (message) => message.role === 'assistant' && message.text.endsWith(draft),
+        // The debug run echoes its instruction, which ends with the per-turn <current_time> tag.
+        await t.waitFor(
+          async () =>
+            assert.ok(
+              (await gateway.snapshot()).messages.some(
+                (message) =>
+                  message.role === 'assistant' &&
+                  message.text
+                    .replace(/\n\n<current_time>[^<]*<\/current_time>$/, '')
+                    .endsWith(draft),
+              ),
             ),
-          ),
+          { timeout: 10_000 },
         );
       }
     }

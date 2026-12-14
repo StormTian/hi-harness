@@ -39,6 +39,18 @@ export type ConversationArtifact = SavedConversationArtifact & {
   createdAt: string;
 };
 
+export type ArtifactPreviewUnavailableCode =
+  | 'missing_or_unauthorized'
+  | 'preview_service_unavailable'
+  | 'not_found'
+  | 'too_large'
+  | 'invalid_path'
+  | 'invalid_utf8'
+  | 'unsupported_type'
+  | 'invalid_url'
+  | 'unsupported_protocol'
+  | 'no_local_preview';
+
 export type ArtifactPreview =
   | { kind: 'markdown'; content: string }
   | { kind: 'text'; content: string }
@@ -46,4 +58,4 @@ export type ArtifactPreview =
   | { kind: 'audio'; mimeType: 'audio/wav'; base64: string }
   | { kind: 'image'; mimeType: string; base64: string }
   | { kind: 'link'; url: string }
-  | { kind: 'unavailable'; reason: string };
+  | { kind: 'unavailable'; reason: string; reasonCode?: ArtifactPreviewUnavailableCode };

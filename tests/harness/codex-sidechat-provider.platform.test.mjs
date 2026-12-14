@@ -4,7 +4,7 @@ import { createServer } from 'node:http';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
-import { createHarnessRuntime } from '@hh/execution';
+import { createHarnessRuntime } from '@hi-harness/execution';
 import { createHarness } from '../../packages/harness-adapter/tests/driver-fixture.mjs';
 import { sendSyntheticResponse } from '../../packages/harness-adapter/tests/responses-fixture.mjs';
 

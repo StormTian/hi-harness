@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto';
-import { ChannelError, type JsonValue, type ToolDefinition } from '@hh/contracts';
-import type { ChannelPluginContext } from '@hh/plugin-sdk';
+import { ChannelError, type JsonValue, type ToolDefinition } from '@hi-harness/contracts';
+import type { ChannelPluginContext } from '@hi-harness/plugin-sdk';
 import { z } from 'zod';
 import type { FeishuIdentity } from './cli.js';
 import { readDocument } from './docs.js';

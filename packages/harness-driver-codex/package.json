@@ -1,5 +1,5 @@
 {
-  "name": "@hh/harness-driver-codex",
+  "name": "@hi-harness/harness-driver-codex",
   "version": "0.0.0",
   "private": true,
   "type": "module",
@@ -34,7 +34,7 @@
     "typecheck": "tsc --build --pretty false"
   },
   "dependencies": {
-    "@hh/harness-adapter": "workspace:*",
+    "@hi-harness/harness-adapter": "workspace:*",
     "@modelcontextprotocol/server": "2.4.0",
     "zod": "4.1.8"
   },

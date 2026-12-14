@@ -1,11 +1,11 @@
-import type { DecisionProvider } from '@hh/contracts';
-import { readTextFile } from '@hh/fs';
+import type { DecisionProvider } from '@hi-harness/contracts';
+import { readTextFile } from '@hi-harness/fs';
 import {
   createDecisionProviderCatalog,
   resolveDecisionPreset,
   type PluginStaticConfiguration,
   type InstalledPlugins,
-} from '@hh/plugin-sdk';
+} from '@hi-harness/plugin-sdk';
 import { installedPlugins } from '../../installed-plugins.js';
 import type { DecisionConfiguration, DecisionProviderConfig } from '../../api.js';
 

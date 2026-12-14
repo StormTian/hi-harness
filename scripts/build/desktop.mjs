@@ -45,7 +45,7 @@ try {
   run('pnpm', ['exec', 'tsc', '-b', 'apps/desktop']);
   run(process.execPath, ['scripts/build/desktop-assets.mjs']);
   const web = join(stage, 'web');
-  run('pnpm', ['--filter', '@hh/desktop', 'build:web', '--outDir', web]);
+  run('pnpm', ['--filter', '@hi-harness/desktop', 'build:web', '--outDir', web]);
   if (windows) {
     const { buildWindowsDesktop } = await import('./windows-desktop.mjs');
     await buildWindowsDesktop(app, web);

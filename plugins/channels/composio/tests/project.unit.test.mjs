@@ -5,7 +5,7 @@ import { createHash } from 'node:crypto';
 import { channelPlugin, toolResult } from '../dist/index.js';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { writePrivateTextFile, readOptionalTextFile } from '@hh/fs';
+import { writePrivateTextFile, readOptionalTextFile } from '@hi-harness/fs';
 import { projectAccess, readProject, projectRequest } from '../dist/project.js';
 
 test(

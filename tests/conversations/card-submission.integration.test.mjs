@@ -1,6 +1,6 @@
 import { Harness } from '../../packages/harness-adapter/dist/index.js';
 import { fixtureCapabilities } from '../../packages/harness-adapter/tests/driver-capabilities.mjs';
-import { createHarnessRuntime, runHarnessInference } from '@hh/execution';
+import { createHarnessRuntime, runHarnessInference } from '@hi-harness/execution';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { mkdtemp, rm } from 'node:fs/promises';

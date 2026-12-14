@@ -1,4 +1,4 @@
-import { browserPageUrlLimit, browserRecapMinutes } from '@hh/contracts/browser-activity';
+import { browserPageUrlLimit, browserRecapMinutes } from '@hi-harness/contracts/browser-activity';
 import { activityUrl, rankedPages, blockedSite, addPageTime } from './index.ts';
 import { store, session, bindingKey } from './shared.js';
 

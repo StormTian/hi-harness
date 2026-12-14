@@ -1,5 +1,5 @@
 {
-  "name": "@hh/plugin-sdk",
+  "name": "@hi-harness/plugin-sdk",
   "version": "0.0.0",
   "private": true,
   "type": "module",
@@ -22,15 +22,16 @@
   ],
   "scripts": {
     "build": "tsc --build",
-    "typecheck": "tsc --build --pretty false"
+    "typecheck": "tsc --build --pretty false",
+    "build:npm": "tsc --build && node npm/build.mjs"
   },
   "dependencies": {
-    "@hh/contracts": "workspace:*",
-    "@hh/observability": "workspace:*",
-    "@hh/storage": "workspace:*",
-    "@hh/model-usage": "workspace:*",
+    "@hi-harness/contracts": "workspace:*",
+    "@hi-harness/observability": "workspace:*",
+    "@hi-harness/storage": "workspace:*",
+    "@hi-harness/model-usage": "workspace:*",
     "zod": "4.1.12",
-    "@hh/fs": "workspace:*",
+    "@hi-harness/fs": "workspace:*",
     "fflate": "0.8.2",
     "sax": "1.6.1",
     "semver": "7.8.6",
@@ -40,6 +41,8 @@
     "@types/node": "22.20.5",
     "@types/sax": "1.2.7",
     "@types/semver": "7.8.0",
-    "@types/ws": "8.18.2"
+    "@types/ws": "8.18.2",
+    "rollup": "4.70.2",
+    "rollup-plugin-dts": "6.5.1"
   }
 }

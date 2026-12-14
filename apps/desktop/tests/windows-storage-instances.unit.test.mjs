@@ -10,7 +10,7 @@ import { createInterface } from 'node:readline';
 import { setTimeout as delay } from 'node:timers/promises';
 import test from 'node:test';
 import { pathToFileURL } from 'node:url';
-import { storageInstancesCommandSchema } from '@hh/contracts';
+import { storageInstancesCommandSchema } from '@hi-harness/contracts';
 import { desktopAccounts } from '../dev/accounts.mjs';
 import { waitForReady } from '../dev/windows-ready.mjs';
 

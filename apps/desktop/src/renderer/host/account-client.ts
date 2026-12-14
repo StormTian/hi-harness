@@ -5,7 +5,7 @@ import {
   windowsHost,
   windowsRequest,
 } from './desktop-bridge.js';
-import type { AccountSessionView } from '@hh/contracts';
+import type { AccountSessionView } from '@hi-harness/contracts';
 import type { AccountLoginProvider } from '../pages/accounts/account-form.js';
 
 export interface DesktopAccountStatus {

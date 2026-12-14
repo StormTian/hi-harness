@@ -5,8 +5,8 @@ import type {
   MessageView,
   RunTrigger,
   TurnView,
-} from '@hh/contracts';
-import type { StorageTransaction } from '@hh/storage';
+} from '@hi-harness/contracts';
+import type { StorageTransaction } from '@hi-harness/storage';
 
 type Kind = 'decisions' | 'executions';
 type Work = { view: TurnView; phase: string; trigger?: RunTrigger };

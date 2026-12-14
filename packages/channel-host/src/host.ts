@@ -6,6 +6,7 @@ import {
   dataScopeKey,
   EventSchema,
   type Event,
+  type EventReceipt,
   type ChannelAdapter,
   type ChannelConnection,
   type ChannelIdentity,
@@ -17,10 +18,10 @@ import {
   type AuthorizationStatus,
   type ChannelSyncStatus,
   type ChannelErrorCode,
-} from '@hh/contracts';
-import { singleApplication, type ChannelRegistration } from '@hh/plugin-sdk';
+} from '@hi-harness/contracts';
+import { singleApplication, type ChannelRegistration } from '@hi-harness/plugin-sdk';
 import { randomUUID, createHash } from 'node:crypto';
-import { createLogger } from '@hh/observability';
+import { createLogger } from '@hi-harness/observability';
 import { setTimeout as delay } from 'node:timers/promises';
 import type { ChannelHost } from './api.js';
 import type { ChannelHostDependencies } from './ports.js';
@@ -29,6 +30,7 @@ type Active = {
   owner: RequestContext;
   ingressKey?: string;
   adapter: ChannelAdapter;
+  publish(event: Event): Promise<EventReceipt>;
   abort: AbortController;
   connection: ChannelConnection;
   calls: Set<Promise<unknown>>;
@@ -50,6 +52,7 @@ type ConnectionStart = {
   startSignal?: AbortSignal;
   initialIdentity?: ChannelIdentity;
   alreadyLocked?: boolean;
+  expectedPluginId?: string;
 };
 
 export function createChannelHost(deps: ChannelHostDependencies): ChannelHost {
@@ -1247,15 +1250,24 @@ export function createChannelHost(deps: ChannelHostDependencies): ChannelHost {
     connect: (
       context: RequestContext,
       id: string,
-      { retry, startSignal, initialIdentity, alreadyLocked }: ConnectionStart = {},
+      {
+        retry,
+        startSignal,
+        initialIdentity,
+        alreadyLocked,
+        expectedPluginId,
+      }: ConnectionStart = {},
     ) => {
       const run = async () => {
         const identity = key(context, id);
         if (closed || startSignal?.aborted || (retry && connectionRetries.get(identity) !== retry))
           throw new ChannelError('not_connected');
-        cancelConnectionRetry(identity);
         const plugin = registrations.get(id)?.plugin;
         if (!plugin || !permitted(context, id)) throw new ChannelError('invalid_input');
+        // An installed source must never start a configured connection owned by another plugin.
+        if (expectedPluginId !== undefined && plugin.manifest.id !== expectedPluginId)
+          throw new ChannelError('not_found');
+        cancelConnectionRetry(identity);
         const previous = active.get(identity);
         if (previous?.connection.state === 'connected') {
           await previous.adapter.refreshAccounts?.();
@@ -1304,6 +1316,9 @@ export function createChannelHost(deps: ChannelHostDependencies): ChannelHost {
           };
         };
         let entry: Omit<Active, 'adapter'> = {
+          async publish(value) {
+            return deps.ingest(context, ownedEvent(value));
+          },
           owner: context,
           connection,
           abort,
@@ -1338,9 +1353,7 @@ export function createChannelHost(deps: ChannelHostDependencies): ChannelHost {
               if (kind === 'poll') reportPoll(context, id, entry, status);
               else reportBackground(context, id, background, status);
             },
-            async publish(value) {
-              return deps.ingest(context, ownedEvent(value));
-            },
+            publish: entry.publish,
             async publishBatch(values) {
               return deps.ingestBatch(context, values.map(ownedEvent));
             },
@@ -1449,7 +1462,13 @@ export function createChannelHost(deps: ChannelHostDependencies): ChannelHost {
       };
       return alreadyLocked ? run() : serial(context, id, run);
     },
-    async disconnect(context, id) {
+    async disconnect(context, id, options) {
+      const registered = registrations.get(id)?.plugin;
+      if (
+        options?.expectedPluginId !== undefined &&
+        registered?.manifest.id !== options.expectedPluginId
+      )
+        throw new ChannelError('not_found');
       const identity = key(context, id);
       const abortStarting = () => {
         for (const [attempt, owner] of startingConnections) {
@@ -1465,6 +1484,11 @@ export function createChannelHost(deps: ChannelHostDependencies): ChannelHost {
         cancelConnectionRetry(identity);
         const plugin = registrations.get(id)?.plugin;
         if (!plugin || !permitted(context, id)) throw new ChannelError('invalid_input');
+        if (
+          options?.expectedPluginId !== undefined &&
+          plugin.manifest.id !== options.expectedPluginId
+        )
+          throw new ChannelError('not_found');
         const entry = active.get(key(context, id));
         if (entry) {
           entry.abort.abort();
@@ -1575,6 +1599,14 @@ export function createChannelHost(deps: ChannelHostDependencies): ChannelHost {
       )
         throw new ChannelError('unauthorized');
       return entry.owner;
+    },
+    async publishFromSource(context, id, event, { expectedPluginId, signal }) {
+      signal.throwIfAborted();
+      await host.connect(context, id, { expectedPluginId });
+      signal.throwIfAborted();
+      const entry = requireActive(context, id);
+      if (entry.connection.pluginId !== expectedPluginId) throw new ChannelError('not_found');
+      return interactive(context, entry, () => entry.publish(event));
     },
     receive: (context, id, input) =>
       serial(context, id, async () => {

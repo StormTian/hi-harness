@@ -5,8 +5,8 @@ import {
   dataScopeKey,
   type RequestContext,
   type SyncServerMessage,
-} from '@hh/contracts';
-import { createLogger } from '@hh/observability';
+} from '@hi-harness/contracts';
+import { createLogger } from '@hi-harness/observability';
 import type { GatewayDependencies, GatewayOptions } from './api.js';
 import { authenticated, publicError } from './http.js';
 

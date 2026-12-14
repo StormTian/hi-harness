@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import type { AccountView, PetCatalogItem } from '@hh/contracts';
+import type { AccountView, PetCatalogItem } from '@hi-harness/contracts';
 import { AccountAvatar } from '../renderer/pages/accounts/account-avatar.js';
 import { LoadingSpinner } from '../renderer/ui/loading.js';
 import { desktopLanguage } from '../renderer/i18n/locale.js';

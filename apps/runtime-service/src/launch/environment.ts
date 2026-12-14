@@ -2,7 +2,7 @@ import { execFile } from 'node:child_process';
 import { homedir } from 'node:os';
 import { delimiter, isAbsolute } from 'node:path';
 import { promisify } from 'node:util';
-import { createLogger } from '@hh/observability';
+import { createLogger } from '@hi-harness/observability';
 import { installEnvironment } from '../install/environment.js';
 
 const exec = promisify(execFile);

@@ -5,7 +5,7 @@ import {
   SessionReferenceListSchema,
   SessionReferenceProjectsSchema,
   SessionReferencePrepareSchema,
-} from '@hh/contracts';
+} from '@hi-harness/contracts';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import {
   isRuntimeKind,
@@ -19,7 +19,7 @@ import {
   type JsonValue,
   type RequestContext,
   type Task,
-} from '@hh/contracts';
+} from '@hi-harness/contracts';
 import type { GatewayServices } from './ports.js';
 import type { GatewayRequest } from './nest-context.js';
 export async function routeRuntime(
@@ -120,6 +120,103 @@ export async function routeRuntime(
     send(await services.updates.list(context, url.searchParams.get('cursor') ?? undefined));
     return true;
   }
+  if (
+    services.updates &&
+    request.method === 'GET' &&
+    parts[0] === 'v1' &&
+    parts[1] === 'goal-updates' &&
+    parts[2] === 'v2'
+  ) {
+    if (parts.length === 4 && parts[3] === 'feed') {
+      const cursor = url.searchParams.get('cursor') ?? undefined;
+      const timezone = url.searchParams.get('tz') ?? undefined;
+      const rawDays = url.searchParams.get('days');
+      const rawLimit = url.searchParams.get('limit');
+      const rawAfterSeq = url.searchParams.get('afterSeq');
+      const days = rawDays === null ? undefined : Number(rawDays);
+      const limit = rawLimit === null ? undefined : Number(rawLimit);
+      const afterSeq = rawAfterSeq === null ? undefined : Number(rawAfterSeq);
+      if (
+        (days !== undefined && (!Number.isSafeInteger(days) || days < 1 || days > 14)) ||
+        (limit !== undefined && (!Number.isSafeInteger(limit) || limit < 1 || limit > 100)) ||
+        (afterSeq !== undefined && (!Number.isSafeInteger(afterSeq) || afterSeq < 0))
+      ) {
+        throw new ChannelError('invalid_input');
+      }
+      send(
+        await services.updates.feedV2(context, {
+          ...(cursor ? { cursor } : {}),
+          ...(timezone ? { timezone } : {}),
+          ...(days !== undefined ? { days } : {}),
+          ...(limit !== undefined ? { limit } : {}),
+          ...(afterSeq !== undefined ? { afterSeq } : {}),
+        }),
+      );
+      return true;
+    }
+    if (parts[3] === 'items' && parts[4]) {
+      const progressId = parts[4];
+      if (parts.length === 5) {
+        send(await services.updates.getDetail(context, progressId));
+        return true;
+      }
+      if (parts.length === 8 && parts[5] === 'attachments' && parts[6] && parts[7] === 'preview') {
+        if (url.search) throw new ChannelError('invalid_input');
+        send(await services.updates.previewAttachment(context, progressId, parts[6]));
+        return true;
+      }
+      if (parts.length === 6 && parts[5] === 'cover') {
+        if (url.search) throw new ChannelError('invalid_input');
+        const image = await services.updates.readCover(context, progressId);
+        send({
+          kind: 'image',
+          mimeType: image.mimeType,
+          base64: Buffer.from(image.bytes).toString('base64'),
+        });
+        return true;
+      }
+      if (parts.length === 7 && parts[5] === 'inline-images' && parts[6] !== undefined) {
+        if (url.search || !/^(?:0|[1-9]\d*)$/.test(parts[6]))
+          throw new ChannelError('invalid_input');
+        const index = Number(parts[6]);
+        const image = await services.updates.readInlineImage(context, progressId, index);
+        send({
+          kind: 'image',
+          mimeType: image.mimeType,
+          base64: Buffer.from(image.bytes).toString('base64'),
+        });
+        return true;
+      }
+    }
+  }
+  if (
+    services.updates &&
+    request.method === 'GET' &&
+    parts.length === 4 &&
+    parts[0] === 'v1' &&
+    parts[1] === 'tasks' &&
+    parts[2] &&
+    parts[3] === 'progress'
+  ) {
+    const cursor = url.searchParams.get('cursor') ?? undefined;
+    const rawLimit = url.searchParams.get('limit');
+    const limit = rawLimit === null ? undefined : Number(rawLimit);
+    if (limit !== undefined && (!Number.isSafeInteger(limit) || limit < 1 || limit > 100)) {
+      throw new ChannelError('invalid_input');
+    }
+    const goalId = url.searchParams.get('goalId') ?? undefined;
+    if (goalId !== undefined && !/^[a-zA-Z0-9_-]{1,128}$/.test(goalId)) {
+      throw new ChannelError('invalid_input');
+    }
+    send(
+      await services.updates.listByTask(context, parts[2], {
+        ...(cursor ? { cursor } : {}),
+        ...(limit !== undefined ? { limit } : {}),
+        ...(goalId ? { goalId } : {}),
+      }),
+    );
+    return true;
+  }
   const text = (v: JsonValue | undefined) => {
     if (typeof v !== 'string' || !v.trim()) throw new ChannelError('invalid_input');
     return v;
@@ -185,12 +282,12 @@ export async function routeRuntime(
       (parts.length === 2 || (parts.length === 3 && parts[2] === 'test'))
     ) {
       const value =
-        (await input()) as unknown as import('@hh/contracts').SaveDecisionModelConfiguration;
+        (await input()) as unknown as import('@hi-harness/contracts').SaveDecisionModelConfiguration;
       if (parts.length === 2 && 'mode' in value && services.decisions.saveProcessing) {
         send(
           await services.decisions.saveProcessing(
             context,
-            value as unknown as import('@hh/contracts').SaveEventProcessingSettings,
+            value as unknown as import('@hi-harness/contracts').SaveEventProcessingSettings,
           ),
         );
         return true;
@@ -229,7 +326,7 @@ export async function routeRuntime(
         send(
           await services.models.discoverGptModels(
             context,
-            (await input()) as unknown as import('@hh/contracts').ModelCatalogCredential,
+            (await input()) as unknown as import('@hi-harness/contracts').ModelCatalogCredential,
           ),
         );
         return true;
@@ -252,7 +349,7 @@ export async function routeRuntime(
       send(
         await services.models.save(
           context,
-          (await input()) as unknown as import('@hh/contracts').SaveRuntimeModelConfiguration,
+          (await input()) as unknown as import('@hi-harness/contracts').SaveRuntimeModelConfiguration,
         ),
       );
       return true;
@@ -892,15 +989,39 @@ export async function routeRuntime(
         limit: Number(url.searchParams.get('limit') ?? 20),
         ...(url.searchParams.has('cursor') ? { cursor: url.searchParams.get('cursor')! } : {}),
       };
+      const rawScope = parts[3] === 'progress' ? url.searchParams.get('scope') : null;
+      if (
+        rawScope !== null &&
+        rawScope !== 'all' &&
+        rawScope !== 'goal_only' &&
+        rawScope !== 'legacy_only'
+      ) {
+        throw new ChannelError('invalid_input');
+      }
       const result =
         parts[3] === 'tasks'
           ? await goals.listTasks(page, { goalId: parts[2]! })
-          : await goals.listProgress({ goalId: parts[2]!, ...page });
+          : await goals.listProgress({
+              goalId: parts[2]!,
+              ...page,
+              ...(rawScope ? { scope: rawScope } : {}),
+            });
       if (result.isError) {
         const error = result.output as { error?: string };
         if (error.error !== 'not_found') throw new ChannelError('invalid_input');
         response.writeHead(404);
         response.end(JSON.stringify(result.output));
+      } else if (parts[3] === 'progress' && services.updates) {
+        const pageOut = result.output as {
+          items?: Array<{ progressId: string; content: string; legacy?: boolean }>;
+          nextCursor?: string;
+          scopeApplied?: string;
+          hasLegacy?: boolean;
+        };
+        const safeItems = Array.isArray(pageOut.items)
+          ? await services.updates.projectTimeline(pageOut.items)
+          : [];
+        send({ ...pageOut, items: safeItems });
       } else send(result.output);
       return true;
     }
@@ -1146,7 +1267,7 @@ export async function routeRuntime(
       !['ask', 'auto', 'full'].includes(v.permission as string)
     )
       throw new ChannelError('invalid_input');
-    let model: import('@hh/contracts').RuntimeModelSelection | null | undefined;
+    let model: import('@hi-harness/contracts').RuntimeModelSelection | null | undefined;
     if (v.model === null) model = null;
     else if (v.model !== undefined) {
       if (!v.model || typeof v.model !== 'object' || Array.isArray(v.model))
@@ -1202,7 +1323,7 @@ export async function routeRuntime(
         profileId: text(v.profileId),
         ...(model !== undefined ? { model } : {}),
         ...(v.permission !== undefined
-          ? { permission: v.permission as import('@hh/contracts').RuntimePermission | null }
+          ? { permission: v.permission as import('@hi-harness/contracts').RuntimePermission | null }
           : {}),
       }),
     );
@@ -1270,21 +1391,26 @@ export async function routeRuntime(
   }
   if (parts.length !== 4 || request.method !== 'POST') return false;
   if (parts[3] === 'messages') {
+    const projection = url.searchParams.get('response');
+    if (projection !== null && projection !== 'receipt') throw new ChannelError('invalid_input');
     const v = await input();
     const references = MessageReferencesSchema.optional().safeParse(v.references);
     if (!references.success) throw new ChannelError('invalid_input');
+    const message = {
+      conversationId: id,
+      clientMessageId: text(v.clientMessageId),
+      text: text(v.text),
+      ...(v.displayText === undefined ? {} : { displayText: text(v.displayText) }),
+      ...(v.references === undefined ? {} : { references: references.data! }),
+      ...(v.quote !== undefined ? { quote: MessageQuoteInputSchema.parse(v.quote) } : {}),
+      ...(v.eventReference !== undefined
+        ? { eventReference: MessageEventReferenceSchema.parse(v.eventReference) }
+        : {}),
+    };
     send(
-      await conversations.append(context, {
-        conversationId: id,
-        clientMessageId: text(v.clientMessageId),
-        text: text(v.text),
-        ...(v.displayText === undefined ? {} : { displayText: text(v.displayText) }),
-        ...(v.references === undefined ? {} : { references: references.data! }),
-        ...(v.quote !== undefined ? { quote: MessageQuoteInputSchema.parse(v.quote) } : {}),
-        ...(v.eventReference !== undefined
-          ? { eventReference: MessageEventReferenceSchema.parse(v.eventReference) }
-          : {}),
-      }),
+      projection === 'receipt'
+        ? await conversations.append(context, message, 'receipt')
+        : await conversations.append(context, message),
     );
     return true;
   }
@@ -1327,7 +1453,7 @@ export async function routeRuntime(
         conversationId: id,
         runId: text(v.runId),
         requestId: text(v.requestId),
-        answers: v.answers as import('@hh/contracts').RuntimeUserInputAnswers,
+        answers: v.answers as import('@hi-harness/contracts').RuntimeUserInputAnswers,
       }),
     );
     return true;
@@ -1350,7 +1476,11 @@ function legacyDesktopGoals(
 ): import('./ports.js').DesktopGoals | undefined {
   const tools = services.tools;
   if (!tools) return undefined;
-  const invoke = (name: string, input: JsonValue, owner?: import('@hh/contracts').TaskOwner) =>
+  const invoke = (
+    name: string,
+    input: JsonValue,
+    owner?: import('@hi-harness/contracts').TaskOwner,
+  ) =>
     tools.invoke(context, {
       name,
       input,

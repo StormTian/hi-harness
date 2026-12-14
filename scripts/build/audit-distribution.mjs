@@ -13,17 +13,18 @@ export async function auditDistribution(
   const root = await realpath(directory);
   const manifest = JSON.parse(await readFile(join(root, 'package.json'), 'utf8'));
   const workspaces = new Map((await findWorkspaces()).map((item) => [item.manifest.name, item]));
-  const policy = manifest.name === '@hh/distribution-public' ? await releasePolicy() : undefined;
+  const policy =
+    manifest.name === '@hi-harness/distribution-public' ? await releasePolicy() : undefined;
   const allowed = new Set();
   function visit(name) {
     if (allowed.has(name)) return;
     const item = workspaces.get(name);
     assert.ok(item, 'Unknown workspace in distribution: ' + name);
-    if (manifest.name === '@hh/distribution-public')
+    if (manifest.name === '@hi-harness/distribution-public')
       assert.ok(!item.manifest.hhPrivate, 'Private package in public closure: ' + name);
     allowed.add(name);
     for (const dependency of Object.keys(item.manifest.dependencies ?? {}))
-      if (dependency.startsWith('@hh/')) visit(dependency);
+      if (dependency.startsWith('@hi-harness/')) visit(dependency);
   }
   visit(manifest.name);
   for (const name of additionalPackages) visit(name);
@@ -59,7 +60,7 @@ export async function auditDistribution(
             /^@(?:earendil-works|mariozechner)\/pi-/,
             'Embedded Pi package: ' + pkg.name,
           );
-        if (pkg.name === '@hh/harness-adapter') {
+        if (pkg.name === '@hi-harness/harness-adapter') {
           const selected = await readFile(join(path, 'dist/selected-harnesses.cjs'), 'utf8');
           if (selected.includes('pi-extension.mjs'))
             await realpath(join(path, 'dist/pi-extension.mjs'));
@@ -70,7 +71,7 @@ export async function auditDistribution(
             '@huggingface/transformers',
             'Offline embedding package in default deployment',
           );
-        if (pkg.name?.startsWith('@hh/')) {
+        if (pkg.name?.startsWith('@hi-harness/')) {
           assert.ok(allowed.has(pkg.name), 'Unexpected workspace in deployment: ' + pkg.name);
           found.add(pkg.name);
         }

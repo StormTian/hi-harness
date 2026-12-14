@@ -1,6 +1,6 @@
 import { FeedbackToast } from '../../ui/result-toast.js';
 import type { ReactNode } from 'react';
-import type { ChannelPresentation } from '@hh/contracts';
+import type { ChannelPresentation } from '@hi-harness/contracts';
 import { Icon, type IconName } from '../../ui/components.js';
 import { LoadingSpinner } from '../../ui/loading.js';
 

@@ -4,7 +4,7 @@ import {
   type ConversationHistoryQuery,
   type JsonValue,
   type RequestContext,
-} from '@hh/contracts';
+} from '@hi-harness/contracts';
 import type { ToolService } from './api.js';
 
 const id = z.string().min(1).max(512);

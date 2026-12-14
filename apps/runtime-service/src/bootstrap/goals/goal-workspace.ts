@@ -1,6 +1,6 @@
-import type { JsonValue } from '@hh/contracts';
-import { observeGoalEffect, type GoalWorkspace } from '@hh/goals';
-import type { ToolService } from '@hh/tools';
+import type { JsonValue } from '@hi-harness/contracts';
+import { observeGoalEffect, type GoalWorkspace } from '@hi-harness/goals';
+import type { ToolService } from '@hi-harness/tools';
 
 /** Tools whose success changes what goal.md shows. */
 const changing = new Set([

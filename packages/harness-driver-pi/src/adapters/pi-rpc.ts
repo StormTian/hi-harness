@@ -195,7 +195,10 @@ export class PiRpc {
         typeof __dirname === 'string'
           ? join(__dirname, 'pi-extension.mjs')
           : fileURLToPath(
-              new URL('pi-extension.mjs', import.meta.resolve('@hh/harness-adapter/driver')),
+              new URL(
+                'pi-extension.mjs',
+                import.meta.resolve('@hi-harness/harness-adapter/driver'),
+              ),
             );
       const child = spawn(
         options.command ?? 'pi',

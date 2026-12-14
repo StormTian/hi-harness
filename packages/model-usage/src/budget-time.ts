@@ -1,4 +1,4 @@
-import { resolveTaskTime } from '@hh/contracts';
+import { resolveTaskTime } from '@hi-harness/contracts';
 
 const dayMs = 86_400_000;
 const formatters = new Map<string, Intl.DateTimeFormat>();

@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import test from 'node:test';
-import { PiDriver } from '@hh/harness-driver-pi';
+import { PiDriver } from '@hi-harness/harness-driver-pi';
 
 const peer = fileURLToPath(new URL('./fixtures/pi-rpc.mjs', import.meta.url));
 const model = {

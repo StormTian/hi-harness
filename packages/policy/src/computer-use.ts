@@ -1,6 +1,10 @@
 import { createHash } from 'node:crypto';
-import { ApplicationError, type ComputerUseAppGrant, type RequestContext } from '@hh/contracts';
-import type { StorageService } from '@hh/storage';
+import {
+  ApplicationError,
+  type ComputerUseAppGrant,
+  type RequestContext,
+} from '@hi-harness/contracts';
+import type { StorageService } from '@hi-harness/storage';
 
 export interface ComputerUseAccess {
   allowed(

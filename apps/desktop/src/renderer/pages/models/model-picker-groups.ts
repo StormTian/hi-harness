@@ -1,4 +1,4 @@
-import type { RuntimeModel } from '@hh/contracts';
+import type { RuntimeModel } from '@hi-harness/contracts';
 import { t } from '../../i18n/locale.js';
 import { modelKey, modelSourceLabel } from './model-catalog.js';
 

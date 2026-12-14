@@ -1,4 +1,4 @@
-# @hh/design-tokens
+# @hi-harness/design-tokens
 
 跨端颜色、字体、间距的语义规范；后续生成 CSS、Swift、Kotlin 资源。
 

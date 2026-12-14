@@ -1,5 +1,5 @@
 import { monitorEventLoopDelay } from 'node:perf_hooks';
-import type { RequestContext, RuntimeEvent } from '@hh/contracts';
+import type { RequestContext, RuntimeEvent } from '@hi-harness/contracts';
 import type { RuntimeServiceDependencies } from '../api.js';
 
 // Never await the monitoring process.

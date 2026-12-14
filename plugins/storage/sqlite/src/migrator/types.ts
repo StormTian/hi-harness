@@ -1,7 +1,7 @@
 import path from 'node:path';
-import type { DataScope } from '@hh/contracts';
-import { ApplicationError } from '@hh/contracts';
-import { readOptionalTextFile, writePrivateTextFile } from '@hh/fs';
+import type { DataScope } from '@hi-harness/contracts';
+import { ApplicationError } from '@hi-harness/contracts';
+import { readOptionalTextFile, writePrivateTextFile } from '@hi-harness/fs';
 
 export const SQLITE_V2_META_FILENAME = 'v2-meta.json';
 

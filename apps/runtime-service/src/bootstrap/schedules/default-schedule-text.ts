@@ -1,6 +1,6 @@
-import { ApplicationError, type RequestContext } from '@hh/contracts';
-import { createPromptService } from '@hh/prompts';
-import type { SchedulerService } from '@hh/scheduler';
+import { ApplicationError, type RequestContext } from '@hi-harness/contracts';
+import { createPromptService } from '@hi-harness/prompts';
+import type { SchedulerService } from '@hi-harness/scheduler';
 
 export type DisplayLanguage = 'en' | 'zh-CN';
 type GoalScope = { goalId: string; workspace: string };

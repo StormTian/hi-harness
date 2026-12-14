@@ -32,6 +32,17 @@ export interface ChatExtensionProjection {
   hints: { messageId: string; runId: string }[];
   hideSourceRuns: string[];
 }
+/** Summary of a memory injected into a Run's prompt, shown below Main replies. */
+export interface RecalledMemorySummary {
+  source: string;
+  /** Inspectable local wiki memory ID (without storage projection prefix) when available. */
+  memoryId?: string;
+  path?: string;
+  title?: string;
+  /** Local date (YYYY-MM-DD) when the remembered matter happened or was mentioned. */
+  occurredAt?: string;
+  excerpt: string;
+}
 /** 聊天页可展示的消息；由 Run 记录按 trigger 与 origin 规则派生。 */
 export interface ChatMessage {
   extension?: { pluginId: string; data: import('./common.js').JsonValue };
@@ -43,6 +54,7 @@ export interface ChatMessage {
   references?: import('./session-reference.js').MessageReference[];
   quote?: import('./message-quote.js').MessageQuote;
   eventReference?: import('./event.js').MessageEventReference;
+  recalledMemories?: RecalledMemorySummary[];
   runId?: string;
   createdAt: string;
   steering?: SteeringDelivery;
@@ -70,6 +82,10 @@ export interface ChatHistoryWindow {
   nativeCursor?: string;
   /** Read one history source when the native and durable timelines cannot be aligned. */
   source?: 'conversation' | 'native';
+}
+export interface ChatSendReceipt {
+  messageId: string;
+  steering?: import('./conversation.js').SteeringDelivery;
 }
 export interface ChatSnapshot {
   /** Data attached by installed conversation integrations, keyed by integration ID. */
@@ -182,6 +198,8 @@ export interface ConversationRun {
   tokenUsage?: import('./runtime.js').RuntimeTokenUsage;
   startedAt: string;
   endedAt?: string;
+  /** Memories injected into this Run's prompt. */
+  recalledMemories?: RecalledMemorySummary[];
   messages: RecordedMessage[];
 }
 export interface ConversationRunSummary {

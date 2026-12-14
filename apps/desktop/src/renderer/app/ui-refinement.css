@@ -684,11 +684,22 @@
   justify-self: start;
   min-width: 110px;
 }
-.plugin-group h2 {
+.plugin-group h2,
+.plugin-group > summary {
   margin: 0;
   padding-block: 12px 8px;
   font-size: 14px;
   font-weight: 600;
+}
+.plugin-group-title {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 8px;
+}
+.plugin-group-title small {
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 500;
 }
 .plugin-group .plugin-item {
   padding: 7px 0;

@@ -1,4 +1,4 @@
-# @hh/conversations
+# @hi-harness/conversations
 
 `ContextPack.backgroundBudgetStage` 随已编译请求冻结。当前 Run 仅在追加回执明确 accepted 时更新提醒档位；拒绝不推进，未知交付和上下文压缩清除基线。新 Run 重新判断，冻结请求重试复用原提醒。
 
@@ -20,7 +20,7 @@ Main/Goal 新产生的普通 final 保留原始 text，以 `displayText: ''` 隐
 
 `bindConversation(context, { profileId, nativeSessionId, nativeSessionVersion, title, conversationId?, cwd? })` 持久关联产品会话与原生引用，只写业务绑定和元数据，不恢复原生上下文、不创建原生会话或派发 Run。实际续聊由 Adapter 的 `continueConversation` 执行；跨 provider 时先调用 `planContinuation`，Runtime 显式执行 continue / fork 并保存来源。
 
-`createRuntimeConversationService({ storage, runtimes, context?, authorizeDispatch? })` 返回 `{ conversations, chat, execution, close }`。conversations 是上述队列，chat 是 release 桌面接口的投影；二者共用消息、Run 和队列，不创建第二个调度器。execution 桥接 @hh/execution 与 RuntimeHost，保存原生 Session、Run 消息、工具过程和审批事件。Run 的 RecordedMessage.seq 在 Conversation 内递增。
+`createRuntimeConversationService({ storage, runtimes, context?, authorizeDispatch? })` 返回 `{ conversations, chat, execution, close }`。conversations 是上述队列，chat 是 release 桌面接口的投影；二者共用消息、Run 和队列，不创建第二个调度器。execution 桥接 @hi-harness/execution 与 RuntimeHost，保存原生 Session、Run 消息、工具过程和审批事件。Run 的 RecordedMessage.seq 在 Conversation 内递增。
 
 派发时从队列的真实 trigger 冻结 ContextPack.runTrigger，并覆盖编译器同名字段；普通直聊缺省为本条用户消息的 human 来源。该元信息供运行中的工具取得原 Run 触发者，不取决于正文、暂存消息或后来的追加输入，也不参与原生 Session 配置指纹。
 
@@ -45,6 +45,8 @@ After a restart, an unfinished user turn first checks the original run. If the r
 事件交付保留完整材料，不应用普通文本消息的 32K 输入上限；来源权限及 Event 入站校验仍由事件链路负责。交付不改变原 Run 的身份、工具或配置；追加要求需通过原主体、scope 和委托校验，消息保留人类、事件或会话来源。原生已接纳不等于模型已经消费。原生调用在事务和执行 lane 外完成，避免跨会话工具汇报持锁等待。历史 Work / steering / external 记录保持原语义；相同旧命令重投返回原回执，不因升级重新交付。新增交付字段可缺省，不增加 SQLite 表结构或批量重写历史；降级至旧程序的执行语义不作保证。
 
 `chat.steer(context, { conversationId, runId, clientMessageId, text })` 校验原会话、执行及主体，经 Execution 公共入口追加要求。消息先持久保存 unknown，再按真实回执更新；重复键只返回原记录，内容或 Run 不一致拒绝。返回 ChatSnapshot，消息的 steering 保留原 Run 与 receipt；不创建 Turn、不排队或重新派发，执行已结束返回 conflict。message.updated 沿现有游标同步；重启后的未确认追加保持 unknown。相关回归见[steering-idempotency.integration.test.mjs](../../tests/conversations/steering-idempotency.integration.test.mjs)。
+
+`chat.append` 复用同一次消息交付。调用方可请求 `receipt`，只读该条消息的持久化 ID 和追加回执，省去会话投影。
 
 调度器从已提交状态维护待处理会话集合，只轮询未结清且未阻塞的会话；空闲 Agent 不读取历史。入队、取消、核对和回执提交后更新集合，重启由 resume 从持久状态重建，暂停 Goal 的排队工作仍检查恢复条件。只读查询不做整份状态的序列化比对；写入仍使用原事务和 revision 校验。
 
@@ -84,7 +86,7 @@ ChatService.goalConversation 在调用方校验 Goal 归属后读取或创建其
 
 ChatSnapshot 保留 queued，区分等待派发与实际执行；暂停目标的自动任务排队时可接收人工消息，人工轮沿现有队列规则执行，实际在途工作仍串行。
 
-PA 插件推送走 appendExternalMessage 的幂等/同步链；Storage 和 Prompt 拦截在宿主装配，Conversations 不反向依赖 PluginHost。`@hh/conversations/debug` 仅为 Echo fixture。执行详情和未结清轮次的冻结请求各自独立存储（conversation-run-details、conversation-work-requests）；轮次结清即删除冻结请求，只保留指纹和冻结时的绑定，用于迟到回执与过期绑定校验，见 [ADR](../../docs/adr/proposed/20261105-conversation-work-requests.md)。
+PA 插件推送走 appendExternalMessage 的幂等/同步链；Storage 和 Prompt 拦截在宿主装配，Conversations 不反向依赖 PluginHost。`@hi-harness/conversations/debug` 仅为 Echo fixture。执行详情和未结清轮次的冻结请求各自独立存储（conversation-run-details、conversation-work-requests）；轮次结清即删除冻结请求，只保留指纹和冻结时的绑定，用于迟到回执与过期绑定校验，见 [ADR](../../docs/adr/proposed/20261105-conversation-work-requests.md)。
 
 公开 API 与依赖见 api.ts / chat-api.ts / ports.ts；[HTTP/WS 协议](../../docs/api/gateway-conversations-mvp.md)。相关回归见[conversation-gateway.integration.test.mjs](../../tests/conversations/conversation-gateway.integration.test.mjs)、[conversation-runtime.integration.test.mjs](../../tests/conversations/conversation-runtime.integration.test.mjs)、[release-data-migration.integration.test.mjs](../../tests/storage/release-data-migration.integration.test.mjs)。
 

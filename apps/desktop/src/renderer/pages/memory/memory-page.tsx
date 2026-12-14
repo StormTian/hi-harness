@@ -11,7 +11,7 @@ import { Tabs } from '@heroui/react/tabs';
 import { TextArea } from '@heroui/react/textarea';
 import { ToggleButton } from '@heroui/react/toggle-button';
 import { ToggleButtonGroup } from '@heroui/react/toggle-button-group';
-import type { MemoryEntry, MemoryEntryCard, MemoryEntryInput } from '@hh/client-sdk';
+import type { MemoryEntry, MemoryEntryCard, MemoryEntryInput } from '@hi-harness/client-sdk';
 import { client } from '../../host/chat-client.js';
 import { HeroUIControlIcon, Icon, IconButton } from '../../ui/components.js';
 import { MemoryPanel } from './memory-panel.js';
@@ -67,7 +67,7 @@ type SearchMode = (typeof searchModes)[number]['value'];
 type MemoryFields = Pick<MemoryEntryInput, 'type' | 'title' | 'content'>;
 
 /** showModal 弹窗外壳：打开时聚焦、Esc 关闭、关闭后还原焦点。 */
-function MemoryDialog({
+export function MemoryDialog({
   className,
   label,
   trigger,
@@ -617,7 +617,7 @@ function MemoryEntries() {
   );
 }
 
-function MemoryDetail({
+export function MemoryDetail({
   entry,
   onClose,
   onChanged,

@@ -1,7 +1,7 @@
-import { observePreparation, observePreparationSync } from '@hh/observability';
+import { observePreparation, observePreparationSync } from '@hi-harness/observability';
 import path from 'node:path';
-import { localFileRevision, publishPrivateTextSnapshot } from '@hh/fs';
-import type { AgentDefinition, ConversationRun, MessageContent } from '@hh/contracts';
+import { localFileRevision, publishPrivateTextSnapshot } from '@hi-harness/fs';
+import type { AgentDefinition, ConversationRun, MessageContent } from '@hi-harness/contracts';
 
 /** Character budget of the history restored into a new native session. */
 export const restoredHistoryMaxChars = 64_000;

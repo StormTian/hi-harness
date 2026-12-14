@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { Readable } from 'node:stream';
 import test from 'node:test';
-import { PrivateTempDirectoryError } from '@hh/fs';
+import { PrivateTempDirectoryError } from '@hi-harness/fs';
 import { ApiErrorFilter, publicError } from '../dist/http.js';
 import { createApplicationHandler } from '../dist/routes.js';
 

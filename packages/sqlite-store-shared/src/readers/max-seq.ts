@@ -1,5 +1,5 @@
 import type { DatabaseSync } from 'node:sqlite';
-import type { MonotonicSequenceEntityType } from '@hh/storage';
+import type { MonotonicSequenceEntityType } from '@hi-harness/storage';
 
 function readSqliteSequenceValue(db: DatabaseSync, tableName: string): number {
   const hasSeqTable = db

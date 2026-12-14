@@ -1,7 +1,7 @@
 import type { DatabaseSync } from 'node:sqlite';
-import { assertDataScope } from '@hh/contracts';
-import type { SqliteStorageOptions } from '@hh/storage';
-import { createLogger } from '@hh/observability';
+import { assertDataScope } from '@hi-harness/contracts';
+import type { SqliteStorageOptions } from '@hi-harness/storage';
+import { createLogger } from '@hi-harness/observability';
 
 /** Runs inside migrate's transaction; ambiguous legacy ownership aborts without changing data. */
 export const agentScopeMigration = {

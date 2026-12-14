@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { dataScopeKey, type DataScope } from '@hh/contracts';
+import { dataScopeKey, type DataScope } from '@hi-harness/contracts';
 import type { EntityScope, LogicalMutationBatch } from './mutations.js';
 import { parseStreamKey } from './stream-key.js';
 

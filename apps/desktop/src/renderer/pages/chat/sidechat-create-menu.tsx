@@ -5,12 +5,12 @@ import { t } from '../../i18n/locale.js';
 
 export function SidechatCreateMenu({
   disabled,
-  chatDisabled,
+  folderDisabled,
   onCreateChat,
   onCreateFolder,
 }: {
   disabled: boolean;
-  chatDisabled: boolean;
+  folderDisabled: boolean;
   onCreateChat(anchor: HTMLButtonElement): void;
   onCreateFolder(anchor: HTMLButtonElement): void;
 }) {
@@ -28,6 +28,7 @@ export function SidechatCreateMenu({
     focusOnOpen.current = undefined;
     setMode(undefined);
   }
+
   function leave(event: PointerEvent<HTMLElement>) {
     if (event.pointerType !== 'mouse' || mode !== 'hover') return;
     cancelClose();
@@ -36,11 +37,13 @@ export function SidechatCreateMenu({
       setMode((current) => (current === 'hover' ? undefined : current));
     }, 200);
   }
+
   function items() {
     return Array.from(
       content.current?.querySelectorAll<HTMLButtonElement>('button[role="menuitem"]:enabled') ?? [],
     );
   }
+
   function openManually(focus?: 'first' | 'last') {
     cancelClose();
     if (focus) {
@@ -52,6 +55,7 @@ export function SidechatCreateMenu({
     }
     setMode('manual');
   }
+
   function onMenuKeyDown(event: KeyboardEvent<HTMLDivElement>) {
     if (event.key === 'Tab') {
       trigger.current?.focus({ preventScroll: true });
@@ -71,6 +75,7 @@ export function SidechatCreateMenu({
           : (index + (event.key === 'ArrowDown' ? 1 : -1) + options.length) % options.length;
     options[next]?.focus();
   }
+
   function choose(action: (anchor: HTMLButtonElement) => void) {
     const anchor = trigger.current;
     if (!anchor) return;
@@ -80,6 +85,7 @@ export function SidechatCreateMenu({
   }
 
   useEffect(() => () => clearTimeout(closing.current), []);
+
   return (
     <Popover.Root
       open={open}
@@ -148,21 +154,15 @@ export function SidechatCreateMenu({
           }}
           onKeyDown={onMenuKeyDown}
         >
-          {!chatDisabled && (
-            <button
-              type="button"
-              role="menuitem"
-              tabIndex={-1}
-              onClick={() => choose(onCreateChat)}
-            >
-              <Icon name="chat" />
-              {t('desktop.sidechats.newChat')}
-            </button>
-          )}
+          <button type="button" role="menuitem" tabIndex={-1} onClick={() => choose(onCreateChat)}>
+            <Icon name="chat" />
+            {t('desktop.sidechats.newChat')}
+          </button>
           <button
             type="button"
             role="menuitem"
             tabIndex={-1}
+            disabled={folderDisabled}
             onClick={() => choose(onCreateFolder)}
           >
             <Icon name="folder" />

@@ -1,5 +1,5 @@
-import { ApplicationError, type JsonValue, type RequestContext } from '@hh/contracts';
-import { generatedMemoryIdPrefix, generatedMemorySourceKind } from '@hh/memory/generation';
+import { ApplicationError, type JsonValue, type RequestContext } from '@hi-harness/contracts';
+import { generatedMemoryIdPrefix, generatedMemorySourceKind } from '@hi-harness/memory/generation';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import type { GatewayServices } from './ports.js';
 

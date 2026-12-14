@@ -1,6 +1,6 @@
 import { mediaServices, type MediaKind, type MediaService } from './media-providers.js';
 import type { PluginUiModule } from './browser.js';
-import type { JsonValue } from '@hh/contracts';
+import type { JsonValue } from '@hi-harness/contracts';
 
 // Match the existing 24px outline microphone and playback controls.
 const mediaIcons = {

@@ -18,7 +18,7 @@ import type {
   MessageReference,
   PreparedSessionReference,
   SessionReferenceSource,
-} from '@hh/contracts';
+} from '@hi-harness/contracts';
 import { Icon } from '../../../ui/components.js';
 import { ReferencePreview } from './reference-preview.js';
 import { SessionReferenceLibrary } from './session-reference-library.js';

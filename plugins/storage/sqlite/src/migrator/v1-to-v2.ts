@@ -5,14 +5,15 @@ import {
   assertAccountScope,
   assertDataScope,
   type DataScope,
-} from '@hh/contracts';
-import { getLocalFileSizeBytes, isLocalRegularFile, removePrivateFile } from '@hh/fs';
+} from '@hi-harness/contracts';
+import { getLocalFileSizeBytes, isLocalRegularFile, removePrivateFile } from '@hi-harness/fs';
 import {
   applySqliteV1Migrations,
   assertSqlIdentifier,
   PA_EVENTS_INDEX_STATEMENTS,
   PA_EVENTS_TABLES_SQL,
   PA_MAIN_INDEX_STATEMENTS,
+  PA_MAIN_RUNTIME_INDEX_STATEMENTS,
   PA_MAIN_TABLES_SQL,
   PA_MEMORY_INDEX_STATEMENTS,
   PA_MEMORY_TABLES_SQL,
@@ -20,7 +21,7 @@ import {
   SHARED_TABLES_SQL,
   SQLITE_V1_LATEST_SCHEMA_VERSION,
   SQLITE_V2_SCHEMA_VERSION,
-} from '@hh/sqlite-store-shared';
+} from '@hi-harness/sqlite-store-shared';
 import { computeAgentDirName } from '../layout.js';
 import {
   advanceSqliteSequence,
@@ -1820,7 +1821,7 @@ export async function migrateSqliteV1ToV2(
 
               await buildDeferredIndexes({
                 db: mainDb,
-                statements: PA_MAIN_INDEX_STATEMENTS,
+                statements: [...PA_MAIN_INDEX_STATEMENTS, ...PA_MAIN_RUNTIME_INDEX_STATEMENTS],
                 label: mainLabel,
                 progress: progressTracker,
               });

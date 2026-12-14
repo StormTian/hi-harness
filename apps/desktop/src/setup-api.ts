@@ -1,6 +1,6 @@
-import type { createChatClient } from '@hh/client-sdk';
+import type { createChatClient } from '@hi-harness/client-sdk';
 import type { ComponentType, ReactNode } from 'react';
-import type { ChatSnapshot, ChannelConnectionView } from '@hh/contracts';
+import type { ChatSnapshot, ChannelConnectionView } from '@hi-harness/contracts';
 export interface CliState {
   status:
     | { state: 'notInstalled' | 'unknown' }

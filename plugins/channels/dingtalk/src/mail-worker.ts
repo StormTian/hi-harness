@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto';
-import { ChannelError, type Event } from '@hh/contracts';
-import { serveChannelWorker } from '@hh/plugin-sdk/channel-worker';
+import { ChannelError, type Event } from '@hi-harness/contracts';
+import { serveChannelWorker } from '@hi-harness/plugin-sdk/channel-worker';
 import { mailCheckpoint, type searchMail } from './mail.js';
 
 serveChannelWorker(async (input, run) => {

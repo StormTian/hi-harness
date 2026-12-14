@@ -8,7 +8,7 @@ import type {
   MessageView,
   Page,
   TurnView,
-} from '@hh/contracts';
+} from '@hi-harness/contracts';
 
 import {
   createSyncConnection,
@@ -41,7 +41,18 @@ export function createGatewayClient(configuration: GatewayClientOptions) {
   if (!['http:', 'https:'].includes(base.protocol) || base.username || base.password)
     throw new Error('Expected HTTP service URL');
   const baseUrl = base.origin;
-  async function request<T>(method: 'GET' | 'POST', path: string, body?: unknown): Promise<T> {
+  async function request<T>(
+    method: 'GET' | 'POST',
+    path: string,
+    body?: unknown,
+    signal = AbortSignal.timeout(
+      path === '/v1/plugins/install' ||
+        path === '/v1/plugins/update' ||
+        path === '/v1/plugins/uninstall'
+        ? 1_900_000
+        : 15_000,
+    ),
+  ): Promise<T> {
     if (!path.startsWith('/v1/') && path !== '/healthz')
       throw new Error('Only product API paths are supported');
     const response = await fetch(baseUrl + path, {
@@ -52,24 +63,20 @@ export function createGatewayClient(configuration: GatewayClientOptions) {
         ...(body === undefined ? {} : { 'Content-Type': 'application/json' }),
       },
       ...(body === undefined ? {} : { body: JSON.stringify(body) }),
-      signal: AbortSignal.timeout(
-        path === '/v1/plugins/install' ||
-          path === '/v1/plugins/update' ||
-          path === '/v1/plugins/uninstall'
-          ? 1_900_000
-          : 15_000,
-      ),
+      signal,
     });
     const result = (await response.json()) as {
-      error?: { code?: string; message?: string; requestId?: string };
+      error?: string | { code?: string; message?: string; requestId?: string };
     };
-    if (!response.ok)
+    if (!response.ok) {
+      const error = typeof result.error === 'string' ? { code: result.error } : result.error;
       throw new GatewayClientError(
         response.status,
-        result.error?.code ?? 'http_error',
-        result.error?.message ?? 'Request failed',
-        result.error?.requestId ?? '',
+        error?.code ?? 'http_error',
+        error?.message ?? 'Request failed',
+        error?.requestId ?? '',
       );
+    }
     return result as T;
   }
   return {

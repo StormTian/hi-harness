@@ -1,4 +1,4 @@
-import type { ShellEnvironment } from '@hh/harness-adapter/driver';
+import type { ShellEnvironment } from '@hi-harness/harness-adapter/driver';
 
 export interface AntigravityOptions {
   cwd: string;

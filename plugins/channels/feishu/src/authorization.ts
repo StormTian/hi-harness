@@ -6,9 +6,9 @@ import {
   type AuthorizationFlow,
   type AuthorizationStatus,
   type RequestContext,
-} from '@hh/contracts';
-import { createAccountSecretStore, createFileSecretStore } from '@hh/credentials';
-import type { ChannelAuthorization } from '@hh/plugin-sdk';
+} from '@hi-harness/contracts';
+import { createAccountSecretStore, createFileSecretStore } from '@hi-harness/credentials';
+import type { ChannelAuthorization } from '@hi-harness/plugin-sdk';
 import {
   FeishuAppSecretMissing,
   noticeKey,

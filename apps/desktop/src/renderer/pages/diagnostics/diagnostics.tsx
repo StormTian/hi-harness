@@ -2,7 +2,7 @@ import { FeedbackToast } from '../../ui/result-toast.js';
 import { desktopBridge, installedWindows, windowsRequest } from '../../host/desktop-bridge.js';
 import { t } from '../../i18n/locale.js';
 import { useEffect, useState } from 'react';
-import type { DiagnosticUploadStatus } from '@hh/contracts';
+import type { DiagnosticUploadStatus } from '@hi-harness/contracts';
 import { IconButton, Drawer } from '../../ui/components.js';
 import { desktopIdentity } from '../../host/account-client.js';
 import { client } from '../../host/chat-client.js';

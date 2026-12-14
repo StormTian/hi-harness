@@ -12,7 +12,7 @@ import type {
   JsonValue,
   PluginHttpRequest,
   PluginHttpResponse,
-} from '@hh/contracts';
+} from '@hi-harness/contracts';
 import type { ChannelPluginDefinition } from './api.js';
 
 /** Authorization protocol belongs to the channel; the host only coordinates completion. */
@@ -23,7 +23,7 @@ export interface ChannelAuthorization {
   choices?(
     context: RequestContext,
   ): Promise<
-    Extract<import('@hh/contracts').ChannelConnectResult, { status: 'choose' }> | undefined
+    Extract<import('@hi-harness/contracts').ChannelConnectResult, { status: 'choose' }> | undefined
   >;
   begin(context: RequestContext, signal: AbortSignal): Promise<AuthorizationFlow>;
   status(context: RequestContext, flowId: string): Promise<AuthorizationStatus>;

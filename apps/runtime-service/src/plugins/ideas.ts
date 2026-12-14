@@ -1,7 +1,7 @@
 import { z } from 'zod';
-import { ApplicationError, type IdeaDefinition } from '@hh/contracts';
-import { createPromptService } from '@hh/prompts';
-import type { PluginRegistration } from '@hh/plugin-sdk';
+import { ApplicationError, type IdeaDefinition } from '@hi-harness/contracts';
+import { createPromptService } from '@hi-harness/prompts';
+import type { PluginRegistration } from '@hi-harness/plugin-sdk';
 
 type BuiltInIdeaSpec = {
   definition: IdeaDefinition;

@@ -5,7 +5,7 @@ import {
   type ChannelErrorCode,
   type ChannelSyncContext,
   type ChannelSyncStatus,
-} from '@hh/contracts';
+} from '@hi-harness/contracts';
 
 type Failure = { message: string; code?: ChannelErrorCode; syntax?: true };
 type Message =

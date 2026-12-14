@@ -1,6 +1,6 @@
-import type { ReplyStyle } from '@hh/contracts';
-import { createLogger } from '@hh/observability';
-import { renderReplyStyle } from '@hh/prompts';
+import type { ReplyStyle } from '@hi-harness/contracts';
+import { createLogger } from '@hi-harness/observability';
+import { renderReplyStyle } from '@hi-harness/prompts';
 
 const log = createLogger('runtime-service');
 

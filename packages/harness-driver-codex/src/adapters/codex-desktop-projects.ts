@@ -1,7 +1,7 @@
 import { constants } from 'node:fs';
 import { open } from 'node:fs/promises';
 import { join } from 'node:path';
-import type { WorkspaceDesktopProjects } from '@hh/harness-adapter/driver';
+import type { WorkspaceDesktopProjects } from '@hi-harness/harness-adapter/driver';
 import { z } from 'zod';
 
 const stateSchema = z.object({

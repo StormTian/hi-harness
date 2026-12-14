@@ -1,4 +1,4 @@
-# @hh/distribution-public
+# @hi-harness/distribution-public
 
 hi harness 通过 `package.json` 的 `hhDesktopAnalytics` 选择[桌面埋点适配器](src/desktop-analytics.ts)和欧盟接收地址，适配器向 [Mixpanel 插件](../../plugins/observability/mixpanel/README.md)传入项目令牌。插件只在构建桌面前端时引入，独立 Runtime 无需安装该 SDK。
 
@@ -16,4 +16,4 @@ hi harness 选择插件包、构建安装清单，并启动通用 Runtime Servic
 
 通用 JEV 协议和默认小嗨形象随应用发布。登录表单根据已安装提供方声明的独占策略展示邮箱切换入口；默认使用邮箱。
 
-本仓提供 @hh/memory-access 的后端接口与工具适配，供发行按需接入。默认插件清单保持独立。
+本仓提供 @hi-harness/memory-access 的后端接口与工具适配，供发行按需接入。默认插件清单保持独立。

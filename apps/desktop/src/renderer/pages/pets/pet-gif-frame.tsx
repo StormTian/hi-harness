@@ -1,5 +1,5 @@
 import { useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from 'react';
-import type { PetCatalogItem } from '@hh/contracts';
+import type { PetCatalogItem } from '@hi-harness/contracts';
 import { decodePetGif } from './pet-gif.js';
 
 const previews = new WeakMap<PetCatalogItem, Map<string, Promise<ImageData[]>>>();

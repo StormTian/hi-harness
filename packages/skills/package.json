@@ -1,5 +1,5 @@
 {
-  "name": "@hh/skills",
+  "name": "@hi-harness/skills",
   "version": "0.0.0",
   "private": true,
   "type": "module",
@@ -18,8 +18,8 @@
     "typecheck": "tsc --build --pretty false"
   },
   "dependencies": {
-    "@hh/observability": "workspace:*",
-    "@hh/fs": "workspace:*",
+    "@hi-harness/observability": "workspace:*",
+    "@hi-harness/fs": "workspace:*",
     "yaml": "2.9.1"
   },
   "devDependencies": {

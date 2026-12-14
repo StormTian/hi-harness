@@ -1,5 +1,5 @@
 {
-  "name": "@hh/website",
+  "name": "@hi-harness/website",
   "version": "0.0.0",
   "private": true,
   "type": "module",
@@ -17,7 +17,7 @@
     "typecheck": "tsc --build --pretty false"
   },
   "dependencies": {
-    "@hh/client-sdk": "workspace:*",
-    "@hh/contracts": "workspace:*"
+    "@hi-harness/client-sdk": "workspace:*",
+    "@hi-harness/contracts": "workspace:*"
   }
 }

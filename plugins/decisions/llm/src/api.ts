@@ -1,4 +1,4 @@
-import type { DecisionHttpConfig } from '@hh/plugin-sdk';
+import type { DecisionHttpConfig } from '@hi-harness/plugin-sdk';
 
 export interface LlmDecisionConfig extends DecisionHttpConfig {
   model: string;

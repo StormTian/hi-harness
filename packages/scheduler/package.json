@@ -1,5 +1,5 @@
 {
-  "name": "@hh/scheduler",
+  "name": "@hi-harness/scheduler",
   "version": "0.0.0",
   "private": true,
   "type": "module",
@@ -17,9 +17,9 @@
     "typecheck": "tsc --build --pretty false"
   },
   "dependencies": {
-    "@hh/contracts": "workspace:*",
-    "@hh/observability": "workspace:*",
-    "@hh/storage": "workspace:*",
+    "@hi-harness/contracts": "workspace:*",
+    "@hi-harness/observability": "workspace:*",
+    "@hi-harness/storage": "workspace:*",
     "cron-parser": "5.10.3"
   },
   "devDependencies": {

@@ -17,7 +17,7 @@ import type {
   RuntimeModel,
   RuntimeModelSelection,
   SaveEventProcessingSettings,
-} from '@hh/contracts';
+} from '@hi-harness/contracts';
 import { client } from '../../host/chat-client.js';
 import {
   ConnectionsPanel,

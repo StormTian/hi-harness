@@ -1,7 +1,7 @@
-import { singleApplication } from '@hh/plugin-sdk';
+import { singleApplication } from '@hi-harness/plugin-sdk';
 import { z } from 'zod';
 import { randomUUID } from 'node:crypto';
-import type { ChannelPluginFactory } from '@hh/plugin-sdk';
+import type { ChannelPluginFactory } from '@hi-harness/plugin-sdk';
 import { createMacosChannel } from './channel.js';
 
 const schema = z.strictObject({

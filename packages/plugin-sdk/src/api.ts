@@ -25,8 +25,8 @@ import type {
   ToolService,
   ChannelDelivery,
   ChannelDeliveryReceipt,
-} from '@hh/contracts';
-import type { StorageFormatRegistration, StorageService, StoredRecord } from '@hh/storage';
+} from '@hi-harness/contracts';
+import type { StorageFormatRegistration, StorageService, StoredRecord } from '@hi-harness/storage';
 
 /** Progress event reported during an encapsulated offline storage migration. */
 export interface StorageMigrationProgressEvent {
@@ -47,7 +47,7 @@ export interface StorageV1ToV2MigrationRequest {
   /** Stable OS file identity (`dev:ino`) of the source SQLite v1 file recorded into `v2-meta.json`. */
   readonly sourceFileKey?: string;
   /** Explicit legacy ownership scope required only when auto-upgrading pre-v4 v1 databases. */
-  readonly legacyScope?: import('@hh/contracts').DataScope;
+  readonly legacyScope?: import('@hi-harness/contracts').DataScope;
   /** Explicit legacy workspace ID required only when auto-upgrading pre-v4 v1 databases. */
   readonly legacyWorkspaceId?: string;
   /** Whether anomalous legacy rows (orphan FKs/FTS, invalid scopes) are quarantined (default true). */
@@ -136,7 +136,7 @@ export interface StorageInterceptor {
 }
 export interface PluginNotifications {
   message: MessageView;
-  conversation: import('@hh/contracts').ConversationChange;
+  conversation: import('@hi-harness/contracts').ConversationChange;
   event: Event;
 }
 export interface PluginHostContext {
@@ -178,13 +178,13 @@ export interface PluginHostContext {
   events: { get(id: string): Promise<Event | null> };
   ideas: {
     register(
-      definition: import('@hh/contracts').IdeaDefinition,
+      definition: import('@hi-harness/contracts').IdeaDefinition,
       prepare: (
         context: RequestContext,
         selection: JsonValue,
         signal: AbortSignal,
-        locale: import('@hh/contracts').IdeaLocale,
-      ) => Promise<import('@hh/contracts').IdeaPreparation>,
+        locale: import('@hi-harness/contracts').IdeaLocale,
+      ) => Promise<import('@hi-harness/contracts').IdeaPreparation>,
     ): void;
   };
   http: {
@@ -268,13 +268,13 @@ export interface ChannelPluginDefinition extends PluginDefinition<ChannelAdapter
 /** Provider-specific configuration parsing and construction belong to the provider package. */
 export interface DecisionProviderPlugin {
   manifest: PluginManifest & { kind: 'decision' };
-  desktop?: Omit<import('@hh/contracts').DesktopDecisionContribution, 'providerId'>;
+  desktop?: Omit<import('@hi-harness/contracts').DesktopDecisionContribution, 'providerId'>;
   listModels?(endpoint: string): Promise<string[]>;
   parseConfig(value: unknown): Readonly<Record<string, JsonValue | undefined>>;
   create(config: Readonly<Record<string, JsonValue | undefined>>): DecisionProvider;
 }
 
-export type { DesktopDecisionContribution } from '@hh/contracts';
+export type { DesktopDecisionContribution } from '@hi-harness/contracts';
 export interface PackageChannel extends ChannelPluginDefinition {
   presentation: ChannelPresentation;
   authorization?: import('./channel-deployment.js').ChannelAuthorization;
@@ -316,15 +316,15 @@ export interface PluginHost {
     context: RequestContext,
     spec: string,
     allow?: readonly string[],
-  ): Promise<import('@hh/contracts').PluginInstallation>;
+  ): Promise<import('@hi-harness/contracts').PluginInstallation>;
   update(
     context: RequestContext,
-    options: import('@hh/contracts').PluginUpdateOptions,
-  ): Promise<import('@hh/contracts').PluginUpdateResult[]>;
+    options: import('@hi-harness/contracts').PluginUpdateOptions,
+  ): Promise<import('@hi-harness/contracts').PluginUpdateResult[]>;
   uninstall(
     context: RequestContext,
     target: string,
-  ): Promise<import('@hh/contracts').PluginUninstallResult>;
+  ): Promise<import('@hi-harness/contracts').PluginUninstallResult>;
   register(registration: PluginRegistration): void;
   initialize(context: RequestContext): Promise<void>;
   list(context: RequestContext): Promise<readonly PluginView[]>;
@@ -337,8 +337,8 @@ export interface PluginHost {
   disable(context: RequestContext, pluginId: string): Promise<PluginView>;
   ui(
     context: RequestContext,
-    platform: import('@hh/contracts').PluginPlatform,
-  ): Promise<import('@hh/contracts').PluginUiSnapshot>;
+    platform: import('@hi-harness/contracts').PluginPlatform,
+  ): Promise<import('@hi-harness/contracts').PluginUiSnapshot>;
   asset(
     context: RequestContext,
     pluginId: string,
@@ -351,13 +351,13 @@ export interface PluginHost {
     pluginId: string,
     ideaId: string,
     input: unknown,
-  ): Promise<import('@hh/contracts').IdeaStartResult>;
+  ): Promise<import('@hi-harness/contracts').IdeaStartResult>;
   ideaStatus(
     context: RequestContext,
     pluginId: string,
     ideaId: string,
     input: unknown,
-  ): Promise<import('@hh/contracts').IdeaStatus[]>;
+  ): Promise<import('@hi-harness/contracts').IdeaStatus[]>;
   handleHttp(
     context: RequestContext,
     pluginId: string,
@@ -373,25 +373,25 @@ export interface PluginHost {
 /** Account-authenticated model access. Distribution supplies trusted providers; no client credentials. */
 export interface AccountModelProvider {
   /** Optional protocol for tool-free host inference, independent of native Harness support. */
-  inferenceProtocol?: import('@hh/contracts').RuntimeModelProtocol;
+  inferenceProtocol?: import('@hi-harness/contracts').RuntimeModelProtocol;
   /** Explicitly integrated Harness/protocol pairs, supplied by the distribution plugin. */
   runtimes: Partial<
     Record<
-      import('@hh/contracts').RuntimeKind,
-      readonly import('@hh/contracts').RuntimeModelProtocol[]
+      import('@hi-harness/contracts').RuntimeKind,
+      readonly import('@hi-harness/contracts').RuntimeModelProtocol[]
     >
   >;
   id: string;
   name: string;
   models(
     context: RequestContext,
-    protocol?: import('@hh/contracts').RuntimeModelProtocol,
-  ): Promise<readonly import('@hh/contracts').RuntimeModel[]>;
+    protocol?: import('@hi-harness/contracts').RuntimeModelProtocol,
+  ): Promise<readonly import('@hi-harness/contracts').RuntimeModel[]>;
   forward(
     context: RequestContext,
     input: {
       model: string;
-      protocol: import('@hh/contracts').RuntimeModelProtocol;
+      protocol: import('@hi-harness/contracts').RuntimeModelProtocol;
       conversationId: string;
       runId: string;
       /** Trusted host purpose for upstream observation; never used to grant access. */

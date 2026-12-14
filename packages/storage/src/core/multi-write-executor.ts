@@ -1,4 +1,4 @@
-import { ApplicationError } from '@hh/contracts';
+import { ApplicationError } from '@hi-harness/contracts';
 import type { DrainPeersOptions, DrainResult, HybridPeerQueue } from './hybrid-peer-queue.js';
 import type { MonotonicIdAllocator } from './monotonic-id.js';
 import { cloneMutationBatch, type LogicalMutationBatch } from './mutations.js';

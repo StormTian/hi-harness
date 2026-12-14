@@ -9,8 +9,8 @@ import {
   listDirectories,
   installPrivateDirectory,
   hashLocalFile,
-} from '@hh/fs';
-import type { DataScope, PluginHttpRequest, PluginHttpResponse } from '@hh/contracts';
+} from '@hi-harness/fs';
+import type { DataScope, PluginHttpRequest, PluginHttpResponse } from '@hi-harness/contracts';
 import { z } from 'zod';
 
 const statusTimeout = 40_000;
@@ -382,8 +382,6 @@ export function desktopDingTalkAccounts(directory: string) {
             cli = await findDws(directory, env, signal);
             if (!cli) throw new Error('dingtalk_install_failed');
           } catch (error) {
-            if (cancel.signal.aborted && !closing.signal.aborted)
-              return { body: { accounts: [], authenticated: false, cancelled: true } };
             const timeout = error instanceof Error && error.message === 'dingtalk_download_timeout';
             return { body: { error: timeout ? error.message : 'dingtalk_install_failed' } };
           } finally {
@@ -450,8 +448,6 @@ export function desktopDingTalkAccounts(directory: string) {
           if (!after.authenticated) throw new Error('dingtalk_login_failed');
           return { body: after };
         } catch (error) {
-          if (cancel.signal.aborted && !closing.signal.aborted)
-            return { body: await snapshot(cli, env, session, closing.signal) };
           const message = error instanceof Error ? error.message : '';
           return {
             body: {
@@ -483,14 +479,10 @@ export function desktopDingTalkAccounts(directory: string) {
       };
       attempts.set(session, attempt);
       attempt.task = result
-        .then(
-          (response) => {
-            attempt.response = response;
-          },
-          () => {
-            attempt.response = { body: { error: 'dingtalk_status_failed' } };
-          },
-        )
+        .catch((): PluginHttpResponse => ({ body: { error: 'dingtalk_status_failed' } }))
+        .then((response) => {
+          attempt.response = cancel.signal.aborted ? { body: { cancelled: true } } : response;
+        })
         .finally(() => {
           setTimeout(() => {
             if (attempts.get(session) === attempt) attempts.delete(session);

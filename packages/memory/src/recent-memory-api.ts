@@ -8,7 +8,7 @@ import type {
   RecentMessageHit,
   RecentMessageReceipt,
   RecentWindowClaim,
-} from '@hh/contracts';
+} from '@hi-harness/contracts';
 
 export type IndexedRecentMessageChange =
   | (Extract<RecentMessageChange, { op: 'upsert' }> & { searchText: string })

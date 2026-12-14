@@ -3,9 +3,9 @@ import {
   type MemoryRecallItem,
   type RequestContext,
   type JsonValue,
-} from '@hh/contracts';
-import { tokenizeMemoryText } from '@hh/memory';
-import type { PlannedMemoryStore } from '@hh/storage';
+} from '@hi-harness/contracts';
+import { tokenizeMemoryText } from '@hi-harness/memory';
+import type { PlannedMemoryStore } from '@hi-harness/storage';
 
 const budget = 3000;
 const expandBudget = 2400;

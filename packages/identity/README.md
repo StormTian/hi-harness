@@ -1,4 +1,4 @@
-# @hh/identity
+# @hi-harness/identity
 
 PA 目录在创建默认 PA 或额外 PA 时保存当时的 App 展示语言。该值提供给宿主初始化缺失的人设文件，切换界面语言不修改已有 PA 的初始选择。
 

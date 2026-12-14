@@ -1,9 +1,9 @@
 import { z } from 'zod';
-import { decisionHttpFields, type DecisionProviderPlugin } from '@hh/plugin-sdk';
+import { decisionHttpFields, type DecisionProviderPlugin } from '@hi-harness/plugin-sdk';
 import {
   createJevDecisionProvider,
   createJevChatCompletionsDecisionProvider,
-} from '@hh/jev-client';
+} from '@hi-harness/jev-client';
 
 const schema = z.strictObject({
   ...decisionHttpFields,

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { createPromptService } from '@hh/prompts';
+import { createPromptService } from '@hi-harness/prompts';
 import { withMemoryIdeaSuggestions } from '../dist/bootstrap/memory/memory-idea-suggestions.js';
 
 const context = {

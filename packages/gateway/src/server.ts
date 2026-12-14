@@ -1,5 +1,5 @@
 import { createServer } from 'node:http';
-import { readLocalConfigText } from '@hh/fs';
+import { readLocalConfigText } from '@hi-harness/fs';
 import { validateGatewayAddress } from './address.js';
 import 'reflect-metadata';
 import { randomUUID } from 'node:crypto';
@@ -9,8 +9,8 @@ import { NestFactory } from '@nestjs/core';
 import { WsAdapter } from '@nestjs/platform-ws';
 import { WebSocketGateway, type OnGatewayConnection } from '@nestjs/websockets';
 import type { WebSocket } from 'ws';
-import { ApplicationError } from '@hh/contracts';
-import { createLogger } from '@hh/observability';
+import { ApplicationError } from '@hi-harness/contracts';
+import { createLogger } from '@hi-harness/observability';
 import type { GatewayDependencies, GatewayHandle, GatewayOptions } from './api.js';
 import {
   ApiErrorFilter,

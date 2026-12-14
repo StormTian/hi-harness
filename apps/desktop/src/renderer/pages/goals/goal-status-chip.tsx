@@ -1,5 +1,5 @@
 import { Chip, type ChipVariants } from '@heroui/react/chip';
-import type { GoalSummary } from '@hh/contracts';
+import type { GoalSummary } from '@hi-harness/contracts';
 import { t } from '../../i18n/locale.js';
 
 const goalStatus = {

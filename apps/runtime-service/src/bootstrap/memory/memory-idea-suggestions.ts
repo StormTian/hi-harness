@@ -4,11 +4,11 @@ import {
   startIdeaSchema,
   type IdeaView,
   type RequestContext,
-} from '@hh/contracts';
-import { createLogger } from '@hh/observability';
-import type { PluginHost } from '@hh/plugin-sdk';
-import type { PromptService } from '@hh/prompts';
-import type { StorageService } from '@hh/storage';
+} from '@hi-harness/contracts';
+import { createLogger } from '@hi-harness/observability';
+import type { PluginHost } from '@hi-harness/plugin-sdk';
+import type { PromptService } from '@hi-harness/prompts';
+import type { StorageService } from '@hi-harness/storage';
 import { z } from 'zod';
 
 const log = createLogger('memory-idea-suggestions');

@@ -1,9 +1,9 @@
 import { dirname, join, resolve } from 'node:path';
 import { z } from 'zod';
-import { readLocalConfigText, writePrivateTextFile } from '@hh/fs';
-import type { InstalledPlugins } from '@hh/plugin-sdk';
-import type { DecisionProviderConfig } from '@hh/runtime-service';
-import { installedPlugins } from '@hh/runtime-service/launch-control';
+import { readLocalConfigText, writePrivateTextFile } from '@hi-harness/fs';
+import type { InstalledPlugins } from '@hi-harness/plugin-sdk';
+import type { DecisionProviderConfig } from '@hi-harness/runtime-service';
+import { installedPlugins } from '@hi-harness/runtime-service/launch-control';
 
 export const desktopDecisionSchema = z.strictObject({
   enabled: z.boolean(),

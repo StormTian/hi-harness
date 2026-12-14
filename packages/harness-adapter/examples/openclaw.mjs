@@ -1,7 +1,7 @@
 import { homedir } from 'node:os';
 import { join } from 'node:path';
-import { FileSessionBindings } from '@hh/harness-adapter';
-import { createNativePlugin } from '@hh/harness-adapter/native-plugins';
+import { FileSessionBindings } from '@hi-harness/harness-adapter';
+import { createNativePlugin } from '@hi-harness/harness-adapter/native-plugins';
 import { extension } from './extension.mjs';
 
 const bindings = new FileSessionBindings(

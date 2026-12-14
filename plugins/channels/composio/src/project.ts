@@ -8,7 +8,7 @@ import {
   ChannelError,
   type AuthorizationFlow,
   type ChannelPreparationProgress,
-} from '@hh/contracts';
+} from '@hi-harness/contracts';
 import {
   hashLocalFile,
   installPrivateDirectory,
@@ -16,7 +16,7 @@ import {
   readOptionalTextFile,
   updatePrivateTextFile,
   removePrivateFile,
-} from '@hh/fs';
+} from '@hi-harness/fs';
 
 const exec = promisify(execFile);
 const release = '0.6.4';

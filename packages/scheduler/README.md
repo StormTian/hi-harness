@@ -1,4 +1,4 @@
-# @hh/scheduler
+# @hi-harness/scheduler
 
 负责持久化定时计划及 CRUD，支持 once / interval / cron、时区和离线补触发策略。新计划默认固定来源会话并直接进入后台队列，也可显式选择 decision 路由；旧 Main 计划保留 Event → Decision，旧 Goal 计划先检查原 Event receipt 再定向投递。
 

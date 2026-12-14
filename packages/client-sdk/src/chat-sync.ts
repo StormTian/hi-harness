@@ -1,4 +1,4 @@
-import type { ChatSnapshot, ConversationChange } from '@hh/contracts';
+import type { ChatSnapshot, ConversationChange } from '@hi-harness/contracts';
 import type { SyncOptions } from './sync.js';
 import type { ChatTransport } from './chat.js';
 

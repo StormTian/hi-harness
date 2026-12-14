@@ -168,6 +168,7 @@ function componentsFor(
   assistantMessage: boolean,
   chatPetImport: boolean,
   footnotePrefix: string,
+  renderImage?: (src: string, alt: string) => ReactNode,
 ): Components {
   const components: Components = {
     h2({ node: _node, id, ...props }) {
@@ -245,6 +246,7 @@ function componentsFor(
     },
     img: function MarkdownImage({ src, alt }) {
       const linked = useContext(MarkdownLink);
+      if (renderImage) return <>{renderImage(src ?? '', alt ?? '')}</>;
       if (src && ((src.startsWith('/') && !src.startsWith('//')) || windowsDrivePath.test(src))) {
         try {
           return (
@@ -276,18 +278,21 @@ export const MessageMarkdown = memo(function MessageMarkdown({
   text,
   conversationId,
   assistantMessage = false,
+  renderImage,
 }: {
   text: string;
   conversationId?: string | undefined;
   assistantMessage?: boolean;
+  renderImage?: ((src: string, alt: string) => ReactNode) | undefined;
 }) {
   const chatPetImport =
     assistantMessage && typeof window !== 'undefined' && window.__hhChatPetImport === true;
   const footnotePrefix = useId() + '-';
   // A new renderer is a new React component type and would remount images on every refresh.
   const components = useMemo(
-    () => componentsFor(conversationId, assistantMessage, chatPetImport, footnotePrefix),
-    [conversationId, assistantMessage, chatPetImport, footnotePrefix],
+    () =>
+      componentsFor(conversationId, assistantMessage, chatPetImport, footnotePrefix, renderImage),
+    [conversationId, assistantMessage, chatPetImport, footnotePrefix, renderImage],
   );
   return (
     <div className="message-markdown">

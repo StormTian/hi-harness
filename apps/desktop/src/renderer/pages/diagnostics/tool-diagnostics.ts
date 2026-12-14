@@ -1,5 +1,5 @@
 import { t } from '../../i18n/locale.js';
-import type { ChatSnapshot } from '@hh/contracts';
+import type { ChatSnapshot } from '@hi-harness/contracts';
 
 function jsonObject(text?: string) {
   if (!text) return;

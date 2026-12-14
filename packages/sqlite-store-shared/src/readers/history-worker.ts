@@ -5,7 +5,7 @@ import type {
   JsonValue,
   MessageContent,
   MessageView,
-} from '@hh/contracts';
+} from '@hi-harness/contracts';
 import type { RRegex } from 'rregex';
 import {
   byteLimit,

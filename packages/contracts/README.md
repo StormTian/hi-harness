@@ -1,12 +1,12 @@
-# @hh/contracts
+# @hi-harness/contracts
 
 [DesktopAnalytics](src/desktop-analytics.ts) 定义桌面启动、页面展示和用户主动发送的通知。发行层通过 `DesktopAnalyticsFactory` 接收平台与启动标识并创建适配器。页面标识只允许语义名称，消息正文、账号、目标和会话 ID 留在宿主内。
 
-服务端通过 `@hh/contracts/event-id` 的 `eventIdFromRequestId` 从渠道 request_id 得到持久化事件 ID；同一 ID 用于入库、回查和 Goal 模型输入。
+服务端通过 `@hi-harness/contracts/event-id` 的 `eventIdFromRequestId` 从渠道 request_id 得到持久化事件 ID；同一 ID 用于入库、回查和 Goal 模型输入。
 
 `ContextPack.backgroundBudgetStage` 保存当前冻结输入的预算提醒档位，供 Run 内已确认追加的基线比较；它不是额度预占、扣款或模型配置。
 
-后台预算契约包含账户周期配置、来源用量覆盖、合并窗口与主动性阶段。`BackgroundBudgetService` 只读取快照或修改额度/时区，不提供运行中扣款或预占接口。
+后台预算契约包含账户周期配置、来源用量覆盖、合并窗口、主动性阶段和用户暂停开关。`BackgroundBudgetService` 只读取快照或修改额度、时区和暂停状态，不提供运行中扣款或预占接口。`BackgroundPause` 的 `background_paused_by_user` 表示用户暂停自动工作；兼容字段 `pauseReason`、`backgroundPauseReason` 仍只表示额度耗尽。
 
 `BackgroundRunPolicy` 仅供可信宿主入队，包含 fresh/reuse 和可选的最迟开始时刻 latestStartAt；不扩展前端消息 Schema。ContextPack.latestStartAt 由会话队列冻结，RuntimeFailureReason.background_start_expired 表示原生提交前窗口已过期，不是运行超时或已提交执行的取消证明。
 
@@ -113,7 +113,7 @@ SidechatCommandSchema 定义 hi harness 旁聊改名、移动、归档及逻辑�
 
 PluginPrompt.recallInput 是宿主选定的外层会话输入（messageId、text），涵盖主聊/旁聊用户文本与按目标过滤后的事件正文；Goal/任务会话和 runtime.system 不提供。ContextPack.nativeInstruction 保留旁聊经过插件转换的本轮输入，避免原生续聊覆盖召回内容。
 
-资源 Memory 的写入、召回、分块选项、索引状态、来源与图谱证据 DTO 由 `src/memory.ts` 通过根 exports 共享。它们不包含数据库连接、模型凭据或文件路径；服务实现属于 @hh/memory。
+资源 Memory 的写入、召回、分块选项、索引状态、来源与图谱证据 DTO 由 `src/memory.ts` 通过根 exports 共享。它们不包含数据库连接、模型凭据或文件路径；服务实现属于 @hi-harness/memory。
 
 RuntimeEvent 的 terminal 与 RuntimeAdapter.reconcile 结果可携带已脱敏的 failureDetails，供诊断记录使用；聊天错误提示仍按 failureReason 分类。
 

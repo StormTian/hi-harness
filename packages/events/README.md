@@ -1,4 +1,4 @@
-# @hh/events
+# @hi-harness/events
 
 `createEventDecisionService(provider).decide(input)` validates and evaluates a caller-supplied batch, compiles context and constructs `DecidedEventsBatch`. Invalid inputs reject; provider failures or invalid answers return `pending` with the original validated input. Empty batches do not invoke the provider.
 

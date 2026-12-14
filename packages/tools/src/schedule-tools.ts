@@ -9,8 +9,8 @@ import {
   type ScheduleSource,
   type ToolDefinition,
   type ToolOrigin,
-} from '@hh/contracts';
-import type { SchedulerService } from '@hh/scheduler';
+} from '@hi-harness/contracts';
+import type { SchedulerService } from '@hi-harness/scheduler';
 import type { ToolService } from './api.js';
 
 const id = z.string().min(1);

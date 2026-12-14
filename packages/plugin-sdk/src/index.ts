@@ -1,3 +1,5 @@
+export { defineChannel, defineExtension } from './author.js';
+export type { ChannelAdapter, JsonValue, PluginManifest } from './author.js';
 export type * from './api.js';
 export { registerMediaModelSettings } from './media-model-settings.js';
 export type * from './ports.js';

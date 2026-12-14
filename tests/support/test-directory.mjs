@@ -1,7 +1,7 @@
 import { mkdtemp, rm } from 'node:fs/promises';
 import { join } from 'node:path';
 import { after } from 'node:test';
-import { createPrivateTempDirectory } from '@hh/fs';
+import { createPrivateTempDirectory } from '@hi-harness/fs';
 
 let root;
 

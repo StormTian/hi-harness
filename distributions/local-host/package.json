@@ -1,5 +1,5 @@
 {
-  "name": "@hh/local-runtime-host",
+  "name": "@hi-harness/local-runtime-host",
   "version": "0.0.0",
   "private": true,
   "type": "module",
@@ -17,14 +17,14 @@
     "dist"
   ],
   "dependencies": {
-    "@hh/contracts": "workspace:*",
-    "@hh/credentials": "workspace:*",
-    "@hh/diagnostics": "workspace:*",
-    "@hh/fs": "workspace:*",
-    "@hh/harness-adapter": "workspace:*",
-    "@hh/observability": "workspace:*",
-    "@hh/plugin-sdk": "workspace:*",
-    "@hh/runtime-service": "workspace:*",
+    "@hi-harness/contracts": "workspace:*",
+    "@hi-harness/credentials": "workspace:*",
+    "@hi-harness/diagnostics": "workspace:*",
+    "@hi-harness/fs": "workspace:*",
+    "@hi-harness/harness-adapter": "workspace:*",
+    "@hi-harness/observability": "workspace:*",
+    "@hi-harness/plugin-sdk": "workspace:*",
+    "@hi-harness/runtime-service": "workspace:*",
     "zod": "4.1.12"
   },
   "devDependencies": {

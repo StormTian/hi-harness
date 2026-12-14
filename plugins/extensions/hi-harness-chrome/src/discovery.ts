@@ -16,7 +16,7 @@ import {
   updatePrivateTextFile,
   writePrivateExecutable,
   writePrivateTextFile,
-} from '@hh/fs';
+} from '@hi-harness/fs';
 import { extensionOrigin, hostName } from './identity.js';
 export const hash = (value: string) => createHash('sha256').update(value).digest('hex');
 const win = process.platform === 'win32';

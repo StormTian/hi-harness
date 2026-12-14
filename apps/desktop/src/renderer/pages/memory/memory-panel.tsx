@@ -9,7 +9,7 @@ import type {
   MemoryGraphResult,
   MemoryListResult,
   MemoryServiceStatus,
-} from '@hh/contracts';
+} from '@hi-harness/contracts';
 import { memoryClient } from '../../host/chat-client.js';
 import { IconButton, Icon } from '../../ui/components.js';
 import {
@@ -85,6 +85,7 @@ const emptyGraphMessages: Partial<
 export const graphSettingsChanged = 'hh-memory-graph-settings-changed';
 const graphReasonHelp: Readonly<Partial<Record<string, MessageKey>>> = {
   background_budget_exhausted: 'budget.paused',
+  background_paused_by_user: 'budget.userPaused',
   background_budget_unavailable: 'budget.unavailable',
   graph_model_not_selected: 'settings.memoryGraph.graphModelNotSelected',
   graph_native_inference_unsupported: 'settings.memoryGraph.graphNativeInferenceUnsupported',

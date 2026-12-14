@@ -1,4 +1,4 @@
-import { redactDiagnostics } from '@hh/diagnostics';
+import { redactDiagnostics } from '@hi-harness/diagnostics';
 
 const record = (value: unknown): Record<string, unknown> =>
   value && typeof value === 'object' && !Array.isArray(value)

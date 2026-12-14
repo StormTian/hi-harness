@@ -1,0 +1,33 @@
+{
+  "name": "@hi-harness/plugin-sdk",
+  "version": "0.1.1",
+  "description": "Author extensions, channels and plugin UIs for hi harness.",
+  "license": "Apache-2.0",
+  "type": "module",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/hi-harness/hi-harness.git",
+    "directory": "packages/plugin-sdk"
+  },
+  "exports": {
+    ".": {
+      "types": "./index.d.ts",
+      "import": "./index.js"
+    },
+    "./browser": {
+      "types": "./browser.d.ts",
+      "import": "./browser.js"
+    }
+  },
+  "files": [
+    "*.js",
+    "*.d.ts"
+  ],
+  "publishConfig": {
+    "access": "public",
+    "registry": "https://registry.npmjs.org/"
+  },
+  "dependencies": {
+    "zod": "4.1.12"
+  }
+}

@@ -1,4 +1,4 @@
-import { assertDataScope, type DataScope } from '@hh/contracts';
+import { assertDataScope, type DataScope } from '@hi-harness/contracts';
 
 /**
  * Fixed 14 framework event and cursor collections routed to `pa-events.sqlite`.

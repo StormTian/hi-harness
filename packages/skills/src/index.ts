@@ -1,5 +1,5 @@
 import { AsyncLocalStorage } from 'node:async_hooks';
-import { observePreparation } from '@hh/observability';
+import { observePreparation } from '@hi-harness/observability';
 import path from 'node:path';
 import { createHash } from 'node:crypto';
 import { homedir } from 'node:os';
@@ -18,7 +18,7 @@ import {
   updatePrivateTextFile,
   WorkspaceReadError,
   writePrivateTextFile,
-} from '@hh/fs';
+} from '@hi-harness/fs';
 
 export interface Skill {
   name: string;

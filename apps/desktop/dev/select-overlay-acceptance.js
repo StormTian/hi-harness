@@ -1,7 +1,7 @@
 // Development-only: production select and shell styles, no account, network or model calls.
 import React, { useState } from 'react';
 import { createRoot } from 'react-dom/client';
-import { hhColors } from '@hh/design-tokens';
+import { hhColors } from '@hi-harness/design-tokens';
 import { UiSelect } from '../src/renderer/ui/ui-select';
 import { ChatMessages } from '../src/renderer/pages/chat/chat-messages';
 import { SessionColumn } from '../src/renderer/app/session-column';

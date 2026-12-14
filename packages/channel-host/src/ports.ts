@@ -5,16 +5,16 @@ import type {
   EventSearchQuery,
   Page,
   RequestContext,
-} from '@hh/contracts';
-import type { ChannelRegistration } from '@hh/plugin-sdk';
-import type { StorageService } from '@hh/storage';
+} from '@hi-harness/contracts';
+import type { ChannelRegistration } from '@hi-harness/plugin-sdk';
+import type { StorageService } from '@hi-harness/storage';
 
-export type { ChannelRegistration } from '@hh/plugin-sdk';
+export type { ChannelRegistration } from '@hi-harness/plugin-sdk';
 export interface ChannelHostDependencies {
-  registry?: import('@hh/plugin-sdk').PluginRegistry;
+  registry?: import('@hi-harness/plugin-sdk').PluginRegistry;
   storage: StorageService;
   loadIngressKey?(context: RequestContext, connectionId: string): Promise<string>;
-  deployments?: readonly import('@hh/plugin-sdk').ChannelDeployment[];
+  deployments?: readonly import('@hi-harness/plugin-sdk').ChannelDeployment[];
   channels: readonly ChannelRegistration[];
   ingest(context: RequestContext, event: Event): Promise<EventReceipt>;
   ingestBatch(context: RequestContext, events: readonly Event[]): Promise<readonly EventReceipt[]>;

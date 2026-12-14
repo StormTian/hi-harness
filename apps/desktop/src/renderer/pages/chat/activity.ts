@@ -1,5 +1,5 @@
 import { t } from '../../i18n/locale.js';
-import type { EventRecord } from '@hh/contracts';
+import type { EventRecord } from '@hi-harness/contracts';
 
 export function compareEvents(a: EventRecord, b: EventRecord): number {
   return (

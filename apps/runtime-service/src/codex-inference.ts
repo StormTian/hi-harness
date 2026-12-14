@@ -1,6 +1,6 @@
-import type { Harness } from '@hh/harness-adapter';
-import type { CodexOptions } from '@hh/harness-adapter/harness/codex';
-import { createHarness } from '@hh/harness-adapter';
+import type { Harness } from '@hi-harness/harness-adapter';
+import type { CodexOptions } from '@hi-harness/harness-adapter/harness/codex';
+import { createHarness } from '@hi-harness/harness-adapter';
 
 /** Distribution composes the isolated, read-only native inference connection. */
 export function createCodexInferenceConnection(native: CodexOptions): Harness {

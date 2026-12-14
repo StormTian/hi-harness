@@ -1,12 +1,12 @@
 import { createHash, randomUUID } from 'node:crypto';
-import { dataScopeKey } from '@hh/contracts';
+import { dataScopeKey } from '@hi-harness/contracts';
 import type {
   RequestContext,
   Run,
   RunOwner,
   RuntimeAdapter,
   RuntimeRunHandle,
-} from '@hh/contracts';
+} from '@hi-harness/contracts';
 import type { ExecutionService, ExecutionServiceOptions } from './api.js';
 
 interface RecordValue {

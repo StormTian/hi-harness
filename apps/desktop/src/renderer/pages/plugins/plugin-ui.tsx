@@ -8,9 +8,22 @@ import { Tabs } from '@heroui/react/tabs';
 import { desktopLanguage, t } from '../../i18n/locale.js';
 import { LoadingLabel } from '../../ui/loading.js';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
-import type { AccountSessionView, PluginUiSnapshot, PluginUiView, IdeaView } from '@hh/contracts';
-import type { PluginChatState, PluginChatActions, PluginUiInstance } from '@hh/plugin-sdk/browser';
-import { composePluginUi, type PluginUiItem, type PluginUiModule } from '@hh/plugin-sdk/browser';
+import type {
+  AccountSessionView,
+  PluginUiSnapshot,
+  PluginUiView,
+  IdeaView,
+} from '@hi-harness/contracts';
+import type {
+  PluginChatState,
+  PluginChatActions,
+  PluginUiInstance,
+} from '@hi-harness/plugin-sdk/browser';
+import {
+  composePluginUi,
+  type PluginUiItem,
+  type PluginUiModule,
+} from '@hi-harness/plugin-sdk/browser';
 import { Icon } from '../../ui/components.js';
 import { client } from '../../host/chat-client.js';
 import { desktopIdentity } from '../../host/account-client.js';
@@ -289,7 +302,7 @@ export function PluginSurface({
             ? {
                 async nativeAction(
                   action: string,
-                  input?: Record<string, import('@hh/contracts').JsonValue>,
+                  input?: Record<string, import('@hi-harness/contracts').JsonValue>,
                 ) {
                   assertActive();
                   return window.webkit!.messageHandlers!.hh!.postMessage({
@@ -298,10 +311,12 @@ export function PluginSurface({
                     identity,
                     action,
                     input,
-                  }) as Promise<import('@hh/contracts').JsonValue>;
+                  }) as Promise<import('@hi-harness/contracts').JsonValue>;
                 },
                 onNativeProgress(
-                  listener: (progress: Record<string, import('@hh/contracts').JsonValue>) => void,
+                  listener: (
+                    progress: Record<string, import('@hi-harness/contracts').JsonValue>,
+                  ) => void,
                 ) {
                   const handle = (e: Event) => {
                     const value = (e as CustomEvent).detail;

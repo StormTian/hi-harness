@@ -7,7 +7,7 @@ import {
   type ToolDefinition,
 } from '@earendil-works/pi-coding-agent';
 import { realpath, stat } from 'node:fs/promises';
-import type { CustomModel, Snapshot } from '@hh/harness-adapter/driver';
+import type { CustomModel, Snapshot } from '@hi-harness/harness-adapter/driver';
 import { PiToolOutput } from './adapters/pi-tool-output.js';
 
 import { transcript } from './pi-history.js';

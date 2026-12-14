@@ -7,7 +7,7 @@ import { accountAvatarsMigration } from './0032-account-avatars.js';
 import { eventQueuesMigration } from './0031-event-queues.js';
 import { modelUsageSourceMigration } from './0030-model-usage-source.js';
 import type { DatabaseSync } from 'node:sqlite';
-import type { SqliteStorageHandle, SqliteStorageOptions } from '@hh/storage';
+import type { SqliteStorageHandle, SqliteStorageOptions } from '@hi-harness/storage';
 import { initialMigration } from './0001-initial.js';
 import { goalsMigration } from './0002-goals.js';
 

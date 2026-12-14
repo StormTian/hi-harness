@@ -1,4 +1,4 @@
-import type { DebugSpan, DebugTrace } from '@hh/observability';
+import type { DebugSpan, DebugTrace } from '@hi-harness/observability';
 
 /** Wall time outside the union of visible direct children, clipped to the parent. */
 function uncoveredDuration(span: DebugSpan, children: DebugSpan[]) {

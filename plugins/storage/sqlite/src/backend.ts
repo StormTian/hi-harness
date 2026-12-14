@@ -1,5 +1,5 @@
 import type { DatabaseSync } from 'node:sqlite';
-import type { DataScope } from '@hh/contracts';
+import type { DataScope } from '@hi-harness/contracts';
 import {
   applyMutationBatchesToSqlite,
   applyMutationBatchToSqlite,
@@ -11,7 +11,7 @@ import {
   readDataVersion,
   readSqliteMaxSeq,
   runQuickCheck,
-} from '@hh/sqlite-store-shared';
+} from '@hi-harness/sqlite-store-shared';
 import type {
   AgentStreamDomain,
   BackendApplyOptions,
@@ -24,7 +24,7 @@ import type {
   StorageBackendReader,
   StorageBackendWriter,
   StreamKey,
-} from '@hh/storage';
+} from '@hi-harness/storage';
 import { SqliteV2Layout } from './layout.js';
 
 export interface SqliteV2BackendOptions {
@@ -51,7 +51,7 @@ export interface SqliteV2Backend extends StorageBackend {
 
 /**
  * Creates and initializes a SQLite v2 `1 + 3N` `StorageBackend` backed by `SqliteV2Layout`'s
- * persistent per-file RO/RW connection pool and `@hh/sqlite-store-shared` readers/writer.
+ * persistent per-file RO/RW connection pool and `@hi-harness/sqlite-store-shared` readers/writer.
  */
 export async function createSqliteV2Backend(
   options: SqliteV2BackendOptions,

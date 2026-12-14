@@ -10,8 +10,8 @@ import type {
   EventRecord,
   GoalSummary,
   MessageEventReference,
-} from '@hh/contracts';
-import type { IngestionClient } from '@hh/client-sdk';
+} from '@hi-harness/contracts';
+import type { IngestionClient } from '@hi-harness/client-sdk';
 import { client, ingestionClient } from '../../host/chat-client.js';
 import { trackQuery } from '../../host/analytics.js';
 import { recordMonitoringView } from '../../host/monitoring.js';
@@ -115,7 +115,7 @@ export function IngestionPanel({
   const [cursor, setCursor] = useState<string>();
   const [deliveryReady, setDeliveryReady] = useState(false);
   const [processingMode, setProcessingMode] =
-    useState<import('@hh/contracts').EventProcessingSettings['mode']>();
+    useState<import('@hi-harness/contracts').EventProcessingSettings['mode']>();
   const [mainUnavailable, setMainUnavailable] = useState(false);
   const [decisionReady, setDecisionReady] = useState(false);
   const [error, setError] = useState('');

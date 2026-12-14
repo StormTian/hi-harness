@@ -25,9 +25,9 @@ const graph = new Map();
 for (const { directory, manifest } of workspaces) {
   const label = manifest.name;
   const isHarnessSdk = directory === 'packages/harness-adapter';
-  assert.ok(label.startsWith('@hh/'), `${directory}: expected @hh scope`);
+  assert.ok(label.startsWith('@hi-harness/'), `${directory}: expected @hi-harness scope`);
   if (isHarnessSdk)
-    assert.equal(label, '@hh/harness-adapter', 'Unexpected Harness SDK package name');
+    assert.equal(label, '@hi-harness/harness-adapter', 'Unexpected Harness SDK package name');
   assert.equal(manifest.private, true, `${label}: internal packages must be private`);
   assert.equal(manifest.type, 'module', `${label}: expected ESM`);
   assert.ok(manifest.exports?.['.'], `${label}: missing public entry`);
@@ -36,14 +36,14 @@ for (const { directory, manifest } of workspaces) {
   if (isHarnessSdk) {
     assert.equal(internal.length, 0, 'Harness SDK must not depend on other workspace packages');
     assert.ok(
-      Object.keys(dependencies).every((name) => !name.startsWith('@hh/')),
+      Object.keys(dependencies).every((name) => !name.startsWith('@hi-harness/')),
       'Harness SDK must not depend on hi harness packages',
     );
   }
-  if (label.startsWith('@hh/harness-driver-'))
+  if (label.startsWith('@hi-harness/harness-driver-'))
     assert.deepEqual(
       internal,
-      ['@hh/harness-adapter'],
+      ['@hi-harness/harness-adapter'],
       `${label}: Driver must depend only on the SDK within hi harness`,
     );
   assert.ok(
@@ -51,7 +51,7 @@ for (const { directory, manifest } of workspaces) {
       ...dependencies,
       ...manifest.optionalDependencies,
       ...manifest.peerDependencies,
-    }).every((name) => !name.startsWith('@hh/harness-driver-')),
+    }).every((name) => !name.startsWith('@hi-harness/harness-driver-')),
     `${label}: Driver implementations are selected when building the Adapter`,
   );
   for (const name of internal) {
@@ -65,7 +65,8 @@ for (const { directory, manifest } of workspaces) {
   for (const name of internal) {
     assert.equal(dependencies[name], 'workspace:*', `${label}: use workspace:* for ${name}`);
   }
-  if (label === '@hh/contracts') assert.equal(internal.length, 0, 'contracts must be independent');
+  if (label === '@hi-harness/contracts')
+    assert.equal(internal.length, 0, 'contracts must be independent');
   if (manifest.hhPlugin?.kind === 'pet') {
     assert.ok(directory.startsWith('plugins/pets/'), `${label}: Pet assets belong in plugins/pets`);
     assert.equal(internal.length, 0, `${label}: declarative Pets have no runtime dependencies`);
@@ -91,7 +92,7 @@ for (const { directory, manifest } of workspaces) {
   for (const [subpath, entry] of Object.entries(manifest.exports)) {
     assert.ok(entry.types && entry.import, `${label}: exports require types and import`);
     assert.match(entry.types, /^\.\/dist\/.+\.d\.ts$/);
-    if (label === '@hh/runtime-service' && entry.import === './src/config-paths.js') {
+    if (label === '@hi-harness/runtime-service' && entry.import === './src/config-paths.js') {
       // This pure JS entry must work before dist exists; TS checks it and emits its types.
       assert.equal(entry.types, './dist/config-paths.d.ts');
       await access(path.join(root, directory, entry.import));
@@ -169,15 +170,15 @@ for (const { directory, manifest } of workspaces) {
           'packages/harness-driver-dsh/src/history-transcript.ts',
         ].some((file) => filename === path.resolve(root, file));
         assert.ok(
-          label === '@hh/fs' || harnessFile,
-          `${filename}: product file I/O belongs in @hh/fs`,
+          label === '@hi-harness/fs' || harnessFile,
+          `${filename}: product file I/O belongs in @hi-harness/fs`,
         );
       }
       if (specifier.startsWith('.')) {
         const target = path.resolve(path.dirname(filename), specifier);
         // Browser drafts import versioned assets owned by the same Prompt package.
         const localPromptTemplate =
-          label === '@hh/prompts' &&
+          label === '@hi-harness/prompts' &&
           specifier.endsWith('.md?raw') &&
           target.startsWith(path.resolve(root, directory, 'templates') + path.sep);
         assert.ok(
@@ -198,10 +199,10 @@ for (const { directory, manifest } of workspaces) {
       const subpath = specifier === dependency ? '.' : `.${specifier.slice(dependency.length)}`;
       assert.ok(
         target.manifest.exports?.[subpath] ||
-          (dependency === '@hh/harness-adapter' &&
+          (dependency === '@hi-harness/harness-adapter' &&
             subpath.startsWith('./harness/') &&
             target.manifest.exports?.['./harness/*'] &&
-            byName.has('@hh/harness-driver-' + subpath.slice('./harness/'.length))),
+            byName.has('@hi-harness/harness-driver-' + subpath.slice('./harness/'.length))),
         `${filename}: private package import ${specifier}`,
       );
       if (!directory.startsWith('apps/') && !directory.startsWith('distributions/')) {

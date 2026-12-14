@@ -1,17 +1,21 @@
-import { createLogger } from '@hh/observability';
+import { createLogger } from '@hi-harness/observability';
 import { randomBytes } from 'node:crypto';
 import { join, dirname, resolve } from 'node:path';
 import { z } from 'zod';
-import { readTextFile, writePrivateTextFile } from '@hh/fs';
-import { DecisionInputSchema, type DecisionSnapshot, type RequestContext } from '@hh/contracts';
-import type { ChannelDeployment, ChannelPluginFactory } from '@hh/plugin-sdk';
-import type { GatewayOptions } from '@hh/gateway';
+import { readTextFile, writePrivateTextFile } from '@hi-harness/fs';
+import {
+  DecisionInputSchema,
+  type DecisionSnapshot,
+  type RequestContext,
+} from '@hi-harness/contracts';
+import type { ChannelDeployment, ChannelPluginFactory } from '@hi-harness/plugin-sdk';
+import type { GatewayOptions } from '@hi-harness/gateway';
 import { installedPlugins } from '../../installed-plugins.js';
 import { startIngestionService } from './ingestion.js';
 import { createConfiguredDecisionProvider, loadDecisionProvider } from '../decisions/decision.js';
 import type { DecisionConfiguration, RuntimeServiceHandle } from '../../api.js';
-import type { DecisionProvider } from '@hh/contracts';
-import type { EventDeliveryReceiver } from '@hh/events';
+import type { DecisionProvider } from '@hi-harness/contracts';
+import type { EventDeliveryReceiver } from '@hi-harness/events';
 import { resolveConfigPath, resolveIngestionDataRoot } from '../../config-paths.js';
 import { writeRuntimeState } from '../runtime-state.js';
 
@@ -34,9 +38,9 @@ export async function startConfiguredIngestionService(
   overrides: {
     receiver?: EventDeliveryReceiver;
     channelPlugins?: readonly ChannelPluginFactory[];
-    installedPlugins?: import('@hh/plugin-sdk').InstalledPlugins;
+    installedPlugins?: import('@hi-harness/plugin-sdk').InstalledPlugins;
     pluginConfiguration?: Readonly<
-      Record<string, import('@hh/plugin-sdk').PluginStaticConfiguration>
+      Record<string, import('@hi-harness/plugin-sdk').PluginStaticConfiguration>
     >;
     decisionProvider?: DecisionProvider;
     decision?: DecisionConfiguration;
@@ -167,11 +171,25 @@ export async function startConfiguredIngestionService(
       if (overrides.pluginConfiguration?.[factories.get(id)!.pluginId ?? id]?.enabled === false)
         continue;
       try {
-        deployments.push(
-          await factories
-            .get(id)!
-            .configure(value, { baseDirectory: base, dataDirectory, request: context }),
-        );
+        const deployment = await factories
+          .get(id)!
+          .configure(value, { baseDirectory: base, dataDirectory, request: context });
+        const registration = deployment.registration;
+        if (
+          !Object.hasOwn(channelConfig, id) &&
+          registration &&
+          deployments.some(
+            (entry) => entry.registration?.connectionId === registration.connectionId,
+          )
+        ) {
+          await deployment.close();
+          createLogger('ingestion').warn('channel.installation.connection_id_in_use', {
+            pluginId: id,
+            connectionId: registration.connectionId,
+          });
+          continue;
+        }
+        deployments.push(deployment);
       } catch (error) {
         if (!Object.hasOwn(channelConfig, id)) {
           createLogger('ingestion').warn('channel.installation.unavailable', { pluginId: id });

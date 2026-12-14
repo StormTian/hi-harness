@@ -1,5 +1,5 @@
 {
-  "name": "@hh/model-openai-images",
+  "name": "@hi-harness/model-openai-images",
   "version": "0.0.0",
   "private": true,
   "type": "module",
@@ -17,9 +17,9 @@
     "typecheck": "tsc --build --pretty false"
   },
   "dependencies": {
-    "@hh/fs": "workspace:*",
-    "@hh/plugin-sdk": "workspace:*",
-    "@hh/contracts": "workspace:*",
+    "@hi-harness/fs": "workspace:*",
+    "@hi-harness/plugin-sdk": "workspace:*",
+    "@hi-harness/contracts": "workspace:*",
     "zod": "4.1.12"
   },
   "hhPlugin": {

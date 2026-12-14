@@ -1,4 +1,4 @@
-import type { CustomModel, ShellEnvironment } from '@hh/harness-adapter/driver';
+import type { CustomModel, ShellEnvironment } from '@hi-harness/harness-adapter/driver';
 
 export interface PiOptions {
   cwd: string;

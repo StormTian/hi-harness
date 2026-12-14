@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import path from 'node:path';
-import { ApplicationError } from '@hh/contracts';
+import { ApplicationError } from '@hi-harness/contracts';
 import {
   acquireDirectoryMigrationLock,
   createPrivateDirectory,
@@ -15,7 +15,7 @@ import {
   removeDirectory,
   resolveCanonicalPath,
   syncPrivateDirectoryTree,
-} from '@hh/fs';
+} from '@hi-harness/fs';
 import type { SqliteV2MigrationMode } from './types.js';
 
 export const STAGING_DIR_PREFIX = '.staging-';

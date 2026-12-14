@@ -6,6 +6,12 @@ The landing page is maintained in `index.html` with English and Simplified Chine
 
 The homepage links to the English blog at `/blog/` and its Chinese edition at `/zh/blog/`. The article list follows the order in `blog/posts.json`. Each article has an English and a Chinese Markdown file under the same slug in `blog/`. Keep article images and videos in `assets/blog/<slug>/` so links can be shared without access to the source documents. The language menu opens the same article in the other language.
 
+## Contributors
+
+The [English](http://localhost:8080/contributors/) and [Chinese](http://localhost:8080/zh/contributors/) pages read `/assets/contributors.json` from the same host. The [Pages repository](https://github.com/hi-harness/hi-harness.github.io) refreshes the snapshot hourly from GitHub contributors and merged pull requests. The snapshot includes avatars so visitors can browse without reaching GitHub.
+
+Keep this file when publishing a new static build. To preview with live data, run `curl -fSL https://hi-harness.github.io/assets/contributors.json -o dist/site/assets/contributors.json` after `pnpm site:build`. Without the snapshot the page links to GitHub's contributor list.
+
 ## Downloads
 
 The homepage links Mac users to the [latest GitHub release](https://github.com/hi-harness/hi-harness/releases/latest) and Windows users to the [source build instructions](../docs/developers/source-dev.md#build-the-standalone-desktop-client). Other devices see the platform picker. iOS and Android are listed as coming soon. When a new package ships, update the links in `index.html`, device selection in `assets/home.js`, and labels in both languages in `copy.json`.

@@ -492,7 +492,7 @@
       </aside>
       <main id="main">
         <div class="intro">
-          <div class="eyebrow">@hh/harness-adapter</div>
+          <div class="eyebrow">@hi-harness/harness-adapter</div>
           <h1>
             <span data-lang="zh">Adapter 使用 API</span
             ><span data-lang="en">Adapter consumer API</span>
@@ -523,7 +523,8 @@
             <a data-peer href="driver-api.html">Driver 协议页</a>。Adapter 不依赖 hi harness
             Runtime，可以在其他服务中独立使用。hi harness 的业务调用方从已授权 Profile 获取实例，
             其他服务可通过已构建的 Adapter 创建自己的 Harness 实例。构建从所选 Driver
-            生成配置类型，供业务方从 <code>@hh/harness-adapter/harness/&lt;kind&gt;</code> 导入。
+            生成配置类型，供业务方从
+            <code>@hi-harness/harness-adapter/harness/&lt;kind&gt;</code> 导入。
           </p>
           <p data-lang="en">
             Business services import <code>Harness</code> from the package root. Implementers of a
@@ -531,9 +532,9 @@
             Adapter is independent of the hi harness Runtime. hi harness consumers obtain the
             instance through an authorized Profile. Other services create their own Harness through
             the configured Adapter. The build exposes each selected Driver’s configuration types at
-            <code>@hh/harness-adapter/harness/&lt;kind&gt;</code>.
+            <code>@hi-harness/harness-adapter/harness/&lt;kind&gt;</code>.
           </p>
-          <pre><code>import { createHarness } from '@hh/harness-adapter';
+          <pre><code>import { createHarness } from '@hi-harness/harness-adapter';
 
 const harness = createHarness('codex', { cwd: process.cwd() });
 try {

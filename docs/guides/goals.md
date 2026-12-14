@@ -6,6 +6,8 @@ Keep one outcome, its remaining work and its progress together. For example, **F
 
 Open **Goals**, select the goal, then use its details menu and choose **View rules, tasks, and schedules**. Under **Tasks**, expand an existing task to inspect its description and completion conditions. Use **Add task** to record another action.
 
+An in-progress assistant task shows its current step below the title. For example, a registration task can show that a template number is waiting for the original notice. Once verified, the assistant updates the same task with the confirmed number.
+
 ![The Tasks section shows Add task and an open task named Verify the installer checksum.](../assets/goals/example.png)
 
 _Expand the row to inspect the work. Use Add task for a separate action._

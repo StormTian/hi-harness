@@ -1,4 +1,4 @@
-import { petAssetsMaxBytes, petZipMaxBytes, type PetCatalogItem } from '@hh/contracts';
+import { petAssetsMaxBytes, petZipMaxBytes, type PetCatalogItem } from '@hi-harness/contracts';
 import { desktopIdentity } from '../../host/account-client.js';
 import { installedWindows, windowsRequest } from '../../host/desktop-bridge.js';
 

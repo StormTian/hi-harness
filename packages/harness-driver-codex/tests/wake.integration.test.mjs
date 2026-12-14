@@ -2,8 +2,8 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
-import { Harness } from '@hh/harness-adapter';
-import { CodexDriver } from '@hh/harness-driver-codex';
+import { Harness } from '@hi-harness/harness-adapter';
+import { CodexDriver } from '@hi-harness/harness-driver-codex';
 
 for (const mode of [
   'lost-completion',

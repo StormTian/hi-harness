@@ -89,7 +89,7 @@ async function uploadWindowsFiles(files: File[], identity: string | null): Promi
   return saved;
 }
 
-export { attachmentMarkdown } from '@hh/contracts/chat-attachment';
+export { attachmentMarkdown } from '@hi-harness/contracts/chat-attachment';
 export function attachmentSummary(text: string): string {
   return text.replace(
     /(!?)\[((?:\\.|[^\]\\])*)\]\(<((?:\/|[A-Za-z]:\/)[^>\r\n]+)>\)/g,

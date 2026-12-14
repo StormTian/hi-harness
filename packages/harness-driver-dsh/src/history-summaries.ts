@@ -3,7 +3,7 @@ import { constants } from 'node:fs';
 import { open, realpath } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import { join, resolve } from 'node:path';
-import type { AcpSessionInfo, AcpDriverOptions } from '@hh/harness-adapter/driver-acp';
+import type { AcpSessionInfo, AcpDriverOptions } from '@hi-harness/harness-adapter/driver-acp';
 
 export function dshHome(options: AcpDriverOptions) {
   const env = options.env ?? process.env;

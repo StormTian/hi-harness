@@ -6,8 +6,8 @@ import type {
   NativeSessionBindings,
   Snapshot,
   Extension,
-} from '@hh/harness-adapter/driver';
-import type { BridgeConnection, ExtensionBridge } from '@hh/harness-adapter/driver';
+} from '@hi-harness/harness-adapter/driver';
+import type { BridgeConnection, ExtensionBridge } from '@hi-harness/harness-adapter/driver';
 export interface OpenClawDeviceIdentity {
   deviceId: string;
   privateKeyPem: string;

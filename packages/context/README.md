@@ -1,4 +1,4 @@
-# @hh/context
+# @hi-harness/context
 
 An explicit communication-language choice occupies a dedicated line in USER.md. AGENT.md points to that preference. The host updates both with the same per-file locks used by profile settings and memory projection. Changes preserve user-authored content and the system-managed memory block. Clearing the choice removes only these lines.
 
@@ -8,7 +8,7 @@ An explicit communication-language choice occupies a dedicated line in USER.md. 
 
 会话编译并行准备工作区上下文、本轮输入和历史。技能与记忆读取等待工作区就绪，Goal 的 USER.md 与空白模板同时读取。独立分支完成后按固定顺序组装 instruction 和 continuation。
 
-Goal 汇报兜底提醒只在宿主判定上次发布进展（没有进展时从目标创建算起）超过 6 小时，且新轮次缺少 Goal 上下文基线时注入 instruction / continuation 的 system-reminder；普通续轮及运行中追加不重复。成功轮次即使选择不发布，也沿用既有 Goal 快照作为基线。原生会话替换、服务重启或基线失效后的重建可再次提醒；不新增定时唤醒。文案使用 goal.progress-reminder@1.0.0，由 Agent 自行判断，增量原则与配额继续适用。
+Goal 超过 6 小时未发布进展的兜底提醒（原 `goal.progress-reminder`）已移除，不再因空窗期催发进展。Goal 上下文快照与 `goal.md` 的「最近进展」改为紧凑摘要投影（保留 `progressId`、时间、类型标签、摘要、任务与引用提示），不再将历史正文铺进每轮上下文；需要历史正文或附件明细时由模型按 `progressId` 调用 `goals_list_progress` 读取。Decision 事件路由继续直接读取原目标进展数据，不受此精简影响。
 
 `compileDecisionContext(input)` compiles a validated DecisionInput into the shared state and per-event/target questions used by DecisionProvider. Shared state includes events, source background, last advancement, subscriptions, user profile and previous target judgments. Each Goal question carries only its own identity, description and progress; todo remains in the input contract but is not included in model context. Main questions also carry all candidate target materials from the current batch, preserving their responsibility context. Explicit targets only receive a routing question for that target. Product instructions come from the prompt package. Questions refer to the original event/routing-rule indices even when an explicit target filters out other candidates; the original input remains unchanged. A source-provided `Event.decision_preview` replaces only the model-facing body/context.
 
@@ -32,7 +32,7 @@ See [Event and Decision](../../docs/api/event-decision.md).
 
 主聊自我介绍以每轮 AgentDefinition.name 为准，旧人设、Soul、事件和历史名称不覆盖当前名称。新建 AGENT.md 不再写死助手名称；已有文件保持原文。更名通过下一轮上下文增量送达，不改变 continuationKey 或底层 Session。
 
-compileConversationContext 已实现会话上下文：消费上层 Provider 解析的 AgentDefinition，经 @hh/fs 准备 PA Runtime Service workspace、读取 Soul。主聊用 conversation.main，Goal 会话用 conversation.goal，只渲染随会话变化的名称、资料与目录；共享原则和固定职责由 Runtime Service 放入原生 system，当前会话类型取自 conversation.purpose。主聊额外注入 workspace 内的 AGENT.md / USER.md，缺失时由模板生成，Agent 可直接编辑，下一轮生效。Goal 会话只读 USER.md，不读 AGENT.md，也不创建文件：文件缺失或仍是未填写的产品模板时省略。入参 `userIdentity` 由宿主解析后传入，身份首次全量注入，后续只在变化或增量基线失效时补发，不改变 continuationKey。USER.md 在会话进行中被修改时，Goal 会话也会收到更新提醒。每次编译产出两份输入并随请求冻结：instruction 用于新的原生会话，含会话上下文与恢复历史；continuation 用于仍在的原生会话，只含本轮消息，必要时附记忆更新提醒。continuationKey 标识会话上下文，变化时改发完整输入。恢复历史取最近 5 轮完整 Agent Loop，64K 字符以内再补更早的人类消息，其余截断；完整记录写入 workspace/conversations/<id>.jsonl 供 Agent 查阅。PA 目录与底层 Runtime 的 cwd/workspace 独立。Provider 可以来自本地或云端，Context 不负责获取远程配置。原生私有推理不用于交接；切换 Runtime 时的自动摘要尚待实现。Prompt hooks 在 Runtime Service 装配层应用后随请求冻结。
+compileConversationContext 已实现会话上下文：消费上层 Provider 解析的 AgentDefinition，经 @hi-harness/fs 准备 PA Runtime Service workspace、读取 Soul。主聊用 conversation.main，Goal 会话用 conversation.goal，只渲染随会话变化的名称、资料与目录；共享原则和固定职责由 Runtime Service 放入原生 system，当前会话类型取自 conversation.purpose。主聊额外注入 workspace 内的 AGENT.md / USER.md，缺失时由模板生成，Agent 可直接编辑，下一轮生效。Goal 会话只读 USER.md，不读 AGENT.md，也不创建文件：文件缺失或仍是未填写的产品模板时省略。入参 `userIdentity` 由宿主解析后传入，身份首次全量注入，后续只在变化或增量基线失效时补发，不改变 continuationKey。USER.md 在会话进行中被修改时，Goal 会话也会收到更新提醒。每次编译产出两份输入并随请求冻结：instruction 用于新的原生会话，含会话上下文与恢复历史；continuation 用于仍在的原生会话，只含本轮消息，必要时附记忆更新提醒。continuationKey 标识会话上下文，变化时改发完整输入。恢复历史取最近 5 轮完整 Agent Loop，64K 字符以内再补更早的人类消息，其余截断；完整记录写入 workspace/conversations/<id>.jsonl 供 Agent 查阅。PA 目录与底层 Runtime 的 cwd/workspace 独立。Provider 可以来自本地或云端，Context 不负责获取远程配置。原生私有推理不用于交接；切换 Runtime 时的自动摘要尚待实现。Prompt hooks 在 Runtime Service 装配层应用后随请求冻结。
 
 默认应用每轮从当前可信账号读取安全 AccountView，将显示名和登录标识渲染为 userIdentity。首次在 USER.md 内容前插入宿主身份段，continuation 复用成功快照，只在身份变化或基线失效时通过上下文提醒补发，统一 deliver 的追加也沿相同编译路径。身份段不写回 USER.md；文件被修改或清空不影响它。未知账号资料时不编造姓名等信息，旧显式 chat.steer 仍不经过该编译链。身份和 USER.md 目前都位于 instruction/续轮文本，不在原生 systemPrompt。
 

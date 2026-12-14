@@ -10,7 +10,7 @@ import {
   type BackgroundBudgetSnapshot,
   type BackgroundBudgetUpdate,
   type BackgroundPause,
-} from '@hh/contracts';
+} from '@hi-harness/contracts';
 import { client } from '../../host/chat-client.js';
 import { desktopLanguage, t } from '../../i18n/locale.js';
 import { SettingsFormRow } from '../settings/settings-form-row.js';
@@ -39,6 +39,15 @@ export function BackgroundBudgetNotice({
   onOpen?: () => void;
   pause: BackgroundPause;
 }) {
+  if (pause.reason === 'background_paused_by_user')
+    return (
+      <p className="background-budget-notice" role="status">
+        {t('budget.userPaused')}{' '}
+        <a href="#background-budget" onClick={onOpen}>
+          {t('budget.resume')}
+        </a>
+      </p>
+    );
   if (pause.reason !== 'background_budget_exhausted')
     return <FeedbackToast tone="danger">{t('budget.unavailable')}</FeedbackToast>;
   const budget = pause.budget;
@@ -88,9 +97,10 @@ export function BackgroundBudgetCard({
 }) {
   const [snapshot, setSnapshot] = useState<BackgroundBudgetSnapshot>();
   const [draftLimit, setDraftLimit] = useState<string>();
-  const [pendingReminder, setPendingReminder] = useState<boolean>();
+  const [pendingSwitch, setPendingSwitch] =
+    useState<Pick<BackgroundBudgetUpdate, 'remindersEnabled' | 'paused'>>();
   const [draftResetTime, setDraftResetTime] = useState<string>();
-  const [error, setError] = useState<'' | 'load' | 'save' | 'reminder'>('');
+  const [error, setError] = useState<'' | 'load' | 'save' | 'switch'>('');
   const [saved, setSaved] = useState(false);
   const [saving, setSaving] = useState(false);
   const [refresh, setRefresh] = useState(0);
@@ -155,7 +165,11 @@ export function BackgroundBudgetCard({
       : ratio > 0 && ratio < 0.001
         ? '< ' + percentage.format(0.001)
         : percentage.format(ratio);
-  const statusLevel = snapshot?.allowed ? snapshot.mergeLevel : 'exhausted';
+  const statusLevel = snapshot?.pausedByUser
+    ? 'userPaused'
+    : snapshot?.allowed
+      ? snapshot.mergeLevel
+      : 'exhausted';
   async function submit() {
     if (savingRef.current || !changed) return;
     savingRef.current = true;
@@ -184,26 +198,26 @@ export function BackgroundBudgetCard({
       setSaving(false);
     }
   }
-  async function changeReminder(remindersEnabled: boolean) {
+  async function changeSwitch(change: Pick<BackgroundBudgetUpdate, 'remindersEnabled' | 'paused'>) {
     const request = ++generation.current;
     savingRef.current = true;
-    setPendingReminder(remindersEnabled);
+    setPendingSwitch(change);
     setError('');
     setSaved(false);
     try {
-      const value = await writeBudget(save, { remindersEnabled });
+      const value = await writeBudget(save, change);
       if (request === generation.current) setSnapshot(value);
     } catch {
       if (request === generation.current) {
         // A lost response can follow a committed update. Read back before offering another edit.
         setSnapshot(undefined);
-        setError('reminder');
+        setError('switch');
         setRefresh((v) => v + 1);
       }
     } finally {
       if (request === generation.current) {
         savingRef.current = false;
-        setPendingReminder(undefined);
+        setPendingSwitch(undefined);
       }
     }
   }
@@ -220,12 +234,12 @@ export function BackgroundBudgetCard({
           <IconButton
             icon="refresh"
             label={t('budget.refresh')}
-            disabled={saving || pendingReminder !== undefined}
+            disabled={saving || pendingSwitch !== undefined}
             onClick={() => setRefresh((v) => v + 1)}
           />
         </div>
       </div>
-      {error === 'reminder' && snapshot && (
+      {error === 'switch' && snapshot && (
         <FeedbackToast tone="danger">{t('settings.output.changeUnconfirmed')}</FeedbackToast>
       )}
       {(error === 'load' || error === 'save') && (
@@ -281,6 +295,23 @@ export function BackgroundBudgetCard({
             </p>
           )}
           <p className="usage-note budget-scope">{t('budget.scope')}</p>
+          <SettingsFormRow
+            className="budget-setting-row"
+            label={t('budget.pauseAll')}
+            labelId="budget-pause-label"
+            description={<span id="budget-pause-help">{t('budget.pauseAllHelp')}</span>}
+            action={
+              <UiSwitch
+                as="input"
+                id="budget-pause"
+                aria-labelledby="budget-pause-label"
+                aria-describedby="budget-pause-help"
+                checked={pendingSwitch?.paused ?? snapshot.pausedByUser}
+                disabled={saving || pendingSwitch !== undefined}
+                onChange={(e) => void changeSwitch({ paused: e.target.checked })}
+              />
+            }
+          />
           <h3 className="budget-settings-heading">{t('budget.settings')}</h3>
           <form
             className="budget-form"
@@ -364,7 +395,7 @@ export function BackgroundBudgetCard({
                 <button
                   type="submit"
                   className="pill primary"
-                  disabled={saving || pendingReminder !== undefined}
+                  disabled={saving || pendingSwitch !== undefined}
                 >
                   {saving ? t('budget.saving') : t('budget.save')}
                 </button>
@@ -383,9 +414,9 @@ export function BackgroundBudgetCard({
                 id="budget-reminders"
                 aria-labelledby="budget-reminders-label"
                 aria-describedby="budget-reminders-help"
-                checked={pendingReminder ?? snapshot.remindersEnabled}
-                disabled={saving}
-                onChange={(e) => void changeReminder(e.target.checked)}
+                checked={pendingSwitch?.remindersEnabled ?? snapshot.remindersEnabled}
+                disabled={saving || pendingSwitch !== undefined}
+                onChange={(e) => void changeSwitch({ remindersEnabled: e.target.checked })}
               />
             }
           />

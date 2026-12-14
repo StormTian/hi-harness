@@ -3,18 +3,29 @@ import {
   changeWarnings,
   createGoalTaskService,
   type GoalTaskService,
-} from '@hh/goals';
+} from '@hi-harness/goals';
 import { createHash } from 'node:crypto';
+import { z } from 'zod';
 import { isDeepStrictEqual } from 'node:util';
 import {
   ApplicationError,
+  resolveProgressEmoji,
   type Goal,
   type JsonValue,
+  type ProgressKind,
+  type ProgressMetaV1,
   type RequestContext,
   type Task,
   type TaskOwner,
-} from '@hh/contracts';
-import type { ToolInvocation, ToolResult, ToolService, GoalToolServiceOptions } from './api.js';
+} from '@hi-harness/contracts';
+import type {
+  ToolInvocation,
+  ToolResult,
+  ToolService,
+  GoalToolServiceOptions,
+  ProgressAttachmentInput,
+  ProgressCoverInput,
+} from './api.js';
 import type { GoalToolStorage } from './ports.js';
 import {
   goalToolDefinitions,
@@ -109,10 +120,47 @@ async function afterChange<T extends object>(
 const publishLimit = 2;
 const windowMs = 3 * 60 * 60 * 1000;
 const beijingOffsetMs = 8 * 60 * 60 * 1000;
+const dayMs = 24 * 60 * 60 * 1000;
 function publishWindow(now: Date) {
   const startMs =
     Math.floor((now.getTime() + beijingOffsetMs) / windowMs) * windowMs - beijingOffsetMs;
   return { start: new Date(startMs).toISOString(), startMs, endMs: startMs + windowMs };
+}
+function beijingDayStart(now: Date): string {
+  const startMs = Math.floor((now.getTime() + beijingOffsetMs) / dayMs) * dayMs - beijingOffsetMs;
+  return new Date(startMs).toISOString();
+}
+function todayPublishedHint(count: number) {
+  return {
+    count,
+    timezone: 'Asia/Shanghai' as const,
+    softHint: true as const,
+  };
+}
+function projectProgressForTool(
+  progress: import('@hi-harness/contracts').GoalProgress,
+  meta?: ProgressMetaV1,
+) {
+  const trimmedBody = progress.content.trim();
+  const dedupedContent = trimmedBody === progress.summary.trim() ? '' : progress.content;
+  const kind = meta?.kind ?? progress.kind ?? 'update';
+  const emoji = meta?.emoji ?? progress.emoji;
+  const taskId = meta?.taskId ?? progress.taskId;
+  const attachments = (meta?.attachments ?? []).map((att) => ({
+    ref: att.ref,
+    name: att.name,
+    ...(att.mediaType ? { mediaType: att.mediaType } : {}),
+    ...(att.sizeBytes !== undefined ? { sizeBytes: att.sizeBytes } : {}),
+  }));
+  return {
+    ...progress,
+    content: dedupedContent,
+    kind,
+    ...(emoji ? { emoji } : {}),
+    ...(taskId ? { taskId } : {}),
+    ...(attachments.length > 0 ? { attachments } : {}),
+    ...(meta?.cover ? { hasCover: true } : {}),
+  };
 }
 function quotaHint(window: ReturnType<typeof publishWindow>, now: Date, used: number) {
   const clock = (ms: number) => new Date(ms + beijingOffsetMs).toISOString().slice(11, 16);
@@ -164,7 +212,12 @@ export function createGoalToolService(
       if (options.enabled?.() === false || !allowed.has(invocation.name))
         return result({ error: 'unknown_tool' }, true);
       const name = invocation.name as GoalToolName;
-      const parsed = goalToolInputs[name].safeParse(invocation.input);
+      let parsed = goalToolInputs[name].safeParse(invocation.input);
+      if (!parsed.success && name === 'goals_publish_progress') {
+        // Allow older long entries through deduplication before enforcing the new limit.
+        const historical = historicalPublishProgressInput.safeParse(invocation.input);
+        if (historical.success) parsed = historical;
+      }
       if (!parsed.success)
         return result(
           {
@@ -195,6 +248,58 @@ export function createGoalToolService(
           );
     },
   };
+}
+
+const PROGRESS_SUMMARY_MAX_BYTES = 800;
+const PROGRESS_INPUT_MAX_BYTES = 32 * 1024;
+const PROGRESS_CONTENT_MAX_CHARS = 800;
+const PROGRESS_CONTENT_TOO_LONG_MESSAGE =
+  'content exceeds 800 characters; distill the core takeaway in content and attach full long-form material as a Markdown or static HTML file via attachments instead of silently truncating or splitting into multiple updates.';
+const historicalPublishProgressInput = goalToolInputs.goals_publish_progress.extend({
+  content: z.string().max(4000).optional(),
+});
+
+function normalizeMediaInputForDigest(
+  attachments?: readonly ProgressAttachmentInput[],
+  cover?: ProgressCoverInput,
+) {
+  return {
+    attachments:
+      attachments?.map((item) =>
+        'artifactId' in item
+          ? { artifactId: item.artifactId }
+          : { path: item.path, ...(item.title ? { title: item.title } : {}) },
+      ) ?? [],
+    cover: cover
+      ? 'artifactId' in cover
+        ? { artifactId: cover.artifactId, ...(cover.alt ? { alt: cover.alt } : {}) }
+        : { path: cover.path, ...(cover.alt ? { alt: cover.alt } : {}) }
+      : null,
+  };
+}
+
+function appliedAssociationsOf(meta: ProgressMetaV1 | null | undefined) {
+  return {
+    ...(meta?.taskId ? { taskId: meta.taskId } : {}),
+    attachments: (meta?.attachments ?? []).map((a) => ({ ref: a.ref, name: a.name })),
+    hasCover: Boolean(meta?.cover),
+  };
+}
+
+function associationsDifferFromMeta(
+  existingMeta: ProgressMetaV1 | null | undefined,
+  requested: {
+    taskId?: string | undefined;
+    mediaDigest: string;
+    hasMediaInput: boolean;
+  },
+): boolean {
+  if ((requested.taskId ?? undefined) !== (existingMeta?.taskId ?? undefined)) return true;
+  if (existingMeta?.mediaDigest) {
+    return existingMeta.mediaDigest !== requested.mediaDigest;
+  }
+  const existingHasMedia = Boolean(existingMeta?.attachments?.length || existingMeta?.cover);
+  return requested.hasMediaInput || existingHasMedia;
 }
 
 async function run(
@@ -263,18 +368,48 @@ async function run(
       return afterChange(receipt, options.onGoalChanged, context, edited.goal.goalId);
     }
     case 'goals_publish_progress': {
-      const { goalId, force, dedupeEvidence, ...input } =
-        data as GoalToolInput<'goals_publish_progress'>;
+      const rawInput = data as GoalToolInput<'goals_publish_progress'>;
+      const {
+        goalId,
+        force,
+        dedupeEvidence,
+        kind: rawKind,
+        emoji: rawEmoji,
+        taskId,
+        attachments,
+        cover,
+        content: rawContent,
+        ...restInput
+      } = rawInput;
+      if (Buffer.byteLength(rawInput.summary, 'utf8') > PROGRESS_SUMMARY_MAX_BYTES) {
+        return fail('invalid_input', 'summary exceeds 800 UTF-8 bytes');
+      }
+      if (Buffer.byteLength(JSON.stringify(rawInput), 'utf8') > PROGRESS_INPUT_MAX_BYTES) {
+        return fail('invalid_input', 'progress publish input exceeds 32 KiB');
+      }
       const goal = await operations.getGoal(context, goalId);
       if (!goal) return fail('not_found');
+
+      // Check the originating goal before registering media on either path.
+      let originOwner: TaskOwner | null = null;
+      if (invocation.origin && options.taskOwner) {
+        originOwner = await options.taskOwner(context, invocation.origin);
+        if ('goalId' in originOwner && originOwner.goalId !== goalId) {
+          return fail('not_found');
+        }
+      }
+
+      const kind: ProgressKind = rawKind ?? 'update';
+      const emoji = resolveProgressEmoji(kind, rawEmoji);
+      // Older clients expect a body. New clients suppress repeated summaries.
+      const content = rawContent && rawContent.trim().length > 0 ? rawContent : restInput.summary;
       const subject = { type: 'goal', id: goalId } as const;
       let operationId = `${invocation.runId}:${invocation.callId}`;
       if (dedupeEvidence) {
-        if (!invocation.origin || !options.taskOwner) return fail('managed_run_required');
-        const owner = await options.taskOwner(context, invocation.origin);
-        if (!('goalId' in owner) || owner.goalId !== goalId) return fail('not_found');
+        if (!invocation.origin || !originOwner) return fail('managed_run_required');
+        if (!('goalId' in originOwner) || originOwner.goalId !== goalId) return fail('not_found');
         if (goal.state !== 'active') return fail('invalid_transition');
-        if (force || !input.evidenceRefs?.length) return fail('invalid_input');
+        if (force || !restInput.evidenceRefs?.length) return fail('invalid_input');
         // Keys from one search in this run, at their recalled revisions, share a fingerprint.
         if (!(await options.issuedEvidence?.(context, goalId, invocation.runId, dedupeEvidence)))
           return fail('evidence_not_issued');
@@ -283,32 +418,250 @@ async function run(
           .digest('hex');
         operationId = `memory-insight:${digest}`;
       }
+
+      const normalizedMedia = normalizeMediaInputForDigest(
+        attachments as readonly ProgressAttachmentInput[] | undefined,
+        cover as ProgressCoverInput | undefined,
+      );
+      const mediaDigest = createHash('sha256')
+        .update(JSON.stringify(normalizedMedia))
+        .digest('hex');
+      const hasMediaInput = Boolean((attachments && attachments.length > 0) || cover);
+
+      const requestDigest = createHash('sha256')
+        .update(
+          JSON.stringify({
+            goalId,
+            kind,
+            emoji,
+            taskId: taskId ?? null,
+            summary: restInput.summary,
+            content,
+            evidenceRefs: restInput.evidenceRefs ?? [],
+            card: restInput.card ?? null,
+            media: normalizedMedia,
+          }),
+        )
+        .digest('hex');
+
       const now = new Date();
       const window = publishWindow(now);
-      // 配额检查与写入在存储内同一事务完成；force 只放开上限，仍按窗口计数。
+
+      // Check for duplicates before resolving media or charging quota.
+      const existing = await storage.goalProgress.getByOperation(scope, operationId);
+      if (existing) {
+        const [used, todayCount] = await Promise.all([
+          storage.goalProgress.countSince(scope, subject, window.start),
+          storage.goalProgress.countSince(scope, subject, beijingDayStart(now)),
+        ]);
+        if (dedupeEvidence) {
+          const changed = associationsDifferFromMeta(existing.meta, {
+            taskId,
+            mediaDigest,
+            hasMediaInput,
+          });
+          return ok({
+            status: 'duplicate',
+            progress: existing.progress,
+            used,
+            quota: quotaHint(window, now, used),
+            todayPublished: todayPublishedHint(todayCount),
+            appliedAssociations: appliedAssociationsOf(existing.meta),
+            ...(changed
+              ? {
+                  associationsUnchanged: true,
+                  note: 'Matched existing progress for this evidence; original progress returned and new task/attachment/cover associations were not applied.',
+                }
+              : {}),
+          });
+        }
+        if (
+          existing.progress.subject.type !== subject.type ||
+          existing.progress.subject.id !== subject.id
+        ) {
+          return fail('conflict', 'Operation ID already used for a different Goal.');
+        }
+        const existingHasMedia = Boolean(
+          existing.meta?.attachments?.length || existing.meta?.cover,
+        );
+        const samePayload = existing.meta?.requestDigest
+          ? existing.meta.requestDigest === requestDigest
+          : existing.progress.summary === restInput.summary &&
+            existing.progress.content === content &&
+            JSON.stringify(existing.progress.evidenceRefs) ===
+              JSON.stringify(restInput.evidenceRefs ?? []) &&
+            JSON.stringify(existing.progress.card ?? null) ===
+              JSON.stringify(restInput.card ?? null) &&
+            (existing.meta?.kind ?? 'update') === kind &&
+            (existing.meta?.emoji ?? '📌') === emoji &&
+            (existing.meta?.taskId ?? undefined) === taskId &&
+            existingHasMedia === hasMediaInput;
+        if (!samePayload) {
+          return fail('conflict', 'Operation ID already used with different progress payload.');
+        }
+        return ok({
+          status: 'duplicate',
+          progress: existing.progress,
+          used,
+          quota: quotaHint(window, now, used),
+          todayPublished: todayPublishedHint(todayCount),
+          appliedAssociations: appliedAssociationsOf(existing.meta),
+        });
+      }
+
+      if (rawContent !== undefined && rawContent.length > PROGRESS_CONTENT_MAX_CHARS) {
+        return fail('invalid_input', PROGRESS_CONTENT_TOO_LONG_MESSAGE);
+      }
+
+      // Recheck task ownership under the storage lock before committing.
+      if (taskId) {
+        const task = await storage.tasks.get(scope, taskId);
+        if (!task || task.goalId !== goalId) {
+          return fail('not_found', 'Associated task not found in this Goal.');
+        }
+      }
+
+      // The planner checks retries before quota under the same lock. Media is only staged here.
+      let resolvedMedia:
+        | {
+            attachments?: readonly import('@hi-harness/contracts').ProgressAttachmentMeta[];
+            cover?: import('@hi-harness/contracts').ProgressCoverMeta;
+            pendingArtifacts?: readonly { id: string; record: JsonValue }[];
+          }
+        | undefined;
+      if (hasMediaInput) {
+        if (!invocation.origin || !options.resolveProgressMedia) {
+          return fail(
+            'managed_run_required',
+            'Publishing attachments or cover requires a trusted managed run origin.',
+          );
+        }
+        resolvedMedia = await options.resolveProgressMedia(
+          context,
+          invocation.origin,
+          invocation.callId,
+          {
+            ...(attachments
+              ? { attachments: attachments as readonly ProgressAttachmentInput[] }
+              : {}),
+            ...(cover ? { cover: cover as ProgressCoverInput } : {}),
+          },
+        );
+      }
+
+      const meta: ProgressMetaV1 = {
+        version: 1,
+        kind,
+        emoji,
+        goalSessionId: goal.goalSessionId,
+        requestDigest,
+        mediaDigest,
+        ...(taskId ? { taskId } : {}),
+        ...(resolvedMedia?.cover ? { cover: resolvedMedia.cover } : {}),
+        ...(resolvedMedia?.attachments?.length ? { attachments: resolvedMedia.attachments } : {}),
+        ...(invocation.origin
+          ? {
+              sourceConversationId: invocation.origin.conversationId,
+              ...(invocation.origin.artifactRoot
+                ? { sourceArtifactRoot: invocation.origin.artifactRoot }
+                : {}),
+            }
+          : {}),
+      };
+
+      // Commit progress, metadata and hidden artifacts atomically. Overrides still count.
       const published = await storage.goalProgress.append(
         scope,
         {
-          ...withoutUndefined(input),
+          ...withoutUndefined(restInput),
+          content,
           subject,
           operationId,
           actor: { type: 'agent', id: context.principalId },
           runId: invocation.runId,
+          meta,
+          ...(resolvedMedia?.pendingArtifacts?.length
+            ? { pendingArtifacts: resolvedMedia.pendingArtifacts }
+            : {}),
+          ...(dedupeEvidence ? { allowChangedPayloadOnDuplicate: true } : {}),
         },
         { since: window.start, limit: force ? Infinity : publishLimit },
       );
       if (published.status === 'not_found') return fail('not_found');
+      if (published.status === 'task_not_found')
+        return fail('not_found', 'Associated task not found in this Goal.');
+      if (published.status === 'conflict')
+        return fail('conflict', 'Operation ID already used with different progress payload.');
       if (published.status === 'quota_exceeded')
         return fail('publish_quota_exceeded', quotaHint(window, now, published.used));
-      return ok({ ...published, quota: quotaHint(window, now, published.used) });
+      const todayCount = await storage.goalProgress.countSince(
+        scope,
+        subject,
+        beijingDayStart(now),
+      );
+      const effectiveMeta = published.status === 'created' ? meta : published.meta;
+      if (published.status === 'duplicate' && dedupeEvidence) {
+        const changed = associationsDifferFromMeta(published.meta, {
+          taskId,
+          mediaDigest,
+          hasMediaInput,
+        });
+        return ok({
+          status: published.status,
+          progress: published.progress,
+          used: published.used,
+          quota: quotaHint(window, now, published.used),
+          todayPublished: todayPublishedHint(todayCount),
+          appliedAssociations: appliedAssociationsOf(effectiveMeta),
+          ...(changed
+            ? {
+                associationsUnchanged: true,
+                note: 'Matched existing progress for this evidence; original progress returned and new task/attachment/cover associations were not applied.',
+              }
+            : {}),
+        });
+      }
+      return ok({
+        status: published.status,
+        progress: published.progress,
+        used: published.used,
+        quota: quotaHint(window, now, published.used),
+        todayPublished: todayPublishedHint(todayCount),
+        appliedAssociations: appliedAssociationsOf(effectiveMeta),
+      });
     }
     case 'goals_list_progress': {
-      const { goalId, ...page } = data as GoalToolInput<'goals_list_progress'>;
+      const { goalId, progressId, ...page } = data as GoalToolInput<'goals_list_progress'>;
       if (!(await operations.getGoal(context, goalId))) return fail('not_found');
+      if (progressId) {
+        const entry = await storage.goalProgress.getById(scope, context.principalId, progressId);
+        if (
+          !entry ||
+          entry.progress.subject.type !== 'goal' ||
+          entry.progress.subject.id !== goalId
+        ) {
+          return fail('not_found');
+        }
+        return ok({ item: projectProgressForTool(entry.progress, entry.meta ?? undefined) });
+      }
       const query = withoutUndefined(page);
       const subject = { type: 'goal' as const, id: goalId };
       // 迁移前的旧进展只读保留在目标时间线，不进入动态或上下文。
-      return ok(await storage.goalProgress.timeline(scope, subject, query));
+      const timeline = await storage.goalProgress.timeline(scope, subject, query);
+      const nonLegacyIds = timeline.items
+        .filter((item) => !item.legacy)
+        .map((item) => item.progressId);
+      const metaById =
+        nonLegacyIds.length > 0 && storage.goalProgress.getMetaByIds
+          ? await storage.goalProgress.getMetaByIds(scope, nonLegacyIds)
+          : new Map();
+      const enriched = timeline.items.map((item) =>
+        projectProgressForTool(item, item.legacy ? undefined : metaById.get(item.progressId)),
+      );
+      return ok({
+        items: enriched,
+        ...(timeline.nextCursor ? { nextCursor: timeline.nextCursor } : {}),
+      });
     }
     case 'tasks_create': {
       const owner = await taskOwner();

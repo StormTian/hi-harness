@@ -7,8 +7,8 @@ import type {
   RequestContext,
   RunTrigger,
   TurnView,
-} from '@hh/contracts';
-import type { StorageTransaction, StoredRecord, ConversationRowQuery } from '@hh/storage';
+} from '@hi-harness/contracts';
+import type { StorageTransaction, StoredRecord, ConversationRowQuery } from '@hi-harness/storage';
 import { deleteWorkRequest } from './work-requests.js';
 import type { WorkRequestRef } from './work-requests.js';
 import type { SidechatTitleInput } from './ports.js';
@@ -24,7 +24,7 @@ export type Delivery = {
   origin: RequestContext;
   messageId: string;
   status: 'queued' | 'held' | 'steering';
-  receipt?: import('@hh/contracts').RuntimeControlReceipt;
+  receipt?: import('@hi-harness/contracts').RuntimeControlReceipt;
 };
 export interface Work {
   view: TurnView;

@@ -8,13 +8,18 @@ import {
   localizeDefaultSchedule,
   type DisplayLanguage,
 } from '../schedules/default-schedule-text.js';
-import type { GoalToolServiceOptions } from '@hh/tools';
-import { ApplicationError, dataScopeKey, hostTimezone, type RequestContext } from '@hh/contracts';
-import type { ConversationService } from '@hh/conversations';
-import { goalWorkspaceDirectory } from '@hh/goals';
-import { createLogger } from '@hh/observability';
-import type { CreateScheduleInput, SchedulerService } from '@hh/scheduler';
-import type { SqliteStorageHandle } from '@hh/storage';
+import type { GoalToolServiceOptions } from '@hi-harness/tools';
+import {
+  ApplicationError,
+  dataScopeKey,
+  hostTimezone,
+  type RequestContext,
+} from '@hi-harness/contracts';
+import type { ConversationService } from '@hi-harness/conversations';
+import { goalWorkspaceDirectory } from '@hi-harness/goals';
+import { createLogger } from '@hi-harness/observability';
+import type { CreateScheduleInput, SchedulerService } from '@hi-harness/scheduler';
+import type { SqliteStorageHandle } from '@hi-harness/storage';
 
 const collection = 'default-schedules';
 const twiceDailyCheckinCron = '30 11,19 * * *';

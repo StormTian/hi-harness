@@ -1,5 +1,5 @@
 import type { DatabaseSync } from 'node:sqlite';
-import { createLogger } from '@hh/observability';
+import { createLogger } from '@hi-harness/observability';
 
 // Keep the expression indexes and their range queries on exactly the same SQLite expressions.
 const time = (field: string) => `julianday(CASE WHEN ${field} GLOB '[0-9]*' THEN ${field} END)`;

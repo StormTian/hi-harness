@@ -7,7 +7,7 @@ import type {
   ScheduleFields,
   SchedulePatch,
   ScheduleSource,
-} from '@hh/contracts';
+} from '@hi-harness/contracts';
 
 export interface CreateScheduleInput extends ScheduleFields {
   operationId: string;

@@ -7,8 +7,12 @@ import { createServer } from 'node:http';
 import { join } from 'node:path';
 import test from 'node:test';
 import { promisify } from 'node:util';
-import { composePluginUi } from '@hh/plugin-sdk/browser';
-import { pluginInstallCommand, pluginPackageSpec, pluginUpdateCommand } from '@hh/contracts';
+import { composePluginUi } from '@hi-harness/plugin-sdk/browser';
+import {
+  pluginInstallCommand,
+  pluginPackageSpec,
+  pluginUpdateCommand,
+} from '@hi-harness/contracts';
 import { runtime, token, other } from '../support/npm-runtime.mjs';
 import {
   installPluginPackage,

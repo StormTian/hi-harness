@@ -1,4 +1,4 @@
-import { ApplicationError } from '@hh/contracts';
+import { ApplicationError } from '@hi-harness/contracts';
 
 /** Limit the decoded HTTP body even when a provider streams it without Content-Length. */
 export async function readMediaResponse(response: Response, limit: number): Promise<Buffer> {

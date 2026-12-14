@@ -4,10 +4,10 @@ import {
   type RequestContext,
   type TaskConfirmationReceipt,
   type TaskConfirmationReply,
-} from '@hh/contracts';
-import type { SqliteStorageHandle } from '@hh/storage';
-import type { ConversationService } from '@hh/conversations';
-import { createPromptService } from '@hh/prompts';
+} from '@hi-harness/contracts';
+import type { SqliteStorageHandle } from '@hi-harness/storage';
+import type { ConversationService } from '@hi-harness/conversations';
+import { createPromptService } from '@hi-harness/prompts';
 
 /** A persisted user decision and its resume intent are committed together by TaskStore. */
 export function createTaskConfirmationService(

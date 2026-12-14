@@ -3,7 +3,7 @@ import { OverlayPresence } from '../../ui/overlay-presence.js';
 import { t, desktopLanguage } from '../../i18n/locale.js';
 import { LoadingLabel } from '../../ui/loading.js';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
-import type { IdeaGroup, IdeaView, JsonValue } from '@hh/contracts';
+import type { IdeaGroup, IdeaView, JsonValue } from '@hi-harness/contracts';
 import { CreateGoalDialog } from '../goals/goal-page.js';
 import { client } from '../../host/chat-client.js';
 import { Drawer, Icon, IconButton, type IconName } from '../../ui/components.js';

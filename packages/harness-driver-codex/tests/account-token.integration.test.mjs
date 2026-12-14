@@ -3,7 +3,7 @@ import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
-import { CodexDriver } from '@hh/harness-driver-codex';
+import { CodexDriver } from '@hi-harness/harness-driver-codex';
 
 test('Codex reuses only the current access token and refreshes for the same account', async (t) => {
   const cwd = await mkdtemp(join(tmpdir(), 'hh-codex-external-auth-'));

@@ -1,4 +1,4 @@
-import type { GoalContextSnapshot, MessageView } from '@hh/contracts';
+import type { GoalContextSnapshot, MessageView } from '@hi-harness/contracts';
 
 /** Only compact host-authored values actually rendered in this Goal's current input. */
 export function goalEditNotice(

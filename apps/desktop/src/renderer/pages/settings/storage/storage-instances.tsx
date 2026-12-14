@@ -5,7 +5,7 @@ import type {
   StorageInstancesResult,
   StorageInstancesSnapshot,
   StorageInstanceView,
-} from '@hh/contracts';
+} from '@hi-harness/contracts';
 import { desktopIdentity } from '../../../host/account-client.js';
 import { desktopBridge, installedWindows, windowsRequest } from '../../../host/desktop-bridge.js';
 import { desktopLanguage, t, useDesktopLanguage } from '../../../i18n/locale.js';

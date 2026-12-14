@@ -159,7 +159,8 @@
   color: var(--warning-soft-foreground);
 }
 .budget-level-conservative,
-.budget-level-exhausted {
+.budget-level-exhausted,
+.budget-level-userPaused {
   color: var(--danger-soft-foreground);
 }
 .background-budget-panel .budget-scope {

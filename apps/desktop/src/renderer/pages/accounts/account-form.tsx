@@ -1,4 +1,4 @@
-import type { ReplyVoice } from '@hh/contracts';
+import type { ReplyVoice } from '@hi-harness/contracts';
 import { OnboardingStyleField } from '../settings/assistant-style.js';
 import { FeedbackToast } from '../../ui/result-toast.js';
 import { Button } from '@heroui/react/button';
@@ -9,7 +9,7 @@ import { ToggleButton } from '@heroui/react/toggle-button';
 import { ToggleButtonGroup } from '@heroui/react/toggle-button-group';
 import { transitionSetup as transitionSetupContent } from '../onboarding/setup-transition.js';
 
-import type { AccountLoginProviderView, AccountView } from '@hh/contracts';
+import type { AccountLoginProviderView, AccountView } from '@hi-harness/contracts';
 import { desktopAgentName, desktopLanguage, t } from '../../i18n/locale.js';
 import { LoadingLabel } from '../../ui/loading.js';
 import { PetAvatar } from '../pets/pet-avatar.js';

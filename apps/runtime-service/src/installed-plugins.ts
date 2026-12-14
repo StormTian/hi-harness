@@ -1,5 +1,5 @@
-import { readLocalConfigText } from '@hh/fs';
-import { loadInstalledPlugins } from '@hh/plugin-sdk';
+import { readLocalConfigText } from '@hi-harness/fs';
+import { loadInstalledPlugins } from '@hi-harness/plugin-sdk';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 

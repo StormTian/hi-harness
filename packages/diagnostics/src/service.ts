@@ -8,8 +8,8 @@ import {
   type DiagnosticUpload,
   type DiagnosticWarningCode,
   type RequestContext,
-} from '@hh/contracts';
-import { createPrivateFile, readLocalFileChunks, withPrivateTempDirectory } from '@hh/fs';
+} from '@hi-harness/contracts';
+import { createPrivateFile, readLocalFileChunks, withPrivateTempDirectory } from '@hi-harness/fs';
 import { collectRecords } from './records.js';
 import { createArchive, runtimeLog } from './archive.js';
 import type { DiagnosticOptions, DiagnosticService, DiagnosticUploadFile } from './api.js';

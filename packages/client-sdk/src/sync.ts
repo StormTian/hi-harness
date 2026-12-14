@@ -1,4 +1,4 @@
-import type { SyncServerMessage } from '@hh/contracts';
+import type { SyncServerMessage } from '@hi-harness/contracts';
 
 export type SyncState = 'connecting' | 'connected' | 'reconnecting' | 'disconnected';
 export interface SyncOptions {

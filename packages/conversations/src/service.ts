@@ -1,12 +1,16 @@
-import { withModelUsageSource } from '@hh/model-usage';
+import { withModelUsageSource } from '@hi-harness/model-usage';
 import { rowOutputMessages } from './output-context.js';
-import { conversationMessageKey } from '@hh/storage';
+import { conversationMessageKey } from '@hi-harness/storage';
 import { attentionInput } from './attention-input.js';
 import { recoveryHistory } from './recovery-history.js';
-import { createLogger, createPreparationTiming, observePreparation } from '@hh/observability';
+import {
+  createLogger,
+  createPreparationTiming,
+  observePreparation,
+} from '@hi-harness/observability';
 import { recordWait, tracedSpan, traceServiceObject, traceScope } from './spans.js';
 import { createHash, randomUUID } from 'node:crypto';
-import { createPromptService } from '@hh/prompts';
+import { createPromptService } from '@hi-harness/prompts';
 import {
   ApplicationError,
   backgroundPauseChanged,
@@ -30,13 +34,13 @@ import {
   type TurnView,
   type RuntimeModelSelection,
   type RunTrigger,
-} from '@hh/contracts';
+} from '@hi-harness/contracts';
 import type {
   BackgroundRunPolicy,
   BackgroundRunTarget,
   MessageReceipt,
   SendMessageInput,
-} from '@hh/contracts';
+} from '@hi-harness/contracts';
 import type { ConversationService, DeliveryReceipt } from './api.js';
 import type {
   ConversationDependencies,
@@ -47,7 +51,7 @@ import { getRunBodies, getRunDetail, getRunDetails, putRunDetail } from './run-d
 import {
   saveConversationArtifacts,
   listConversationArtifacts,
-  type StoredArtifact,
+  readArtifactRecord,
 } from './artifacts.js';
 import {
   deleteGoalModelSelection,
@@ -63,7 +67,7 @@ import {
 import { deleteWorkRequest, getWorkRequest, putWorkRequest } from './work-requests.js';
 
 import { ConversationRows, type Control, type Work } from './conversation-rows.js';
-import type { StorageTransaction } from '@hh/storage';
+import type { StorageTransaction } from '@hi-harness/storage';
 
 const backgroundWorkLog = createLogger('background-work');
 const recentMainWindowMs = 30 * 60_000;
@@ -431,7 +435,7 @@ export function createConversationService(deps: ConversationDependencies): Conve
   type ReplyFallback = {
     context: RequestContext;
     text: string;
-    origin: import('@hh/contracts').ToolOrigin;
+    origin: import('@hi-harness/contracts').ToolOrigin;
   };
   async function deliverReplyFallbacks(context: RequestContext) {
     if (!deps.deliverReplyFallback) return;
@@ -1545,21 +1549,37 @@ export function createConversationService(deps: ConversationDependencies): Conve
       identifier(input.clientConversationId);
       if (input.historyProfileId) identifier(input.historyProfileId);
       if (!input.historyProfileId || input.title) textInput(input.title, 120);
-      return transaction(context, async (state) => {
-        const creationKey = digest(input.clientConversationId);
-        const previous = await state.get('conversation-creations', creationKey);
-        if (previous) {
-          const conversation = await requireConversation(state, previous);
-          if (
-            input.historyProfileId
-              ? conversation.purpose !== 'history' ||
-                (conversation.historySession?.profileId ?? conversation.runtimeProfileId) !==
-                  input.historyProfileId
-              : conversation.purpose === 'history' || conversation.title !== input.title
-          )
-            throw new ApplicationError('conflict', 'Conversation key reused');
-          return withRuntimeSelection(state, conversation);
+      const creationKey = digest(input.clientConversationId);
+      async function existingCreation(state: ConversationRows) {
+        const id = await state.get('conversation-creations', creationKey);
+        if (!id) return;
+        const conversation = await requireConversation(state, id);
+        if (
+          input.historyProfileId
+            ? conversation.purpose !== 'history' ||
+              (conversation.historySession?.profileId ?? conversation.runtimeProfileId) !==
+                input.historyProfileId
+            : conversation.purpose === 'history' || conversation.title !== input.title
+        )
+          throw new ApplicationError('conflict', 'Conversation key reused');
+        return withRuntimeSelection(state, conversation);
+      }
+      let model: RuntimeModelSelection | undefined;
+      if (input.historyProfileId && input.prepareHistoryModel) {
+        // Recover lost replies before consulting the catalog. Keep model discovery outside storage.
+        const previous = await read(context, existingCreation);
+        if (previous) return previous;
+        try {
+          model = await input.prepareHistoryModel();
+        } catch (error) {
+          const committed = await read(context, existingCreation);
+          if (committed) return committed;
+          throw error;
         }
+      }
+      return transaction(context, async (state) => {
+        const previous = await existingCreation(state);
+        if (previous) return previous;
         const main = (await state.views({ main: true, limit: 1 }))[0];
         if (main && !input.historyProfileId) return main;
         const conversation: ConversationView = {
@@ -1580,10 +1600,14 @@ export function createConversationService(deps: ConversationDependencies): Conve
             input.historyProfileId,
             main,
           );
-          if (permission)
+          if (permission || model)
             await writeRuntimeSelection(
               state.tx,
-              { profileId: input.historyProfileId, permission },
+              {
+                profileId: input.historyProfileId,
+                ...(permission ? { permission } : {}),
+                ...(model ? { model } : {}),
+              },
               conversation.conversationId,
             );
         }
@@ -1814,13 +1838,16 @@ export function createConversationService(deps: ConversationDependencies): Conve
     },
     sidechatFolders: (context) =>
       deps.storage.transaction(context, async (tx) => {
-        const folders: import('@hh/contracts').SidechatFolder[] = [];
+        const folders: import('@hi-harness/contracts').SidechatFolder[] = [];
         let cursor: string | undefined;
         do {
-          const page = await tx.list<import('@hh/contracts').SidechatFolder>('sidechat-folders', {
-            limit: 200,
-            ...(cursor ? { cursor } : {}),
-          });
+          const page = await tx.list<import('@hi-harness/contracts').SidechatFolder>(
+            'sidechat-folders',
+            {
+              limit: 200,
+              ...(cursor ? { cursor } : {}),
+            },
+          );
           folders.push(
             ...page.items.map((row) => ({ ...row.value, parentId: row.value.parentId ?? null })),
           );
@@ -1841,7 +1868,7 @@ export function createConversationService(deps: ConversationDependencies): Conve
           input.action === 'folder-delete'
         ) {
           const folderId = input.folderId;
-          const stored = await state.tx.get<import('@hh/contracts').SidechatFolder>(
+          const stored = await state.tx.get<import('@hi-harness/contracts').SidechatFolder>(
             'sidechat-folders',
             folderId,
           );
@@ -1861,7 +1888,7 @@ export function createConversationService(deps: ConversationDependencies): Conve
             while (parentId) {
               if (parentId === folderId)
                 throw new ApplicationError('invalid_request', 'Folder cannot contain itself');
-              const parent = await state.tx.get<import('@hh/contracts').SidechatFolder>(
+              const parent = await state.tx.get<import('@hi-harness/contracts').SidechatFolder>(
                 'sidechat-folders',
                 parentId,
               );
@@ -1899,7 +1926,7 @@ export function createConversationService(deps: ConversationDependencies): Conve
             }
             let cursor: string | undefined;
             do {
-              const page = await state.tx.list<import('@hh/contracts').SidechatFolder>(
+              const page = await state.tx.list<import('@hi-harness/contracts').SidechatFolder>(
                 'sidechat-folders',
                 { limit: 200, ...(cursor ? { cursor } : {}) },
               );
@@ -2055,10 +2082,31 @@ export function createConversationService(deps: ConversationDependencies): Conve
         return listConversationArtifacts(state.tx, conversationId, context.principalId);
       });
     },
-    async previewArtifact(context, conversationId, artifactId) {
+    getArtifactSource(context, conversationId, artifactId) {
+      return read(context, async (state) => {
+        await requireConversation(state, conversationId);
+        const row = await readArtifactRecord(state.tx, artifactId, true);
+        if (
+          !row ||
+          row.value.conversationId !== conversationId ||
+          row.value.principalId !== context.principalId
+        ) {
+          return null;
+        }
+        return {
+          id: row.value.id,
+          conversationId: row.value.conversationId,
+          ...(row.value.title !== undefined ? { title: row.value.title } : {}),
+          ...(row.value.path !== undefined ? { path: row.value.path } : {}),
+          ...(row.value.subtype !== undefined ? { subtype: row.value.subtype } : {}),
+          ...(row.value.fileRoot !== undefined ? { fileRoot: row.value.fileRoot } : {}),
+        };
+      });
+    },
+    async previewArtifact(context, conversationId, artifactId, purpose) {
       const { artifact, session } = await read(context, async (state) => {
         await requireConversation(state, conversationId);
-        const row = await state.tx.get<StoredArtifact>('conversation-artifacts', artifactId);
+        const row = await readArtifactRecord(state.tx, artifactId, purpose === 'progress');
         if (
           !row ||
           row.value.conversationId !== conversationId ||
@@ -2080,19 +2128,28 @@ export function createConversationService(deps: ConversationDependencies): Conve
         try {
           url = new URL(artifact.url);
         } catch {
-          return { kind: 'unavailable', reason: '产物链接无效。' };
+          return {
+            kind: 'unavailable',
+            reasonCode: 'invalid_url',
+            reason: 'The output link is invalid.',
+          };
         }
         if (url.protocol === 'http:' || url.protocol === 'https:')
           return { kind: 'link', url: url.href };
-        return { kind: 'unavailable', reason: '不支持此链接协议。' };
+        return {
+          kind: 'unavailable',
+          reasonCode: 'unsupported_protocol',
+          reason: 'This link protocol is not supported.',
+        };
       }
       if (artifact.path && artifact.fileRoot && deps.previewArtifactFile)
         return deps.previewArtifactFile(artifact.fileRoot, artifact.path, session);
       return {
         kind: 'unavailable',
+        reasonCode: 'no_local_preview',
         reason: artifact.appCode
-          ? '此产物仅提供应用标识，暂无可预览链接。'
-          : '此产物没有已授权的本机文件预览入口。',
+          ? 'This output only provides an app identifier and has no inline preview link.'
+          : 'This output does not have an authorized local file preview.',
       };
     },
     async saveArtifacts(context, conversationId, input) {
@@ -2385,7 +2442,7 @@ export function createConversationService(deps: ConversationDependencies): Conve
       if ('runId' in admitted && admitted.runId)
         await orderedInput(context, input.conversationId, async () => {
           const runId = admitted.runId!;
-          let receipt: import('@hh/contracts').RuntimeControlReceipt;
+          let receipt: import('@hi-harness/contracts').RuntimeControlReceipt;
           let dispatched = false;
           let stage = '检查当前轮追加能力';
           try {
@@ -2884,7 +2941,7 @@ export function createConversationService(deps: ConversationDependencies): Conve
       });
       if (!admitted.dispatch) return admitted.message;
       return orderedInput(context, input.conversationId, async () => {
-        let receipt: import('@hh/contracts').RuntimeControlReceipt;
+        let receipt: import('@hi-harness/contracts').RuntimeControlReceipt;
         try {
           if (!deps.execution?.respondUserInput) throw new Error('User input not supported');
           await deps.execution.respondUserInput(
@@ -2996,7 +3053,7 @@ export function createConversationService(deps: ConversationDependencies): Conve
       });
       if (!admitted.dispatch) return admitted.message;
       return orderedInput(context, input.conversationId, async () => {
-        let receipt: import('@hh/contracts').RuntimeControlReceipt;
+        let receipt: import('@hi-harness/contracts').RuntimeControlReceipt;
         try {
           observeQuery(context, admitted.message);
           receipt = deps.execution?.steer

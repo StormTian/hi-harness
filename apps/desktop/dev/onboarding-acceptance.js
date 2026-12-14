@@ -10,7 +10,7 @@ import { onboardingKey, readOnboarding } from '../src/renderer/pages/onboarding/
 import { rememberIdentity } from '../src/renderer/host/account-client';
 import { PetProvider } from '../src/renderer/pages/pets/pet-avatar';
 import { client } from '../src/renderer/host/chat-client';
-import { hhColors } from '@hh/design-tokens';
+import { hhColors } from '@hi-harness/design-tokens';
 import '../src/renderer/app/styles.css';
 import '../src/renderer/pages/pets/pets.css';
 const h = React.createElement;

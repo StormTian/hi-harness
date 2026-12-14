@@ -2,14 +2,14 @@ import type {
   CodexOptions,
   ChatgptLogin,
   CodexStartupEvent,
-} from '@hh/harness-driver-codex/contract';
-export type { CodexOptions } from '@hh/harness-driver-codex/contract';
-import { WorkspaceError, type WorkspacePort } from '@hh/harness-adapter/driver';
+} from '@hi-harness/harness-driver-codex/contract';
+export type { CodexOptions } from '@hi-harness/harness-driver-codex/contract';
+import { WorkspaceError, type WorkspacePort } from '@hi-harness/harness-adapter/driver';
 import { channel } from 'node:diagnostics_channel';
 import { homedir } from 'node:os';
 import { resolve } from 'node:path';
 import { readCodexDesktopProjects } from './codex-desktop-projects.js';
-import { isOrdinaryCommandExit } from '@hh/harness-adapter/driver';
+import { isOrdinaryCommandExit } from '@hi-harness/harness-adapter/driver';
 import type {
   ApprovalDecision,
   DriverExecution,
@@ -25,11 +25,11 @@ import type {
   HarnessModel,
   TokenUsage,
   SubagentActivity,
-} from '@hh/harness-adapter/driver';
+} from '@hi-harness/harness-adapter/driver';
 import { z } from 'zod';
 import { createReadStream } from 'node:fs';
 import { createInterface } from 'node:readline';
-import { customModels, customCatalog } from '@hh/harness-adapter/driver';
+import { customModels, customCatalog } from '@hi-harness/harness-adapter/driver';
 import { createHash } from 'node:crypto';
 import { NativeRpcDeadlineError, NativeRpcError, Rpc } from './rpc.js';
 import {
@@ -38,7 +38,7 @@ import {
   type CodexNativeThread,
 } from './codex-workspace.js';
 import { codexHistoryProtocol } from './codex-history.js';
-import { optional, traceText, toolFailureText } from '@hh/harness-adapter/driver';
+import { optional, traceText, toolFailureText } from '@hi-harness/harness-adapter/driver';
 
 type NativeThreadSettings = {
   model?: string;
@@ -981,7 +981,7 @@ export class CodexDriver implements DriverPort {
     nativeSessionId: string,
     nativeRunId: string,
     input: string,
-  ): Promise<import('@hh/harness-adapter/driver').ControlReceipt> {
+  ): Promise<import('@hi-harness/harness-adapter/driver').ControlReceipt> {
     const run = this.activeRuns.get(nativeSessionId);
     if (!run || run.id !== nativeRunId)
       return {
@@ -1008,7 +1008,10 @@ export class CodexDriver implements DriverPort {
       turnPermissions?: ReturnType<CodexDriver['nativeTurnPermissions']>;
     }
   >();
-  setModel(nativeId: string, model?: import('@hh/harness-adapter/driver').ModelSelection): void {
+  setModel(
+    nativeId: string,
+    model?: import('@hi-harness/harness-adapter/driver').ModelSelection,
+  ): void {
     const current = this.sessionSettings.get(nativeId);
     if (!current) throw new Error('Native session not owned');
     if (this.activeRuns.has(nativeId)) throw new Error('Native session busy');
@@ -1858,7 +1861,13 @@ export class CodexDriver implements DriverPort {
   async readSubagentResult(nativeThreadId: string): Promise<RunResult | null> {
     const rpc = await this.connected();
     // Read persisted history without resuming the child or generating a model turn.
-    await rpc.request('thread/read', { threadId: nativeThreadId, includeTurns: false });
+    try {
+      await rpc.request('thread/read', { threadId: nativeThreadId, includeTurns: false });
+    } catch (error) {
+      if (error instanceof NativeRpcError && error.reason === 'thread_not_found')
+        throw new WorkspaceError('unavailable', 'Subagent thread is unavailable');
+      throw error;
+    }
     const page = await rpc.request<{
       data: { id: string; status: string; items: { type: string; text?: string }[] }[];
     }>('thread/turns/list', {

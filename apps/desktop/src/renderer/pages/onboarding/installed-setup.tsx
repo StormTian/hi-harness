@@ -1,6 +1,6 @@
 import { useScreenView } from '../../host/analytics.js';
 import { warnOnboardingStyle } from '../settings/assistant-style.js';
-import type { ReplyVoice } from '@hh/contracts';
+import type { ReplyVoice } from '@hi-harness/contracts';
 import { Button } from '@heroui/react/button';
 import { FeedbackToast } from '../../ui/result-toast.js';
 import { transitionSetup } from './setup-transition.js';
@@ -27,7 +27,7 @@ import {
   runtimeKinds,
   type AccountSessionView,
   type DesktopDecisionContribution,
-} from '@hh/contracts';
+} from '@hi-harness/contracts';
 import type { DesktopAccountStatus } from '../../host/account-client.js';
 import { Icon } from '../../ui/components.js';
 import { onboardingKey, readOnboarding } from './onboarding-state.js';

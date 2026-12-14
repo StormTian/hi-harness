@@ -9,7 +9,7 @@ import {
   genericFormTemplateId,
   type CardResponse,
   type ChatCard,
-} from '@hh/contracts';
+} from '@hi-harness/contracts';
 import { CardDateRange } from './card-date-range.js';
 import { CardChoice } from './card-choice.js';
 import { advanceCardTextField } from './card-keyboard.js';

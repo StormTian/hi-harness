@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import type { AccountRequestContext, RequestContext } from '@hh/contracts';
+import type { AccountRequestContext, RequestContext } from '@hi-harness/contracts';
 import type { SecretStore } from './ports.js';
 
 /** Protocol-specific credentials use the same owner boundary as OAuth credentials. */

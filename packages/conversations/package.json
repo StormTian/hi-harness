@@ -1,5 +1,5 @@
 {
-  "name": "@hh/conversations",
+  "name": "@hi-harness/conversations",
   "version": "0.0.0",
   "private": true,
   "type": "module",
@@ -21,17 +21,17 @@
     "typecheck": "tsc --build --pretty false"
   },
   "dependencies": {
-    "@hh/observability": "workspace:*",
-    "@hh/contracts": "workspace:*",
-    "@hh/storage": "workspace:*",
-    "@hh/runtime": "workspace:*",
-    "@hh/execution": "workspace:*",
-    "@hh/context": "workspace:*",
-    "@hh/prompts": "workspace:*",
-    "@hh/model-usage": "workspace:*",
+    "@hi-harness/observability": "workspace:*",
+    "@hi-harness/contracts": "workspace:*",
+    "@hi-harness/storage": "workspace:*",
+    "@hi-harness/runtime": "workspace:*",
+    "@hi-harness/execution": "workspace:*",
+    "@hi-harness/context": "workspace:*",
+    "@hi-harness/prompts": "workspace:*",
+    "@hi-harness/model-usage": "workspace:*",
     "@opentelemetry/api": "1.10.0",
-    "@hh/harness-adapter": "workspace:*",
-    "@hh/fs": "workspace:*"
+    "@hi-harness/harness-adapter": "workspace:*",
+    "@hi-harness/fs": "workspace:*"
   },
   "devDependencies": {
     "@types/node": "22.20.5"

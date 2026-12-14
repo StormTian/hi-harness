@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { ApplicationError } from '@hh/contracts';
+import { ApplicationError } from '@hi-harness/contracts';
 import type { AccountStore, StoredAccount, StoredLoginSession } from '../api.js';
 import type { LogicalMutation, LogicalMutationBatch } from '../core/mutations.js';
 import type { MultiWriteExecutor } from '../core/multi-write-executor.js';

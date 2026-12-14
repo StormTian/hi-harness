@@ -6,8 +6,8 @@ import {
   type ChannelConnection,
   type JsonValue,
   type PluginHttpRequest,
-} from '@hh/contracts';
-import type { ChannelPluginContext } from '@hh/plugin-sdk';
+} from '@hi-harness/contracts';
+import type { ChannelPluginContext } from '@hi-harness/plugin-sdk';
 import { accountAdapter, runDws, type DingTalkAccount } from './account-adapter.js';
 import { dwsProfiles } from './desktop-accounts.js';
 

@@ -1,7 +1,7 @@
 import { fixtureCapabilities } from './driver-capabilities.mjs';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { Harness } from '@hh/harness-adapter';
+import { Harness } from '@hi-harness/harness-adapter';
 
 function driver(overrides = {}) {
   let sequence = 0;

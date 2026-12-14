@@ -2,7 +2,7 @@ import { desktopBridge } from '../../host/desktop-bridge.js';
 import { OverlayPresence } from '../../ui/overlay-presence.js';
 import { t } from '../../i18n/locale.js';
 import { useCallback, useState } from 'react';
-import type { MessageEventReference } from '@hh/contracts';
+import type { MessageEventReference } from '@hi-harness/contracts';
 import { client } from '../../host/chat-client.js';
 import { desktopIdentity } from '../../host/account-client.js';
 import { Icon } from '../../ui/components.js';

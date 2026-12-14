@@ -1,4 +1,4 @@
-import { browserRecapMinutes } from '@hh/contracts/browser-activity';
+import { browserRecapMinutes } from '@hi-harness/contracts/browser-activity';
 import { call, errorText, translate, webUrl } from './shared.js';
 import { siteHostname, blockedSite } from './index.ts';
 const $ = (id) => document.getElementById(id);

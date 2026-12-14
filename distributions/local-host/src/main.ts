@@ -1,13 +1,13 @@
 import { dirname, join } from 'node:path';
 import { z } from 'zod';
-import { createRuntimeSecretStore } from '@hh/credentials';
-import { readLocalConfigText } from '@hh/fs';
-import { configureLogging, createLogger } from '@hh/observability';
+import { createRuntimeSecretStore } from '@hi-harness/credentials';
+import { readLocalConfigText } from '@hi-harness/fs';
+import { configureLogging, createLogger } from '@hi-harness/observability';
 import {
   databaseBusyExitCode,
   isStorageStartupOperationId,
   storageStartupTimeoutExitCode,
-} from '@hh/runtime-service/launch-control';
+} from '@hi-harness/runtime-service/launch-control';
 import {
   prepareDesktop,
   saveCodexIsolation,
@@ -49,7 +49,7 @@ async function main(
   if (!directory || !resources) throw new Error('desktop_host_arguments_required');
   if (command === 'inspect-onboarding-harnesses') {
     const { createHarnessInstallations, harnessKinds } = await import(
-      '@hh/runtime-service/harness-installations'
+      '@hi-harness/runtime-service/harness-installations'
     );
     const installations = createHarnessInstallations(directory, resources);
     const kinds = harnessKinds.filter(
@@ -68,7 +68,7 @@ async function main(
   }
   if (command === 'inspect-onboarding-codex') {
     const { createHarnessInstallations } = await import(
-      '@hh/runtime-service/harness-installations'
+      '@hi-harness/runtime-service/harness-installations'
     );
     const text = await readLocalConfigText(join(directory, 'desktop-settings.json'), {
       optional: true,

@@ -1,5 +1,5 @@
 import type { IncomingMessage } from 'node:http';
-import type { RequestContext } from '@hh/contracts';
+import type { RequestContext } from '@hi-harness/contracts';
 import type { GatewayDependencies, HealthSnapshot } from './api.js';
 
 export const GATEWAY = Symbol('GATEWAY');
@@ -13,7 +13,7 @@ export interface GatewayRequest extends IncomingMessage {
   runtimeConnection?: {
     trigger: 'activation' | 'retry';
     outcome: 'ready' | 'recovering' | 'unavailable';
-    failureCode?: import('@hh/contracts').ChatProfile['connectionFailure'];
+    failureCode?: import('@hi-harness/contracts').ChatProfile['connectionFailure'];
   };
 }
 

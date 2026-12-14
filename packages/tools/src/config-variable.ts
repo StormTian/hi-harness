@@ -9,7 +9,7 @@ import {
   type ReplyStyleChange,
   type RequestContext,
   type ToolOrigin,
-} from '@hh/contracts';
+} from '@hi-harness/contracts';
 import type { ToolService } from './api.js';
 
 const languageKey = 'user.communication.reply_language';

@@ -1,4 +1,4 @@
-import type { HhTheme } from '@hh/design-tokens';
+import type { HhTheme } from '@hi-harness/design-tokens';
 
 // 将可编辑的兼容键同步到官方基础变量；场景专用的 bubble/user/request 等仍独立。
 const officialBindings = {

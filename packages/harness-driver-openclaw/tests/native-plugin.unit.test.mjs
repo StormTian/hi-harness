@@ -1,6 +1,9 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { createOpenClawBridgePlugin, createOpenClawPlugin } from '@hh/harness-driver-openclaw';
+import {
+  createOpenClawBridgePlugin,
+  createOpenClawPlugin,
+} from '@hi-harness/harness-driver-openclaw';
 const extension = (execute = async (input) => input) => ({
   id: 'probe',
   version: '1',

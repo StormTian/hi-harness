@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict';
 import { createServer } from 'node:http';
 import test from 'node:test';
-import { DecisionProviderError } from '@hh/contracts';
-import { createDecisionHttpClient } from '@hh/plugin-sdk';
+import { DecisionProviderError } from '@hi-harness/contracts';
+import { createDecisionHttpClient } from '@hi-harness/plugin-sdk';
 
 async function startServer(t, handler) {
   const sockets = new Set();

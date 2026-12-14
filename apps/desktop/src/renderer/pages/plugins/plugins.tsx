@@ -1,13 +1,13 @@
 import { FeedbackToast } from '../../ui/result-toast.js';
 import { TextArea } from '@heroui/react/textarea';
-import { localizePluginDisplay } from '@hh/plugin-sdk/browser';
+import { localizePluginDisplay } from '@hi-harness/plugin-sdk/browser';
 import { desktopLanguage, t } from '../../i18n/locale.js';
 import { SettingsFormDialog } from '../settings/settings-form-dialog.js';
 import { HoverPopover, useRowPopover } from '../../ui/hover-popover.js';
 import { LoadingLabel } from '../../ui/loading.js';
 import { useEffect, useState } from 'react';
-import { pluginPackageSpec } from '@hh/contracts/plugin';
-import type { JsonValue, PluginCatalogEntry, PluginView } from '@hh/contracts';
+import { pluginPackageSpec } from '@hi-harness/contracts/plugin';
+import type { JsonValue, PluginCatalogEntry, PluginView } from '@hi-harness/contracts';
 import { client } from '../../host/chat-client.js';
 
 const stateNames = {
@@ -206,12 +206,23 @@ export function PluginsPanel({ onConnections }: { onConnections(): void }) {
         </p>
       )}
       {Array.from(groups, ([kind, entries]) => (
-        <section
-          className="plugin-group settings-group"
+        <details
+          className="plugin-group settings-group ui-disclosure"
           key={kind}
-          aria-labelledby={`plugins-kind-${kind}`}
+          open={
+            kind === 'extension' ||
+            entries.some((entry) => {
+              const view = instances.find((item) => item.manifest.id === entry.manifest.id);
+              return Boolean(entry.removable || view?.removable);
+            })
+          }
         >
-          <h2 id={`plugins-kind-${kind}`}>{t(kinds[kind])}</h2>
+          <summary id={`plugins-kind-${kind}`}>
+            <span className="plugin-group-title">
+              <span>{t(kinds[kind])}</span>
+              <small>{entries.length}</small>
+            </span>
+          </summary>
           <ul className="plugin-list">
             {entries.map((entry) => {
               const manifest = localizePluginDisplay(entry.manifest, desktopLanguage());
@@ -429,7 +440,7 @@ export function PluginsPanel({ onConnections }: { onConnections(): void }) {
               );
             })}
           </ul>
-        </section>
+        </details>
       ))}
     </section>
   );

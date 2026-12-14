@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { z } from 'zod';
-import { NativeExtensionHost } from '@hh/harness-adapter';
-import { createOpenCodePlugin } from '@hh/harness-driver-opencode';
+import { NativeExtensionHost } from '@hi-harness/harness-adapter';
+import { createOpenCodePlugin } from '@hi-harness/harness-driver-opencode';
 
 test('native lifecycle hook retains its session resources until completion', async () => {
   let finish;

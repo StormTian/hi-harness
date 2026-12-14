@@ -3,13 +3,13 @@ import type {
   AuthorizationFlow,
   AuthorizationStatus,
   JsonValue,
-} from '@hh/contracts';
-import type { EventService } from '@hh/events';
-import type { ChannelHost } from '@hh/channel-host';
+} from '@hi-harness/contracts';
+import type { EventService } from '@hi-harness/events';
+import type { ChannelHost } from '@hi-harness/channel-host';
 
 type GoalReply = Promise<{ isError: boolean; output: JsonValue }>;
 export interface DesktopGoals {
-  taskCounts?(goalId?: string): Promise<import('@hh/contracts').TaskGroupCount[]>;
+  taskCounts?(goalId?: string): Promise<import('@hi-harness/contracts').TaskGroupCount[]>;
   versions?(): { goalsVersion: string; tasksVersion: string };
   createGoal(input: Record<string, JsonValue>): GoalReply;
   getGoal(input: { goalId: string }): GoalReply;
@@ -18,13 +18,13 @@ export interface DesktopGoals {
   listProgress(input: Record<string, JsonValue>): GoalReply;
   listTasks(
     input: Record<string, JsonValue>,
-    owner: import('@hh/contracts').TaskOwner | null,
+    owner: import('@hi-harness/contracts').TaskOwner | null,
     view?: { needsMe: boolean; unfinished: boolean; groupTotals: boolean },
   ): GoalReply;
   getTask(input: { taskId: string }): GoalReply;
   editTask(
     action: 'create' | 'update' | 'delete',
-    owner: import('@hh/contracts').TaskOwner,
+    owner: import('@hi-harness/contracts').TaskOwner,
     input: Record<string, JsonValue>,
   ): GoalReply;
 }
@@ -35,6 +35,7 @@ interface BrowserPairingState {
   authorized?: boolean;
   ready: boolean;
   corrupt?: boolean;
+  extensionPath?: string;
 }
 
 export interface GatewayServices {
@@ -52,21 +53,21 @@ export interface GatewayServices {
     codexStatus(
       context: RequestContext,
       selectedOnly?: boolean,
-    ): Promise<import('@hh/contracts').CodexInstallationStatus>;
+    ): Promise<import('@hi-harness/contracts').CodexInstallationStatus>;
     configureCodex(action: 'select' | 'update', value: string): Promise<void>;
     status(
-      kind?: import('@hh/contracts').InstallableHarnessKind,
-    ): Promise<import('@hh/contracts').HarnessInstallationStatus>;
-    install(kind: import('@hh/contracts').InstallableHarnessKind): Promise<{
+      kind?: import('@hi-harness/contracts').InstallableHarnessKind,
+    ): Promise<import('@hi-harness/contracts').HarnessInstallationStatus>;
+    install(kind: import('@hi-harness/contracts').InstallableHarnessKind): Promise<{
       version: string;
     }>;
     connect(context: RequestContext, kind: 'openclaw' | 'opencode'): Promise<{ profileId: string }>;
     setupStatus?(
       kind: 'dsh',
       canManage: boolean,
-    ): Promise<import('@hh/contracts').NativeCliSetupStatus>;
-    startConfigure?(kind: 'dsh'): Promise<import('@hh/contracts').NativeCliActionResult>;
-    cancelConfigure?(kind: 'dsh'): Promise<import('@hh/contracts').NativeCliActionResult>;
+    ): Promise<import('@hi-harness/contracts').NativeCliSetupStatus>;
+    startConfigure?(kind: 'dsh'): Promise<import('@hi-harness/contracts').NativeCliActionResult>;
+    cancelConfigure?(kind: 'dsh'): Promise<import('@hi-harness/contracts').NativeCliActionResult>;
   };
   goalDraft?(context: RequestContext, goalId: string): Promise<{ text: string }>;
   goalAttentionDraft?(
@@ -74,28 +75,28 @@ export interface GatewayServices {
     goalId: string,
     input: {
       note: string;
-      eventReference: import('@hh/contracts').MessageEventReference;
+      eventReference: import('@hi-harness/contracts').MessageEventReference;
     },
   ): Promise<{ text: string; displayText: string }>;
   desktopGoals?(context: RequestContext): DesktopGoals;
-  modelUsage?: import('@hh/contracts').ModelUsageReader;
-  backgroundBudget?: import('@hh/contracts').BackgroundBudgetService;
-  modelObservation?: import('@hh/contracts').ModelObservationReader;
+  modelUsage?: import('@hi-harness/contracts').ModelUsageReader;
+  backgroundBudget?: import('@hi-harness/contracts').BackgroundBudgetService;
+  modelObservation?: import('@hi-harness/contracts').ModelObservationReader;
   debugTraces?: { list(context: RequestContext): Promise<unknown> };
   onHttpError?: import('./api.js').GatewayDependencies['onHttpError'];
-  taskConfirmations?: import('@hh/contracts').TaskConfirmationService;
-  sessionReferences?: import('@hh/contracts').SessionReferenceService;
+  taskConfirmations?: import('@hi-harness/contracts').TaskConfirmationService;
+  sessionReferences?: import('@hi-harness/contracts').SessionReferenceService;
   diagnosticReports?: {
     accept(context: RequestContext, input: JsonValue): Promise<{ reportId: string }>;
   };
-  diagnostics?: import('@hh/diagnostics').DiagnosticService;
-  decisions?: import('@hh/contracts').DecisionModelSettings;
-  models?: import('@hh/contracts').RuntimeModelSettings;
-  outputReviewModels?: import('@hh/contracts').OutputService['reviewModels'];
+  diagnostics?: import('@hi-harness/diagnostics').DiagnosticService;
+  decisions?: import('@hi-harness/contracts').DecisionModelSettings;
+  models?: import('@hi-harness/contracts').RuntimeModelSettings;
+  outputReviewModels?: import('@hi-harness/contracts').OutputService['reviewModels'];
   sidechatTitleSettings?(
     context: RequestContext,
-    update?: import('@hh/contracts').SidechatTitleSettings,
-  ): Promise<import('@hh/contracts').SidechatTitleSettings>;
+    update?: import('@hi-harness/contracts').SidechatTitleSettings,
+  ): Promise<import('@hi-harness/contracts').SidechatTitleSettings>;
   token?: string;
   context?: RequestContext;
   authenticate?(token: string, agentId?: string): Promise<RequestContext>;
@@ -104,25 +105,27 @@ export interface GatewayServices {
   events?: EventService;
   channels?: ChannelHost;
   authorization?: GatewayAuthorization;
-  conversations?: import('@hh/conversations').ChatService;
-  tools?: import('@hh/tools').ToolService;
-  updates?: import('@hh/notifications').GoalUpdateService;
+  conversations?: import('@hi-harness/conversations').ChatService;
+  tools?: import('@hi-harness/tools').ToolService;
+  updates?: import('@hi-harness/notifications').GoalUpdateService;
   /** Authenticated desktop edits, including source-labelled conversation updates. */
-  goalEdits?: Pick<import('@hh/tools').ToolService, 'invoke'>;
-  scheduler?: Pick<import('@hh/scheduler').SchedulerService, 'list'>;
-  runtimes?: import('@hh/runtime').ConfiguredRuntimeHost;
+  goalEdits?: Pick<import('@hi-harness/tools').ToolService, 'invoke'>;
+  scheduler?: Pick<import('@hi-harness/scheduler').SchedulerService, 'list'>;
+  runtimes?: import('@hi-harness/runtime').ConfiguredRuntimeHost;
   memory?: GatewayMemory;
   /** Searchable local resource memory, separate from AGENT.md / USER.md. */
   embeddingSettings?: {
-    status(context: RequestContext): Promise<import('@hh/contracts').DesktopEmbeddingStatus>;
+    status(
+      context: RequestContext,
+    ): Promise<import('@hi-harness/contracts').DesktopEmbeddingStatus>;
     update(
       context: RequestContext,
       input: JsonValue,
-    ): Promise<import('@hh/contracts').DesktopEmbeddingStatus>;
+    ): Promise<import('@hi-harness/contracts').DesktopEmbeddingStatus>;
   };
-  memoryStore?: import('@hh/memory').MemoryService;
+  memoryStore?: import('@hi-harness/memory').MemoryService;
   recentMemory?: Pick<
-    import('@hh/memory').RecentMemoryService,
+    import('@hi-harness/memory').RecentMemoryService,
     | 'ingest'
     | 'recall'
     | 'claimWindow'
@@ -166,40 +169,40 @@ export interface GatewayMemoryWiki {
   get(
     context: RequestContext,
     memoryId: string,
-  ): Promise<import('@hh/memory/generation').MemoryRecord>;
+  ): Promise<import('@hi-harness/memory/generation').MemoryRecord>;
   list(
     context: RequestContext,
     query: {
       cursor?: string;
       limit?: number;
       text?: string;
-      type?: import('@hh/memory/generation').MemoryType;
+      type?: import('@hi-harness/memory/generation').MemoryType;
     },
-  ): Promise<import('@hh/memory/generation').MemorySearchResult>;
+  ): Promise<import('@hi-harness/memory/generation').MemorySearchResult>;
   create(
     context: RequestContext,
-    input: import('@hh/memory/generation').MemoryManualInput,
-  ): Promise<import('@hh/memory/generation').MemoryRecord>;
+    input: import('@hi-harness/memory/generation').MemoryManualInput,
+  ): Promise<import('@hi-harness/memory/generation').MemoryRecord>;
   update(
     context: RequestContext,
     memoryId: string,
     expectedRevision: number | null,
-    patch: import('@hh/memory/generation').MemoryPatch,
-  ): Promise<import('@hh/memory/generation').MemoryRecord>;
+    patch: import('@hi-harness/memory/generation').MemoryPatch,
+  ): Promise<import('@hi-harness/memory/generation').MemoryRecord>;
   remove(context: RequestContext, memoryId: string, expectedRevision: number | null): Promise<void>;
   similar(
     context: RequestContext,
     text: string,
     limit: number,
-    type?: import('@hh/memory/generation').MemoryType,
-  ): Promise<import('@hh/memory/generation').MemoryRecord[]>;
+    type?: import('@hi-harness/memory/generation').MemoryType,
+  ): Promise<import('@hi-harness/memory/generation').MemoryRecord[]>;
   generationConfig(
     context: RequestContext,
-  ): Promise<import('@hh/contracts').MemoryGenerationSettings>;
+  ): Promise<import('@hi-harness/contracts').MemoryGenerationSettings>;
   setGenerationConfig(
     context: RequestContext,
     input: unknown,
-  ): Promise<import('@hh/contracts').MemoryGenerationSettings>;
+  ): Promise<import('@hi-harness/contracts').MemoryGenerationSettings>;
 }
 
 export interface GatewayAuthorization {

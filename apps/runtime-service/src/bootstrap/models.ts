@@ -1,4 +1,4 @@
-import { ApplicationError, type ModelProviderResolver } from '@hh/contracts';
+import { ApplicationError, type ModelProviderResolver } from '@hi-harness/contracts';
 import type { RuntimeServiceConfig } from '../api.js';
 
 /** Only injected into trusted backend adapters, never attached to Gateway dependencies. */

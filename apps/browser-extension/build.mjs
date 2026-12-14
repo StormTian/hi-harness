@@ -1,11 +1,27 @@
 import { build } from 'esbuild';
-import { hhColors, hhMetrics } from '@hh/design-tokens';
-import { cp, mkdir, readFile, rm, writeFile } from 'node:fs/promises';
+import { hhColors, hhMetrics } from '@hi-harness/design-tokens';
+import { cp, lstat, mkdir, readFile, readdir, rm, writeFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
-import { join } from 'node:path';
-const root = fileURLToPath(new URL('.', import.meta.url)),
-  out = join(root, 'dist');
+import { join, resolve } from 'node:path';
+const root = fileURLToPath(new URL('.', import.meta.url));
+const customOut = process.argv[2];
+const out = customOut ? resolve(customOut) : join(root, 'dist');
+const marker = join(out, '.hh-browser-extension-build');
+if (customOut) {
+  const previous = await lstat(out).catch((error) => {
+    if (error.code !== 'ENOENT') throw error;
+  });
+  if (previous) {
+    if (
+      !previous.isDirectory() ||
+      ((await readdir(out)).length && (await readFile(marker, 'utf8').catch(() => null)) !== '1\n')
+    )
+      throw Error('Destination is not a browser extension build: ' + out);
+    await rm(out, { recursive: true, force: true });
+  }
+}
 await mkdir(out, { recursive: true });
+if (customOut) await writeFile(marker, '1\n');
 // The panel, its embedded editor and the page's shadow root use the same desktop surfaces.
 const palette = (suffix) =>
   ['app', 'ink', 'ink-selected', 'bubble', 'user']

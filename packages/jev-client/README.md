@@ -1,4 +1,4 @@
-# @hh/jev-client
+# @hi-harness/jev-client
 
 JEV System One 与 Chat Completions questions 扩展的共享协议实现，不注册插件、不选择发行、不绑定内部接口或身份。服务地址和认证请求头由调用方注入。
 

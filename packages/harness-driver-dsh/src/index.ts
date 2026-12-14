@@ -2,13 +2,13 @@ import {
   AcpDriver,
   type AcpInitializeResponse,
   type AcpSessionInfo,
-} from '@hh/harness-adapter/driver-acp';
-import type { DshOptions } from '@hh/harness-driver-dsh/contract';
-import { WorkspaceError, type HarnessInfo } from '@hh/harness-adapter/driver';
+} from '@hi-harness/harness-adapter/driver-acp';
+import type { DshOptions } from '@hi-harness/harness-driver-dsh/contract';
+import { WorkspaceError, type HarnessInfo } from '@hi-harness/harness-adapter/driver';
 import { readDshTranscript } from './history-transcript.js';
 import { dshHome, dshHistorySummaries } from './history-summaries.js';
 
-export type { DshOptions } from '@hh/harness-driver-dsh/contract';
+export type { DshOptions } from '@hi-harness/harness-driver-dsh/contract';
 
 const maxSessionCacheEntries = 500;
 

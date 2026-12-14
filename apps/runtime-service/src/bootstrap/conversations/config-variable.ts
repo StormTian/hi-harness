@@ -1,8 +1,12 @@
-import { ApplicationError, type RequestContext, type ToolOrigin } from '@hh/contracts';
-import type { ConversationService } from '@hh/conversations';
-import { readMemory, readCommunicationLanguage, setCommunicationLanguage } from '@hh/context';
-import { createConfigVariableTool } from '@hh/tools';
-import type { AgentDirectory } from '@hh/identity';
+import { ApplicationError, type RequestContext, type ToolOrigin } from '@hi-harness/contracts';
+import type { ConversationService } from '@hi-harness/conversations';
+import {
+  readMemory,
+  readCommunicationLanguage,
+  setCommunicationLanguage,
+} from '@hi-harness/context';
+import { createConfigVariableTool } from '@hi-harness/tools';
+import type { AgentDirectory } from '@hi-harness/identity';
 
 export function configVariableTool(
   agents: Pick<AgentDirectory, 'getDefinition' | 'changeReplyStyle' | 'readReplyStyle'>,

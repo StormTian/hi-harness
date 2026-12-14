@@ -23,7 +23,7 @@ export class Observer {
     this.sink = typeof options === 'function' ? options : options?.observe;
     this.tracer =
       (typeof options === 'object' ? options.tracer : undefined) ??
-      trace.getTracer('@hh/harness-adapter');
+      trace.getTracer('@hi-harness/harness-adapter');
   }
   emit(operation: string, outcome: Outcome, sessionId?: string): void {
     try {

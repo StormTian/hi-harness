@@ -36,7 +36,7 @@ for (const entry of composition.packages.filter((item) => item.manifest)) {
 }
 
 export function macOSAppIdentity(distributionPackage, sit) {
-  if (distributionPackage === '@hh/distribution-public') {
+  if (distributionPackage === '@hi-harness/distribution-public') {
     return {
       appName: sit ? 'hi harness-sit' : 'hi harness',
       bundleIdentifier: sit ? 'dev.hh.desktop.public.sit' : 'dev.hh.desktop.public',

@@ -1,7 +1,7 @@
 import { createServer, type Server } from 'node:http';
 import { createHash, randomBytes, timingSafeEqual } from 'node:crypto';
-import { ChannelError, type RequestContext } from '@hh/contracts';
-import type { OAuthTokens } from '@hh/plugin-sdk';
+import { ChannelError, type RequestContext } from '@hi-harness/contracts';
+import type { OAuthTokens } from '@hi-harness/plugin-sdk';
 import type { CredentialBroker, CredentialRef } from './api.js';
 import type { CredentialDependencies } from './ports.js';
 

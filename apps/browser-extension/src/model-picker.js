@@ -1,4 +1,4 @@
-import { selectRuntimeModel } from '@hh/contracts/model';
+import { selectRuntimeModel } from '@hi-harness/contracts/model';
 import { currentModelChoice, runtimeModelChoices, runtimeModelKey } from './model-choices.ts';
 
 export function modelPicker(trigger, menu, { t, load, save, changed, error, opening }) {

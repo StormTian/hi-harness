@@ -69,7 +69,7 @@ For an authorized full replay use a fresh checkout, Node 22.23.2, pnpm 10.32.1, 
 ```sh
 pnpm install --frozen-lockfile
 pnpm typecheck
-pnpm --filter @hh/prompts build
+pnpm --filter @hi-harness/prompts build
 node scripts/build/copy-assets.mjs
 cd packages/memory/evals/hh-conversation-replay
 bash original-context/replay.sh

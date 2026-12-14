@@ -14,7 +14,7 @@ import type {
   ModelUsageTotals,
   RequestContext,
   BackgroundBudgetUsage,
-} from '@hh/contracts';
+} from '@hi-harness/contracts';
 
 export interface UsageIdentity {
   id: string;

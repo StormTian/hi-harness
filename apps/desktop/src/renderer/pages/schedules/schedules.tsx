@@ -7,7 +7,7 @@ import { LoadingLabel } from '../../ui/loading.js';
 import { UiEmptyState } from '../../ui/ui-empty-state.js';
 import { useEffect, useRef, useState } from 'react';
 import { Tabs } from '@heroui/react/tabs';
-import type { Schedule } from '@hh/contracts';
+import type { Schedule } from '@hi-harness/contracts';
 import cronstrue from 'cronstrue';
 import 'cronstrue/locales/zh_CN.js';
 import { client } from '../../host/chat-client.js';

@@ -1,5 +1,5 @@
 {
-  "name": "@hh/browser-extension",
+  "name": "@hi-harness/browser-extension",
   "version": "0.9.3",
   "private": true,
   "type": "module",
@@ -8,13 +8,13 @@
     "typecheck": "tsc --build"
   },
   "dependencies": {
-    "@hh/contracts": "workspace:*",
+    "@hi-harness/contracts": "workspace:*",
     "defuddle": "0.19.13",
     "micromark": "4.0.3",
     "micromark-extension-gfm": "3.0.0"
   },
   "devDependencies": {
-    "@hh/design-tokens": "workspace:*",
+    "@hi-harness/design-tokens": "workspace:*",
     "esbuild": "0.28.2"
   },
   "exports": {

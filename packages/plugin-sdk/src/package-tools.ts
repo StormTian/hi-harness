@@ -1,4 +1,4 @@
-import type { ToolDefinition, JsonValue } from '@hh/contracts';
+import type { ToolDefinition, JsonValue } from '@hi-harness/contracts';
 import { z } from 'zod';
 
 export const discoverPackages = z.strictObject({ pluginId: z.string().optional() });

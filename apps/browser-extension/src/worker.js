@@ -1,5 +1,5 @@
 import { readingPreview } from './page-preview.js';
-import { browserRecapMinutes } from '@hh/contracts/browser-activity';
+import { browserRecapMinutes } from '@hi-harness/contracts/browser-activity';
 import {
   store,
   session,

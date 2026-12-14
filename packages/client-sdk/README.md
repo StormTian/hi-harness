@@ -1,9 +1,11 @@
-# @hh/client-sdk
+# @hi-harness/client-sdk
 
 `createIngestionClient` 支持本机 Gateway 连接参数，也可使用桌面宿主已有的请求通道，在当前账号和 PA 范围内查询活动记录及投递状态。
 `backgroundBudget()` 与 `saveBackgroundBudget({limit?, timezone?})` 读取/修改当前账号后台预算；快照包含全部助理的本周期来源用量，与 `modelUsage` 历史查询独立。
 
 `createChatClient().send` 的可选 displayText 用于简短消息展示，text 保留完整模型输入。
+
+需要确认发送、无需刷新会话的客户端可调用 `send(id, text, clientMessageId, { response: 'receipt', displayText })`。它复用同一个发送接口，返回持久消息 ID 和已有的追加交付状态。不传该选项时返回聊天快照。结果未知时保留原消息 ID，客户端不自动重发。
 
 浏览器通过 `get(id, limit, { paged: true })` 与 `watch(..., { paged: true })` 按窗口读取会话。旧页沿用服务端返回的消息序号或原生游标。混合旁聊也可通过 `source: "conversation" | "native"` 单独读取会话记录或原生助手回复。只展示聊天的客户端可设置 `includeEvents: false`，此时初次读取及订阅刷新的 `events` 均返回空数组。
 
@@ -103,7 +105,7 @@ pendingConfirmations 分页读取 agent 待确认任务；confirmTask 提交版�
 
 `allTasks(cursor?, limit?, filter?, group?)` 分页读取当前可信作用域与主体的 Task，复用 GET /v1/tasks。供事项的负责人筛选与状态分组使用，包含独立及 Goal 任务；不改变 worker 或触发执行。按状态分组取页时，每行的 groupCount 是同一筛选条件下、同一归属分组的完整计数。
 
-MemoryEntry.sources 的可选 sourceConversation 使用 @hh/contracts 的来源会话类型，保留群聊/私聊、名称、app/连接、会话和消息/话题定位。它与来源的 hi harness conversationId 分开；旧条目可以缺失，不在客户端猜测补全。
+MemoryEntry.sources 的可选 sourceConversation 使用 @hi-harness/contracts 的来源会话类型，保留群聊/私聊、名称、app/连接、会话和消息/话题定位。它与来源的 hi harness conversationId 分开；旧条目可以缺失，不在客户端猜测补全。
 
 `createChatClient().modelUsage({ startDate, endDate, utcOffsetMinutes })` 读取当前认证账号和 Agent 的用量聚合，保留缺失计数和覆盖数，不自动重试请求。
 

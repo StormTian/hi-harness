@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto';
 import { z } from 'zod';
-import { createPromptService } from '@hh/prompts';
+import { createPromptService } from '@hi-harness/prompts';
 import {
   inputSchema,
   type MemoryModel,
@@ -16,7 +16,7 @@ import {
 } from './generation-request.js';
 
 import { operationsSchema } from './generation-operations.js';
-export const memoryOrganizerVersion = '1.20.0';
+export const memoryOrganizerVersion = '1.21.0';
 export const fingerprint = (value: unknown) =>
   createHash('sha256').update(JSON.stringify(value)).digest('hex');
 

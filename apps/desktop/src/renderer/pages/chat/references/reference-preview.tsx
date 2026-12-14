@@ -4,7 +4,7 @@ import { desktopBridge } from '../../../host/desktop-bridge.js';
 import { t } from '../../../i18n/locale.js';
 import { LoadingLabel } from '../../../ui/loading.js';
 import { useEffect, useState } from 'react';
-import type { MessageReference } from '@hh/contracts';
+import type { MessageReference } from '@hi-harness/contracts';
 import { client } from '../../../host/chat-client.js';
 import { desktopIdentity } from '../../../host/account-client.js';
 import { Drawer } from '../../../ui/components.js';

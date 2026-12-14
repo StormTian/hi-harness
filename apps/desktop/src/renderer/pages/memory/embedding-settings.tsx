@@ -6,7 +6,7 @@ import type {
   DesktopEmbeddingChange,
   DesktopEmbeddingMode,
   DesktopEmbeddingStatus,
-} from '@hh/contracts';
+} from '@hi-harness/contracts';
 import { memoryClient } from '../../host/chat-client.js';
 import { t } from '../../i18n/locale.js';
 import { SettingsFieldGroup } from '../settings/settings-field-group.js';

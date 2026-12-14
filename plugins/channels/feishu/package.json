@@ -1,5 +1,5 @@
 {
-  "name": "@hh/channel-feishu",
+  "name": "@hi-harness/channel-feishu",
   "version": "0.0.0",
   "private": true,
   "type": "module",
@@ -17,11 +17,11 @@
     "typecheck": "tsc --build --pretty false"
   },
   "dependencies": {
-    "@hh/contracts": "workspace:*",
-    "@hh/plugin-sdk": "workspace:*",
+    "@hi-harness/contracts": "workspace:*",
+    "@hi-harness/plugin-sdk": "workspace:*",
     "zod": "4.1.12",
-    "@hh/fs": "workspace:*",
-    "@hh/credentials": "workspace:*"
+    "@hi-harness/fs": "workspace:*",
+    "@hi-harness/credentials": "workspace:*"
   },
   "devDependencies": {
     "@types/node": "22.20.5"

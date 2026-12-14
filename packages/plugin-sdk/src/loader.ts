@@ -2,7 +2,7 @@ import { isDeepStrictEqual } from 'node:util';
 import { createHash } from 'node:crypto';
 import { dirname, extname, isAbsolute, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { readLocalConfigText, readPackageAsset } from '@hh/fs';
+import { readLocalConfigText, readPackageAsset } from '@hi-harness/fs';
 import {
   ApplicationError,
   pluginDisplayLocalizationSchema,
@@ -13,9 +13,9 @@ import {
   type PluginManifest,
   type PluginCatalogEntry,
   type DesktopDecisionContribution,
-} from '@hh/contracts';
+} from '@hi-harness/contracts';
 import { z } from 'zod';
-import type { StorageFormatRegistration } from '@hh/storage';
+import type { StorageFormatRegistration } from '@hi-harness/storage';
 import type {
   AgentDefineProviderPlugin,
   DecisionProviderPlugin,

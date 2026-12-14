@@ -9,7 +9,7 @@ import {
   desktopCodexBridge,
   windowsCodexBridge,
 } from '../../host/desktop-bridge.js';
-import { localizeChannelPresentation } from '@hh/plugin-sdk/browser';
+import { localizeChannelPresentation } from '@hi-harness/plugin-sdk/browser';
 import { desktopAgentName, desktopLanguage, t } from '../../i18n/locale.js';
 import {
   HarnessSetupProgress,
@@ -34,7 +34,7 @@ import {
   type AccountSessionView,
   type ChatProfile,
   type RuntimeKind,
-} from '@hh/contracts';
+} from '@hi-harness/contracts';
 import { LocalNameForm } from '../accounts/account-form.js';
 import { changeIdentity, useAccountLoginOptions } from '../accounts/accounts.js';
 import { accountRequest, desktopIdentity } from '../../host/account-client.js';

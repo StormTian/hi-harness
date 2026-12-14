@@ -4,7 +4,7 @@ import { t } from '../../../i18n/locale.js';
 import { LoadingLabel } from '../../../ui/loading.js';
 import { attachmentRequest } from '../attachments.js';
 import { useEffect, useState } from 'react';
-import type { ArtifactPreview, ChatMessage, ConversationArtifact } from '@hh/contracts';
+import type { ArtifactPreview, ChatMessage, ConversationArtifact } from '@hi-harness/contracts';
 import { ArtifactMenu } from './artifact-menu.js';
 import { IconButton, Drawer, Icon } from '../../../ui/components.js';
 import { MessageMarkdown } from '../messages/message-markdown.js';
@@ -136,7 +136,33 @@ export function ArtifactPreviewContent({
         </a>
       </div>
     );
-  return <p role="status">{preview.reason}</p>;
+  const localizedUnavailable = (() => {
+    switch (preview.reasonCode) {
+      case 'unsupported_type':
+        return t('desktop.artifacts.unavailableUnsupportedType');
+      case 'not_found':
+        return t('desktop.artifacts.unavailableNotFound');
+      case 'too_large':
+        return t('desktop.artifacts.unavailableTooLarge');
+      case 'invalid_path':
+        return t('desktop.artifacts.unavailableInvalidPath');
+      case 'invalid_utf8':
+        return t('desktop.artifacts.unavailableInvalidUtf8');
+      case 'missing_or_unauthorized':
+        return t('desktop.artifacts.unavailableMissingOrUnauthorized');
+      case 'preview_service_unavailable':
+        return t('desktop.artifacts.unavailableServiceUnavailable');
+      case 'invalid_url':
+        return t('desktop.artifacts.unavailableInvalidUrl');
+      case 'unsupported_protocol':
+        return t('desktop.artifacts.unavailableUnsupportedProtocol');
+      case 'no_local_preview':
+        return t('desktop.artifacts.unavailableNoLocalPreview');
+      default:
+        return preview.reason;
+    }
+  })();
+  return <p role="status">{localizedUnavailable}</p>;
 }
 
 export function ArtifactPreviewPanel({

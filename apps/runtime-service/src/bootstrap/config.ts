@@ -1,15 +1,15 @@
 import path from 'node:path';
-import { validateGatewayAddress } from '@hh/gateway';
-import { readLocalConfigText } from '@hh/fs';
-import { parseLogLevel } from '@hh/observability';
-import { parseMemoryConfiguration } from '@hh/memory';
+import { validateGatewayAddress } from '@hi-harness/gateway';
+import { readLocalConfigText } from '@hi-harness/fs';
+import { parseLogLevel } from '@hi-harness/observability';
+import { parseMemoryConfiguration } from '@hi-harness/memory';
 import {
   assertAccountScope,
   assertDataScope,
   type JsonValue,
   type ModelProviderConfig,
-} from '@hh/contracts';
-import type { PluginStaticConfiguration } from '@hh/plugin-sdk';
+} from '@hi-harness/contracts';
+import type { PluginStaticConfiguration } from '@hi-harness/plugin-sdk';
 import { readDecisionConfiguration } from './decisions/decision.js';
 import { resolveServicePaths } from '../config-paths.js';
 import type {

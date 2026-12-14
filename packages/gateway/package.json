@@ -1,5 +1,5 @@
 {
-  "name": "@hh/gateway",
+  "name": "@hi-harness/gateway",
   "version": "0.0.0",
   "private": true,
   "type": "module",
@@ -21,15 +21,15 @@
     "@types/ws": "8.18.2"
   },
   "dependencies": {
-    "@hh/goals": "workspace:*",
-    "@hh/notifications": "workspace:*",
-    "@hh/contracts": "workspace:*",
-    "@hh/events": "workspace:*",
-    "@hh/channel-host": "workspace:*",
-    "@hh/conversations": "workspace:*",
-    "@hh/runtime": "workspace:*",
-    "@hh/tools": "workspace:*",
-    "@hh/scheduler": "workspace:*",
+    "@hi-harness/goals": "workspace:*",
+    "@hi-harness/notifications": "workspace:*",
+    "@hi-harness/contracts": "workspace:*",
+    "@hi-harness/events": "workspace:*",
+    "@hi-harness/channel-host": "workspace:*",
+    "@hi-harness/conversations": "workspace:*",
+    "@hi-harness/runtime": "workspace:*",
+    "@hi-harness/tools": "workspace:*",
+    "@hi-harness/scheduler": "workspace:*",
     "@nestjs/common": "12.3.2",
     "@nestjs/core": "12.3.2",
     "@nestjs/platform-express": "12.3.2",
@@ -38,12 +38,12 @@
     "reflect-metadata": "0.2.2",
     "rxjs": "7.8.2",
     "ws": "8.22.0",
-    "@hh/plugin-sdk": "workspace:*",
-    "@hh/observability": "workspace:*",
-    "@hh/identity": "workspace:*",
-    "@hh/diagnostics": "workspace:*",
-    "@hh/memory": "workspace:*",
-    "@hh/model-usage": "workspace:*",
-    "@hh/fs": "workspace:*"
+    "@hi-harness/plugin-sdk": "workspace:*",
+    "@hi-harness/observability": "workspace:*",
+    "@hi-harness/identity": "workspace:*",
+    "@hi-harness/diagnostics": "workspace:*",
+    "@hi-harness/memory": "workspace:*",
+    "@hi-harness/model-usage": "workspace:*",
+    "@hi-harness/fs": "workspace:*"
   }
 }

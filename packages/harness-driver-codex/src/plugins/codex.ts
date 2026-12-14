@@ -1,6 +1,6 @@
-import type { CodexPluginInput } from '@hh/harness-driver-codex/contract';
-import type { CodexHookInput } from '@hh/harness-driver-codex/contract';
-export type { CodexHookInput } from '@hh/harness-driver-codex/contract';
+import type { CodexPluginInput } from '@hi-harness/harness-driver-codex/contract';
+import type { CodexHookInput } from '@hi-harness/harness-driver-codex/contract';
+export type { CodexHookInput } from '@hi-harness/harness-driver-codex/contract';
 import { Server } from '@modelcontextprotocol/server';
 import { serveStdio, type StdioServerHandle } from '@modelcontextprotocol/server/stdio';
 import type {
@@ -9,8 +9,8 @@ import type {
   Json,
   NativeSessionBindings,
   Snapshot,
-} from '@hh/harness-adapter/driver';
-import { NativeExtensionHost, toolFailureText } from '@hh/harness-adapter/driver';
+} from '@hi-harness/harness-adapter/driver';
+import { NativeExtensionHost, toolFailureText } from '@hi-harness/harness-adapter/driver';
 
 /** Consumer owns manifests and command entrypoints; SDK maps native callbacks only. */
 export function createCodexPlugin({

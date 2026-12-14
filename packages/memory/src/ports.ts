@@ -1,4 +1,4 @@
-import type { ChunkingOptions, RequestContext } from '@hh/contracts';
+import type { ChunkingOptions, RequestContext } from '@hi-harness/contracts';
 import type {
   MemoryIndexJob,
   MemoryJobResult,

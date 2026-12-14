@@ -1,4 +1,4 @@
-import type { MemoryDateRange, MemoryQueryAnalysis } from '@hh/contracts';
+import type { MemoryDateRange, MemoryQueryAnalysis } from '@hi-harness/contracts';
 
 /**
  * Deterministic local-date buckets, half-open [from, to).

@@ -1,5 +1,5 @@
 import { t } from '../../i18n/locale.js';
-import type { SteeringDelivery } from '@hh/contracts';
+import type { SteeringDelivery } from '@hi-harness/contracts';
 
 export function steeringStatus({ receipt }: SteeringDelivery): string {
   if (receipt.status === 'accepted')

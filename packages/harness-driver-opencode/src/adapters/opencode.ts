@@ -1,5 +1,5 @@
-import type { OpenCodeOptions } from '@hh/harness-driver-opencode/contract';
-export type { OpenCodeOptions } from '@hh/harness-driver-opencode/contract';
+import type { OpenCodeOptions } from '@hi-harness/harness-driver-opencode/contract';
+export type { OpenCodeOptions } from '@hi-harness/harness-driver-opencode/contract';
 import { randomBytes } from 'node:crypto';
 import { setTimeout as delay } from 'node:timers/promises';
 import { openCodeToolArguments } from '../plugins/opencode.js';
@@ -11,17 +11,19 @@ import type {
   RunResult,
   RunFailureReason,
   Snapshot,
+  ModelSelection,
   CustomModel,
   HarnessModel,
   HarnessInfo,
   DriverExecution,
-} from '@hh/harness-adapter/driver';
-import { customModels, customCatalog } from '@hh/harness-adapter/driver';
+} from '@hi-harness/harness-adapter/driver';
+import { customModels, customCatalog } from '@hi-harness/harness-adapter/driver';
 
 interface NativeSession {
   id: string;
   directory?: string;
-  metadata?: Record<string, unknown>;
+  model?: { id: string; providerID: string };
+  metadata?: { hhHarnessConfig?: string; hhSidechatModel?: ModelSelection | null };
 }
 type NativeSessionStatus = { type: string; action?: { reason?: string } };
 interface NativeMessage {
@@ -45,7 +47,6 @@ function modelFailure(error: NonNullable<NativeMessage['info']['error']>): RunFa
   if (typeof status === 'number' && status >= 500) return 'model_service_unavailable';
   return 'runtime_failed';
 }
-const CONFIG_KEY = 'hhHarnessConfig';
 /** HTTP control port. Native tool/plugin installation is a distinct capability. */
 export class OpenCodeDriver implements DriverPort {
   static readonly customModelProtocols = ['responses', 'chat-completions'] as const;
@@ -248,9 +249,12 @@ export class OpenCodeDriver implements DriverPort {
       },
     };
   }
-  async create(snapshot: Snapshot): Promise<string> {
-    if (snapshot.model && !snapshot.model.provider && !this.options.model?.providerID)
+  private validateModel(model: ModelSelection | undefined): void {
+    if (model && !model.provider && !this.options.model?.providerID)
       throw new Error('OpenCode model provider is required');
+  }
+  async create(snapshot: Snapshot): Promise<string> {
+    this.validateModel(snapshot.model);
     await this.prepareModels();
     if (snapshot.tools.length && !this.options.bridge)
       throw new Error('OpenCode native tool bridge not configured');
@@ -271,7 +275,10 @@ export class OpenCodeDriver implements DriverPort {
       '/session',
       {
         title: 'Harness Adapter',
-        metadata: { [CONFIG_KEY]: snapshot.fingerprint },
+        metadata: {
+          hhHarnessConfig: snapshot.fingerprint,
+          ...(snapshot.purpose === 'sidechat' && { hhSidechatModel: snapshot.model ?? null }),
+        },
         ...(snapshot.model || this.options.model
           ? {
               model: {
@@ -289,7 +296,12 @@ export class OpenCodeDriver implements DriverPort {
     this.sessions.set(session.id, structuredClone(snapshot));
     return session.id;
   }
-  async resume(nativeId: string, snapshot: Snapshot): Promise<void> {
+  async resume(
+    nativeId: string,
+    snapshot: Snapshot,
+    fingerprintForModel?: (model?: ModelSelection) => string,
+  ): Promise<void> {
+    this.validateModel(snapshot.model);
     await this.prepareModels();
     if (snapshot.tools.length && !this.options.bridge)
       throw new Error('OpenCode native tool bridge not configured');
@@ -301,8 +313,36 @@ export class OpenCodeDriver implements DriverPort {
       undefined,
       snapshot.cwd,
     );
-    if (session.id !== nativeId || session.metadata?.[CONFIG_KEY] !== snapshot.fingerprint)
-      throw new Error('Native session configuration mismatch');
+    if (session.id !== nativeId) throw new Error('Native session configuration mismatch');
+    const fingerprint = session.metadata?.hhHarnessConfig;
+    if (fingerprint !== snapshot.fingerprint) {
+      if (!fingerprint || snapshot.purpose !== 'sidechat' || !fingerprintForModel)
+        throw new Error('Native session configuration mismatch');
+      const recorded = session.metadata?.hhSidechatModel;
+      const candidates: (ModelSelection | null)[] = recorded === undefined ? [null] : [recorded];
+      if (recorded === undefined && session.model) {
+        // Older sessions may have inherited the whole model or just its provider from the driver.
+        const { id, providerID } = session.model;
+        candidates.push({ id, provider: providerID }, { id });
+      }
+      const original = candidates.find(
+        (model) => fingerprintForModel(model ?? undefined) === fingerprint,
+      );
+      if (original === undefined) throw new Error('Native session configuration mismatch');
+      if (recorded === undefined) {
+        // OpenCode replaces session.model on each message. Preserve the verified creation model
+        // before the first switch so subsequent attachments can still check the original binding.
+        await this.request(
+          'PATCH',
+          '/session/' + encodeURIComponent(nativeId),
+          {
+            metadata: { ...session.metadata, hhSidechatModel: original },
+          },
+          undefined,
+          snapshot.cwd,
+        );
+      }
+    }
     this.options.bridge?.bind(nativeId, snapshot);
     this.sessions.set(nativeId, structuredClone(snapshot));
   }

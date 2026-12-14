@@ -1,4 +1,8 @@
-import { dataScopeKey, type AccountSessionView, type ChannelApplication } from '@hh/contracts';
+import {
+  dataScopeKey,
+  type AccountSessionView,
+  type ChannelApplication,
+} from '@hi-harness/contracts';
 
 export function onboardingApplications<T extends Pick<ChannelApplication, 'pluginId'>>(
   applications: readonly T[],

@@ -14,7 +14,7 @@ import {
   type Page,
   type PageQuery,
   type RequestContext,
-} from '@hh/contracts';
+} from '@hi-harness/contracts';
 import {
   resolveRecordStreamDomain,
   type ConversationRowQuery,
@@ -27,7 +27,7 @@ import {
   type ScheduleTiming,
   type StoredRecord,
   type StoredScheduleQuery,
-} from '@hh/storage';
+} from '@hi-harness/storage';
 import { assertSqlIdentifier, diagnosticPredicatesFor, seedOutputIndexSql } from '../schema.js';
 import { createSqliteHistoryReader } from './history-read.js';
 

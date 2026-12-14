@@ -1,9 +1,9 @@
-import type { OpenCodeBridgePluginInput } from '@hh/harness-driver-opencode/contract';
+import type { OpenCodeBridgePluginInput } from '@hi-harness/harness-driver-opencode/contract';
 import {
   bridgeRequest,
   createBridgeToolExtension,
   type Snapshot,
-} from '@hh/harness-adapter/driver';
+} from '@hi-harness/harness-adapter/driver';
 import { createOpenCodePlugin, type OpenCodePluginHooks } from './opencode.js';
 
 export function createOpenCodeBridgePlugin({

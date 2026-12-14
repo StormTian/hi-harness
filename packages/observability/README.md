@@ -1,4 +1,4 @@
-# @hh/observability
+# @hi-harness/observability
 
 会话准备超时诊断保留最长动作摘要，并单列已记录的 compile.\* 阶段时间线。并行阶段可能重叠；基础编译期间的事件循环 active/idle 是进程级耗时。
 
@@ -22,7 +22,7 @@
 
 仅采集 Conversations 与 Harness 的操作名称、时间、状态和白名单元数据；每条至多 32 个属性、每个字符串至多 200 字符。不保存 Prompt、消息、工具输入输出、事件或异常正文。`list(scope?)` 返回按 traceId 分组、按开始时间从新到旧排列的快照，无父或父已淘汰的 span 视为根；Runtime HTTP 入口必须传入可信账号、Agent 和主体作用域。进行中的 span 在结束后才可见。
 
-运行 `pnpm --filter @hh/observability test`。[准备计时单元测试](tests/preparation.unit.test.mjs) 检查等待中的编译、Prompt 和 SQLite 阶段。[Trace 集成测试](tests/trace-recorder.integration.test.mjs) 使用 OpenTelemetry 的真实异步上下文，验证父子关系、受限字段、环形缓冲淘汰及父 Span 缺失时的根节点。
+运行 `pnpm --filter @hi-harness/observability test`。[准备计时单元测试](tests/preparation.unit.test.mjs) 检查等待中的编译、Prompt 和 SQLite 阶段。[Trace 集成测试](tests/trace-recorder.integration.test.mjs) 使用 OpenTelemetry 的真实异步上下文，验证父子关系、受限字段、环形缓冲淘汰及父 Span 缺失时的根节点。
 
 startCodexNativeTiming(scope) 创建带随机回环端口和随机路径的原生 OTel JSON 接收器。仅保存白名单元数据到共享有界环形缓存，外部载荷不能覆盖宿主 scope。原生事件实时进入本地 list(scope)，按可信作用域和 native session 关联已完成首文本区间；运行中先显示独立原生时间线。关闭接收器断开连接并释放监听端口，已采集记录随环形淘汰。
 

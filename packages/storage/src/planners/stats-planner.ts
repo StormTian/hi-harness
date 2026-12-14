@@ -16,7 +16,7 @@ import {
   type PromptCaptureSettings,
   type PromptCaptureSource,
   type RequestContext,
-} from '@hh/contracts';
+} from '@hi-harness/contracts';
 import type { StoredRecord } from '../api.js';
 import type { BackendUsageAggregate } from '../core/backend.js';
 import type { LogicalMutation, LogicalMutationBatch } from '../core/mutations.js';
@@ -56,7 +56,7 @@ export interface PlannedUsageObservation extends PlannedUsageIdentity {
   usage?: ModelTokenUsage;
 }
 
-/** Structurally identical to `@hh/model-usage` `ModelUsageStore` (cycle-free). */
+/** Structurally identical to `@hi-harness/model-usage` `ModelUsageStore` (cycle-free). */
 export interface PlannedModelUsageStore {
   accountTotals(
     context: RequestContext,
@@ -80,7 +80,7 @@ export interface PlannedModelUsageStore {
   ): Promise<BackendUsageAggregate[]>;
 }
 
-/** Structurally identical to `@hh/model-usage` `PromptCaptureStore` (cycle-free). */
+/** Structurally identical to `@hi-harness/model-usage` `PromptCaptureStore` (cycle-free). */
 export interface PlannedPromptCaptureStore {
   settings(context: RequestContext, enabled?: boolean): Promise<PromptCaptureSettings>;
   record(

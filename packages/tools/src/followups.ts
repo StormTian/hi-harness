@@ -4,9 +4,9 @@ import {
   type JsonValue,
   type RequestContext,
   type ToolOrigin,
-} from '@hh/contracts';
-import type { ToolService } from '@hh/contracts';
-import { PrepareFollowupSchema } from '@hh/contracts';
+} from '@hi-harness/contracts';
+import type { ToolService } from '@hi-harness/contracts';
+import { PrepareFollowupSchema } from '@hi-harness/contracts';
 const ConfirmFollowupToolSchema = z.strictObject({
   draftId: z.string().trim().min(1).max(200),
   expectedRevision: z.int().min(1),

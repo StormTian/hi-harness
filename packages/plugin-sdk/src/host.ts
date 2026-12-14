@@ -7,7 +7,7 @@ import {
   type Cleanup,
   type Observer,
 } from './plugin-lifecycle.js';
-import { removeDirectory } from '@hh/fs';
+import { removeDirectory } from '@hi-harness/fs';
 import { packageRegistration, prepareExtension, type ExtensionSource } from './loader.js';
 import { discoverPackages, executePackage, packageTools } from './package-tools.js';
 import {
@@ -15,7 +15,7 @@ import {
   ideaPreparationSchema,
   startIdeaSchema,
   ideaStatusSchema,
-} from '@hh/contracts';
+} from '@hi-harness/contracts';
 import { z } from 'zod';
 import { AsyncLocalStorage } from 'node:async_hooks';
 import { createHash, randomUUID } from 'node:crypto';
@@ -38,8 +38,8 @@ import {
   type RequestContext,
   type ToolDefinition,
   type ToolInvocation,
-} from '@hh/contracts';
-import { observePreparation } from '@hh/observability';
+} from '@hi-harness/contracts';
+import { observePreparation } from '@hi-harness/observability';
 import type {
   ConversationRowQuery,
   DiagnosticCollection,
@@ -48,7 +48,7 @@ import type {
   StorageTransaction,
   StorageTransactionOptions,
   StoredScheduleQuery,
-} from '@hh/storage';
+} from '@hi-harness/storage';
 import type {
   PluginHost,
   PluginHostContext,
@@ -105,7 +105,7 @@ interface Instance {
     handle: (call: ToolInvocation) => Promise<JsonValue>;
     available?: () => Promise<boolean>;
   }>;
-  outputs: import('@hh/contracts').OutputChannel[];
+  outputs: import('@hi-harness/contracts').OutputChannel[];
   prompts: Array<Parameters<PluginHostContext['prompts']['transform']>[0]>;
   storage: StorageInterceptor[];
   cleanups: Cleanup[];
@@ -1383,7 +1383,7 @@ export function createPluginHost(deps: PluginHostDependencies): PluginHost {
       await observePreparation('prompt.initialize', () => initialize(context));
       let text = prompt.text;
       const memoryRecalls: NonNullable<
-        import('@hh/contracts').PluginPromptResult['memoryRecalls']
+        import('@hi-harness/contracts').PluginPromptResult['memoryRecalls']
       >[number][] = [];
       const applied: Array<{ pluginId: string; version: string }> = [];
       const entries = active(context, 'prompt:transform');
@@ -1636,7 +1636,10 @@ export function createPluginHost(deps: PluginHostDependencies): PluginHost {
                       }
                       await tx.delete(collection, id);
                     },
-                    async list<T>(collection: string, query: import('@hh/contracts').PageQuery) {
+                    async list<T>(
+                      collection: string,
+                      query: import('@hi-harness/contracts').PageQuery,
+                    ) {
                       return hookedPage(collection, await tx.list<T>(collection, query));
                     },
                     async get<T>(collection: string, id: string) {

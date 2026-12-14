@@ -1,4 +1,9 @@
-import { type Goal, type GoalProgress, type RequestContext, type Task } from '@hh/contracts';
+import {
+  type Goal,
+  type GoalProgress,
+  type RequestContext,
+  type Task,
+} from '@hi-harness/contracts';
 import type { GoalQueryStorage } from './ports.js';
 
 export interface ActiveGoal {

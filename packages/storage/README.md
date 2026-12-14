@@ -1,4 +1,4 @@
-# @hh/storage
+# @hi-harness/storage
 
 统一 SQLite 存储与迁移。`openSqliteStorage({dataRoot, databasePath?, legacyScope?, legacyWorkspaceId?, exclusive?})` 默认打开 `<dataRoot>/db/pa.sqlite`；字符串文件路径入口兼容 Gateway，并启用独占调度连接。返回 handle 包含 StorageService、goals、tasks、goalProgress 和生命周期元数据。
 
@@ -46,7 +46,7 @@ Task 列表入口校验外部游标的结构与排序字段，非法值抛出 Ap
 
 ## Memory 装配边界
 
-0016–0020 随全局迁移顺序执行，为已有 Memory、短期消息和 JSONL 保留原表及版本。0021 增加账号和 Agent 作用域的图谱开关表。领域查询与持久任务读写由 [@hh/memory](../memory/README.md) 的 SQLite 适配器负责。适配器通过 `runSqlite` 接入同一连接和串行队列，通用 StorageService 不交付数据库连接。
+0016–0020 随全局迁移顺序执行，为已有 Memory、短期消息和 JSONL 保留原表及版本。0021 增加账号和 Agent 作用域的图谱开关表。领域查询与持久任务读写由 [@hi-harness/memory](../memory/README.md) 的 SQLite 适配器负责。适配器通过 `runSqlite` 接入同一连接和串行队列，通用 StorageService 不交付数据库连接。
 
 ## Task 确认与生命周期
 
@@ -56,7 +56,7 @@ Task 列表入口校验外部游标的结构与排序字段，非法值抛出 Ap
 
 确认材料含 inputPrompt 时，空白答复在原事务中拒绝，任务保持待确认且不产生接续意图；填写答复后沿原幂等回执接续，不新增任务。
 
-0022 增加模型用量专用账本与按主体/时间查询的索引；仅保存模型身份、场景、会话标识和计数。领域读写由 `@hh/model-usage/sqlite` 接入同一串行队列。升级不估算或回填旧用量。
+0022 增加模型用量专用账本与按主体/时间查询的索引；仅保存模型身份、场景、会话标识和计数。领域读写由 `@hi-harness/model-usage/sqlite` 接入同一串行队列。升级不估算或回填旧用量。
 
 早期 Task 协同预览使用 0022/0023，正式发布线的 0022 已用于模型用量。升级时按迁移名称识别预览，在同一事务将 Task 登记移至 0023/0024 并补建 0022 模型用量账本；不重建已完成的 Task 迁移，不改任务、负责人、确认材料及回执。失败时连同登记调整一起回滚。
 

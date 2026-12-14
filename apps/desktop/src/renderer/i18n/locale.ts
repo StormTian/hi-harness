@@ -1,6 +1,6 @@
 import { useSyncExternalStore } from 'react';
 import { desktopBridge, windowsRequest } from '../host/desktop-bridge.js';
-import type { AgentView, ChannelConnectionView, ModelUsageGroup } from '@hh/contracts';
+import type { AgentView, ChannelConnectionView, ModelUsageGroup } from '@hi-harness/contracts';
 import { en, zhCN, type MessageKey } from './locale-messages.js';
 import editionMessages from './default-edition-messages.js';
 

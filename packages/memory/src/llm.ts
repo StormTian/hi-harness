@@ -3,9 +3,9 @@ import {
   captureModelOutput,
   captureModelPrompt,
   captureModelResponse,
-} from '@hh/model-usage';
+} from '@hi-harness/model-usage';
 import { z } from 'zod';
-import { ApplicationError, type RequestContext } from '@hh/contracts';
+import { ApplicationError, type RequestContext } from '@hi-harness/contracts';
 import type { GraphLlmConfiguration, MemoryModelCompletion } from './ports.js';
 
 /**

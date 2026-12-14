@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import { ApplicationError, assertDataScope } from '@hh/contracts';
+import { ApplicationError, assertDataScope } from '@hi-harness/contracts';
 import type {
   ClaimRecentWindowInput,
   DeleteRecentJsonlInput,
@@ -16,7 +16,7 @@ import type {
   RecentMessageReceipt,
   RecentWindowClaim,
   RequestContext,
-} from '@hh/contracts';
+} from '@hi-harness/contracts';
 import type { RecentJsonlStore } from './recent-jsonl-api.js';
 import type { RecentMemoryStore } from './recent-memory-api.js';
 import { z } from 'zod';

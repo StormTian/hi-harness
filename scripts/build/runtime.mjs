@@ -18,6 +18,7 @@ import { pathToFileURL } from 'node:url';
 import { desktopConfigRoot, distributionRoot, distribution } from '../dev/distribution.mjs';
 import { root, findWorkspaces, pnpmCommand } from '../dev/workspaces.mjs';
 import { auditDistribution } from './audit-distribution.mjs';
+import { buildBundledChromeExtension } from './browser-extension.mjs';
 import { detachRuntimeFileLinks } from './runtime-file-links.mjs';
 
 const output = resolve(process.argv[2] ?? join(root, '.runtime/products/runtime'));
@@ -69,7 +70,7 @@ try {
       '--prod',
       deployed,
     ]);
-    const packagedAdapter = join(deployed, 'node_modules/@hh/harness-adapter');
+    const packagedAdapter = join(deployed, 'node_modules/@hi-harness/harness-adapter');
     await rm(packagedAdapter, { recursive: true });
     await rename(adapter, packagedAdapter);
     for (const directory of [packagedAdapter, deployed])
@@ -134,7 +135,10 @@ try {
   const packagedCatalog = join(deployed, 'dist/plugin-catalog.json');
   await cp(catalog, packagedCatalog);
   const deployedReal = await realpath(deployed);
-  const service = join(await realpath(join(deployed, 'node_modules/@hh/runtime-service')), 'dist');
+  const service = join(
+    await realpath(join(deployed, 'node_modules/@hi-harness/runtime-service')),
+    'dist',
+  );
   const serviceRel = relative(deployedReal, service);
   if (
     !serviceRel ||
@@ -194,6 +198,15 @@ try {
     join(product, 'harness-plugins'),
     '--entries-only',
   ]);
+  await buildBundledChromeExtension({
+    root,
+    distributionRoot,
+    outputDirectory: join(product, 'browser-extension'),
+    runStep(program, args) {
+      run(program, args);
+      return true;
+    },
+  });
   const selfLink = join(deployed, 'node_modules/.pnpm/node_modules', distribution.package);
   if (process.platform !== 'win32' && (await lstat(selfLink)).isSymbolicLink()) {
     await unlink(selfLink);

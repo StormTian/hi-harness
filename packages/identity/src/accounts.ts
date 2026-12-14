@@ -5,8 +5,8 @@ import {
   type AccountCredentials,
   type AccountView,
   type AccountRequestContext,
-} from '@hh/contracts';
-import type { AccountStore, StoredAccount } from '@hh/storage';
+} from '@hi-harness/contracts';
+import type { AccountStore, StoredAccount } from '@hi-harness/storage';
 import type { AccountAuthentication } from './api.js';
 
 const hash = (value: string) => createHash('sha256').update(value).digest('hex');

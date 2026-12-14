@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import type { ToolService } from '@hh/tools';
+import type { ToolService } from '@hi-harness/tools';
 import { z } from 'zod';
 import {
   ApplicationError,
@@ -9,18 +9,18 @@ import {
   type JsonValue,
   type MemoryRecallItem,
   type RequestContext,
-} from '@hh/contracts';
-import type { ConversationService } from '@hh/conversations';
-import type { EventService } from '@hh/events';
-import { canonical } from '@hh/harness-adapter';
-import type { MemoryService } from '@hh/memory';
+} from '@hi-harness/contracts';
+import type { ConversationService } from '@hi-harness/conversations';
+import type { EventService } from '@hi-harness/events';
+import { canonical } from '@hi-harness/harness-adapter';
+import type { MemoryService } from '@hi-harness/memory';
 import {
   generatedMemoryIdPrefix,
   type MemoryGenerationProjection,
   type MemoryRecord,
   type MemoryService as GeneratedMemoryService,
-} from '@hh/memory/generation';
-import type { PlannedMemoryStore, SqliteStorageHandle } from '@hh/storage';
+} from '@hi-harness/memory/generation';
+import type { PlannedMemoryStore, SqliteStorageHandle } from '@hi-harness/storage';
 import { createOriginalReads } from './original-context.js';
 import type { RuntimeServiceDependencies } from '../../api.js';
 

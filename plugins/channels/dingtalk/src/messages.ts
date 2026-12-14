@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto';
 import { setTimeout as delay } from 'node:timers/promises';
-import { ChannelError, type Event, type JsonValue } from '@hh/contracts';
-import type { ChannelWorkerContext } from '@hh/plugin-sdk';
+import { ChannelError, type Event, type JsonValue } from '@hi-harness/contracts';
+import type { ChannelWorkerContext } from '@hi-harness/plugin-sdk';
 import { z } from 'zod';
 
 const message = z.object({

@@ -14,8 +14,8 @@ import type {
   ModelTokenUsage,
   PromptCapture,
   PromptCaptureSettings,
-} from '@hh/contracts';
-import { sumUsageTotals } from '@hh/model-usage/totals';
+} from '@hi-harness/contracts';
+import { sumUsageTotals } from '@hi-harness/model-usage/totals';
 import { client } from '../../host/chat-client.js';
 import { accountRequest, desktopIdentity, rememberIdentity } from '../../host/account-client.js';
 import { desktopLanguage, t } from '../../i18n/locale.js';

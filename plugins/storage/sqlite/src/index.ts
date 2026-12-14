@@ -1,15 +1,15 @@
 import path from 'node:path';
-import type { PluginManifest } from '@hh/contracts';
-import { isLocalRegularFile } from '@hh/fs';
-import type { StoragePluginDefinition } from '@hh/plugin-sdk';
-import { SQLITE_V2_SCHEMA_VERSION } from '@hh/sqlite-store-shared';
+import type { PluginManifest } from '@hi-harness/contracts';
+import { isLocalRegularFile } from '@hi-harness/fs';
+import type { StoragePluginDefinition } from '@hi-harness/plugin-sdk';
+import { SQLITE_V2_SCHEMA_VERSION } from '@hi-harness/sqlite-store-shared';
 import {
   StorageManager,
   type SqliteStorageOptions,
   type StandaloneStorageHandle,
   type StorageBackendOpenContext,
   type StorageFormatRegistration,
-} from '@hh/storage';
+} from '@hi-harness/storage';
 import { createSqliteV2Backend, type SqliteV2Backend } from './backend.js';
 import {
   cleanupAbandonedStagingDirectories,

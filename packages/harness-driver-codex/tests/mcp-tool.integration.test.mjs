@@ -6,7 +6,7 @@ test(
   'Codex MCP uses native callId/threadId, validates input, deduplicates and hides rejected callbacks',
   { timeout: 10000 },
   async () => {
-    const moduleURL = import.meta.resolve('@hh/harness-driver-codex');
+    const moduleURL = import.meta.resolve('@hi-harness/harness-driver-codex');
     const rpc = new Rpc(
       process.execPath,
       [

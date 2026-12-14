@@ -1,4 +1,4 @@
-import type { MemoryConflict, MemoryFact } from '@hh/contracts';
+import type { MemoryConflict, MemoryFact } from '@hi-harness/contracts';
 import type { StoredMemoryFactHit } from './memory-api.js';
 import { publicFact } from './graph-recall.js';
 

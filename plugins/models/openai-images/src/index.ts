@@ -1,10 +1,10 @@
 import { generateImage } from './provider.js';
 import { randomUUID } from 'node:crypto';
-import { createPrivateFile, removePrivateFile } from '@hh/fs';
+import { createPrivateFile, removePrivateFile } from '@hi-harness/fs';
 import { join } from 'node:path';
 import { z } from 'zod';
-import { ApplicationError, type JsonValue } from '@hh/contracts';
-import { registerMediaModelSettings, type PluginDefinition } from '@hh/plugin-sdk';
+import { ApplicationError, type JsonValue } from '@hi-harness/contracts';
+import { registerMediaModelSettings, type PluginDefinition } from '@hi-harness/plugin-sdk';
 
 const promptSchema = z.strictObject({ prompt: z.string().trim().min(1).max(32000) });
 const invalid = (message: string) => new ApplicationError('invalid_request', message);

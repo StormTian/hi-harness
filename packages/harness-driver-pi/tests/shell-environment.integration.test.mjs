@@ -2,8 +2,8 @@ import assert from 'node:assert/strict';
 import { createServer } from 'node:http';
 import { tmpdir } from 'node:os';
 import test from 'node:test';
-import { Harness } from '@hh/harness-adapter';
-import { PiDriver } from '@hh/harness-driver-pi';
+import { Harness } from '@hi-harness/harness-adapter';
+import { PiDriver } from '@hi-harness/harness-driver-pi';
 import { piCli as cli } from '../../../tests/fixtures/pi-cli.mjs';
 
 test('Pi prepares Bash environment after approval, for each command, and releases it once', async (t) => {

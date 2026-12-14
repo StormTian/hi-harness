@@ -1,7 +1,7 @@
 import { presentation } from './presentation.js';
 import { z } from 'zod';
-import { ChannelError, type PluginManifest } from '@hh/contracts';
-import type { ChannelPluginDefinition } from '@hh/plugin-sdk';
+import { ChannelError, type PluginManifest } from '@hi-harness/contracts';
+import type { ChannelPluginDefinition } from '@hi-harness/plugin-sdk';
 import type { MacosChannelConfig } from './api.js';
 
 const notification = z.strictObject({

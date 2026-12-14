@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import type { ChatMessage, ConversationRunSummary } from '@hh/contracts';
+import type { ChatMessage, ConversationRunSummary } from '@hi-harness/contracts';
 import { chatNavigationTurns, chatTimeline, sidechatDisplayMessages } from './chat-timeline.js';
 
 const at = '2026-11-10T20:04:00+08:00';

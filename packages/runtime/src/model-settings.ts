@@ -3,7 +3,7 @@ import {
   captureModelResponse,
   modelPromptFields,
   type ModelUsageService,
-} from '@hh/model-usage';
+} from '@hi-harness/model-usage';
 import { createHash, randomUUID, randomBytes, timingSafeEqual } from 'node:crypto';
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
 import { Readable } from 'node:stream';
@@ -20,10 +20,10 @@ import {
   type RuntimeModelConfiguration,
   type RuntimeModelSelection,
   type RuntimeModelSettings,
-} from '@hh/contracts';
-import type { StorageService, StorageTransaction, StoredRecord } from '@hh/storage';
-import { createScopedSecretStore, type SecretStore } from '@hh/credentials';
-import type { AccountModelProvider } from '@hh/plugin-sdk';
+} from '@hi-harness/contracts';
+import type { StorageService, StorageTransaction, StoredRecord } from '@hi-harness/storage';
+import { createScopedSecretStore, type SecretStore } from '@hi-harness/credentials';
+import type { AccountModelProvider } from '@hi-harness/plugin-sdk';
 import { observeModelCall } from './model-call-receipt.js';
 import type { RuntimeModelRegistry } from './api.js';
 

@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import type { RequestContext } from '@hh/contracts';
+import type { RequestContext } from '@hi-harness/contracts';
 
 export const reportOwnerSchema = z.object({
   scope: z.object({ tenantId: z.string(), accountId: z.string(), agentId: z.string() }),

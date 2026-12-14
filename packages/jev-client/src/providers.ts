@@ -1,8 +1,12 @@
-import { captureModelResponse } from '@hh/model-usage';
+import { captureModelResponse } from '@hi-harness/model-usage';
 import { z } from 'zod';
-import { DecisionTagSchema, DecisionProviderError, type DecisionProvider } from '@hh/contracts';
-import { boundedDecisionRequest, createDecisionHttpClient } from '@hh/plugin-sdk';
-import { renderDecisionChoices } from '@hh/prompts';
+import {
+  DecisionTagSchema,
+  DecisionProviderError,
+  type DecisionProvider,
+} from '@hi-harness/contracts';
+import { boundedDecisionRequest, createDecisionHttpClient } from '@hi-harness/plugin-sdk';
+import { renderDecisionChoices } from '@hi-harness/prompts';
 import type { JevChoiceInput, JevConfig } from './api.js';
 
 export type * from './api.js';

@@ -1,4 +1,4 @@
-import { isLocalRegularFile } from '@hh/fs';
+import { isLocalRegularFile } from '@hi-harness/fs';
 
 export const antigravityCliVersion = '1.5.26';
 

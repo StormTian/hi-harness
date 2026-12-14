@@ -19,7 +19,7 @@ import { applySqliteV1Migrations } from '../../plugins/storage/sqlite/dist/index
 
 /**
  * Test-only fixture that seeds a genuine single-file SQLite v1 `pa.sqlite` using
- * `applySqliteV1Migrations` + `@hh/sqlite-store-shared` + `StorageManager.openStandalone`.
+ * `applySqliteV1Migrations` + `@hi-harness/sqlite-store-shared` + `StorageManager.openStandalone`.
  */
 export async function openLegacyV1Fixture(options) {
   const databasePath =

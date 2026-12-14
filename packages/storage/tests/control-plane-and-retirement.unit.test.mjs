@@ -17,8 +17,8 @@ import {
   ApplicationError,
   defaultStorageRetirementSchedule,
   storageInstancesCommandSchema,
-} from '@hh/contracts';
-import { identifyPrivatePath, verifyAndCleanupPrivateDirectory } from '@hh/fs';
+} from '@hi-harness/contracts';
+import { identifyPrivatePath, verifyAndCleanupPrivateDirectory } from '@hi-harness/fs';
 import {
   StorageManager,
   TopologyCoordinator,

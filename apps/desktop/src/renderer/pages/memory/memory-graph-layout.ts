@@ -1,4 +1,4 @@
-import type { MemoryGraphResult } from '@hh/contracts';
+import type { MemoryGraphResult } from '@hi-harness/contracts';
 import { forceCollide, forceSimulation } from 'd3-force';
 
 export interface GraphPoint {

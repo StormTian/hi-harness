@@ -4,7 +4,7 @@ import { createServer } from 'node:http';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
-import { createHarness } from '@hh/harness-adapter';
+import { createHarness } from '@hi-harness/harness-adapter';
 
 test(
   'Claude Code CLI executes mounted SDK tools, native approvals, AskUserQuestion, resume, and fork against a synthetic endpoint',

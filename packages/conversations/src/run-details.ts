@@ -1,5 +1,9 @@
-import { ApplicationError, type ConversationRunDetail, type JsonValue } from '@hh/contracts';
-import type { StorageTransaction, StoredRecord } from '@hh/storage';
+import {
+  ApplicationError,
+  type ConversationRunDetail,
+  type JsonValue,
+} from '@hi-harness/contracts';
+import type { StorageTransaction, StoredRecord } from '@hi-harness/storage';
 
 /**
  * One record per Run, so a long Run no longer rewrites the whole conversation state.

@@ -3,7 +3,7 @@ import {
   hostTimezone,
   type GoalContext,
   type GoalContextSnapshot,
-} from '@hh/contracts';
+} from '@hi-harness/contracts';
 import {
   prepareTaskDisplay,
   renderTaskLine,
@@ -64,12 +64,17 @@ export function goalContextSnapshot({ goal, tasks, progress }: GoalContext): Goa
         dueAt,
       }),
     ),
-    progress: progress.map(({ progressId, recordedAt, summary, content }) => ({
-      progressId,
-      recordedAt,
-      summary,
-      content,
-    })),
+    progress: progress.map(
+      ({ progressId, recordedAt, summary, content, kind, taskId, evidenceRefs }) => ({
+        progressId,
+        recordedAt,
+        summary,
+        content,
+        ...(kind ? { kind } : {}),
+        ...(taskId ? { taskId } : {}),
+        ...(evidenceRefs.length ? { evidenceRefs: [...evidenceRefs] } : {}),
+      }),
+    ),
   };
 }
 
@@ -114,7 +119,15 @@ function renderTasks(tasks: GoalContextSnapshot['tasks'], now: number, timezone:
 }
 
 function progressLine(entry: GoalContextSnapshot['progress'][number]) {
-  return `[${entry.progressId}] ${entry.recordedAt} ${entry.summary}${entry.content ? `: ${entry.content}` : ''}`;
+  const kindTag = entry.kind && entry.kind !== 'update' ? ` [${entry.kind}]` : '';
+  const body = entry.content.trim();
+  const hasDetails = Boolean(body && body !== entry.summary.trim());
+  const hints: string[] = [];
+  if (entry.taskId) hints.push(`task=${entry.taskId}`);
+  if (entry.evidenceRefs?.length) hints.push(`refs=${entry.evidenceRefs.length}`);
+  if (hasDetails) hints.push('details via goals_list_progress');
+  const suffix = hints.length ? ` (${hints.join(', ')})` : '';
+  return `[${entry.progressId}] ${entry.recordedAt}${kindTag} ${entry.summary}${suffix}`;
 }
 
 export function renderGoalContext(
@@ -267,7 +280,9 @@ export function renderGoalChanges(
     else if (
       entry.recordedAt !== prior.recordedAt ||
       entry.summary !== prior.summary ||
-      entry.content !== prior.content
+      entry.content !== prior.content ||
+      (entry.kind ?? 'update') !== (prior.kind ?? 'update') ||
+      (entry.taskId ?? undefined) !== (prior.taskId ?? undefined)
     )
       progressChanges.push(`Updated ${progressLine(entry)}`);
   }

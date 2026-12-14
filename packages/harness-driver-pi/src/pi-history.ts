@@ -1,5 +1,5 @@
 import type { SessionManager, SessionEntry } from '@earendil-works/pi-coding-agent';
-import type { DriverPort, ModelSelection } from '@hh/harness-adapter/driver';
+import type { DriverPort, ModelSelection } from '@hi-harness/harness-adapter/driver';
 
 export type HistoryPage = Awaited<ReturnType<NonNullable<DriverPort['readHistorySession']>>>;
 type MessageEntry = Extract<SessionEntry, { type: 'message' }>;

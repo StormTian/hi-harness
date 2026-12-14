@@ -1,4 +1,4 @@
-import type { DesktopAnalytics, DesktopAnalyticsContext } from '@hh/contracts';
+import type { DesktopAnalytics, DesktopAnalyticsContext } from '@hi-harness/contracts';
 import type { BeforeSendHookPayload } from 'mixpanel-browser';
 
 const eventFields = {

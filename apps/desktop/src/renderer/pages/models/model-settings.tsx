@@ -12,7 +12,7 @@ import { SettingsFieldGroup } from '../settings/settings-field-group.js';
 import { useEffect, useRef, useState } from 'react';
 import { Icon } from '../../ui/components.js';
 import { HoverPopover, useRowPopover } from '../../ui/hover-popover.js';
-import type { RuntimeModelConfiguration, RuntimeModelProtocol } from '@hh/contracts';
+import type { RuntimeModelConfiguration, RuntimeModelProtocol } from '@hi-harness/contracts';
 import { client } from '../../host/chat-client.js';
 import { GptModelImport } from './gpt-model-import.js';
 import { UiSelect } from '../../ui/ui-select.js';

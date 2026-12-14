@@ -1,4 +1,4 @@
-import type { MessageReference } from '@hh/contracts';
+import type { MessageReference } from '@hi-harness/contracts';
 export const referenceToken = (id: string) => '\uFFFC' + id + '\uFFFC';
 
 export function referenceSegments<T extends MessageReference>(

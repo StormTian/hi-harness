@@ -13,11 +13,11 @@ import type {
   BatchReceipt,
   DecisionRequest,
   DecisionRequestRecorder,
-} from '@hh/contracts';
+} from '@hi-harness/contracts';
 
 /** Immutable evidence for one evaluation, retained after downstream receipt. */
 export interface EventBatch {
-  dispatch?: import('@hh/contracts').EventDispatch;
+  dispatch?: import('@hi-harness/contracts').EventDispatch;
   /** Absent in older evidence; original event timestamps remain available. */
   evaluatedAt?: string;
   /** null only for legacy decided batches whose original snapshot was never stored. */
@@ -72,7 +72,7 @@ export interface EventService {
   evaluate(context: RequestContext, eventId: string): Promise<EventRecord>;
   processBatch(
     context: RequestContext,
-    settings: import('@hh/contracts').EventProcessingSettings,
+    settings: import('@hi-harness/contracts').EventProcessingSettings,
     signal: AbortSignal,
   ): Promise<void>;
   processPending(context: RequestContext, retryPending?: boolean): Promise<void>;

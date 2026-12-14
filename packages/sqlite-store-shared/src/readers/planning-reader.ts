@@ -1,27 +1,39 @@
+import { setImmediate as yieldToIO } from 'node:timers/promises';
+import { readDataVersion } from '../pragma.js';
 import { prepareCached } from '../stmt-cache.js';
 import { createHash } from 'node:crypto';
 import type { DatabaseSync, SQLOutputValue } from 'node:sqlite';
 import {
   ApplicationError,
   assertDataScope,
+  isProgressKind,
+  resolveProgressEmoji,
+  validateProgressEmoji,
   type DataScope,
   type GoalProgress,
   type GoalSession,
   type Page,
   type PageQuery,
+  type ProgressAttachmentMeta,
+  type ProgressCoverMeta,
+  type ProgressMetaV1,
+  type ProgressSourceRef,
   type Task,
   type TaskConfirmationReceipt,
   type TaskGroupCount,
   type TaskOwner,
-} from '@hh/contracts';
+} from '@hi-harness/contracts';
 import type {
+  FeedProgressV2Query,
+  FeedProgressV2Result,
   GoalRecord,
   GoalStorageScope,
   ListStoredGoalsQuery,
   ListStoredTasksQuery,
   PlanningBackendReader,
+  ProgressRecordWithMeta,
   TaskTiming,
-} from '@hh/storage';
+} from '@hi-harness/storage';
 
 type Row = Record<string, SQLOutputValue>;
 
@@ -191,8 +203,125 @@ function listTasksQuery(
 
 const PROGRESS_SCOPE_WHERE = 'p.tenant_id = ? AND p.account_id = ? AND p.agent_id = ?';
 const PROGRESS_SUBJECT_WHERE = 'p.subject_type = ? AND p.subject_id = ?';
+const PROGRESS_GOAL_JOIN = `LEFT JOIN goals g ON p.subject_type = 'goal' AND g.goal_id = p.subject_id
+  AND g.tenant_id = p.tenant_id AND g.account_id = p.account_id AND g.agent_id = p.agent_id`;
+const PROGRESS_META_JOIN = `LEFT JOIN records r ON r.tenant = p.tenant_id AND r.account = p.account_id
+  AND r.agent = p.agent_id AND r.collection = 'progress-meta' AND r.id = p.progress_id`;
 
-function progressFromRow(row: Row, legacy = false): GoalProgress {
+function parseSourceRef(raw: unknown): ProgressSourceRef | null {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
+  const obj = raw as Record<string, unknown>;
+  if (
+    typeof obj['conversationId'] !== 'string' ||
+    !obj['conversationId'] ||
+    typeof obj['artifactId'] !== 'string' ||
+    !obj['artifactId']
+  ) {
+    return null;
+  }
+  return { conversationId: obj['conversationId'], artifactId: obj['artifactId'] };
+}
+
+function parseProgressMetaSafe(
+  raw: SQLOutputValue | undefined,
+  progressId?: string,
+): ProgressMetaV1 | null {
+  if (typeof raw !== 'string' || !raw) return null;
+  try {
+    const parsed: unknown = JSON.parse(raw);
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+      console.warn(
+        JSON.stringify({
+          event: 'progress.meta_invalid_shape',
+          ...(progressId ? { progressId } : {}),
+        }),
+      );
+      return null;
+    }
+    const obj = parsed as Record<string, unknown>;
+    if (obj['version'] !== 1) return null;
+    const kind = isProgressKind(obj['kind']) ? obj['kind'] : 'update';
+    const emoji = resolveProgressEmoji(kind, validateProgressEmoji(obj['emoji']));
+    let cover: ProgressCoverMeta | undefined;
+    if (obj['cover'] && typeof obj['cover'] === 'object' && !Array.isArray(obj['cover'])) {
+      const c = obj['cover'] as Record<string, unknown>;
+      const source = parseSourceRef(c['source']);
+      if (source) {
+        cover = {
+          source,
+          ...(typeof c['alt'] === 'string' && c['alt'] ? { alt: c['alt'] } : {}),
+        };
+      }
+    }
+    let attachments: ProgressAttachmentMeta[] | undefined;
+    if (Array.isArray(obj['attachments'])) {
+      const list: ProgressAttachmentMeta[] = [];
+      for (const item of obj['attachments']) {
+        if (!item || typeof item !== 'object' || Array.isArray(item)) continue;
+        const a = item as Record<string, unknown>;
+        const source = parseSourceRef(a['source']);
+        if (
+          !source ||
+          typeof a['ref'] !== 'string' ||
+          !a['ref'] ||
+          typeof a['name'] !== 'string' ||
+          !a['name']
+        ) {
+          continue;
+        }
+        list.push({
+          ref: a['ref'],
+          name: a['name'],
+          ...(typeof a['mediaType'] === 'string' && a['mediaType']
+            ? { mediaType: a['mediaType'] }
+            : {}),
+          ...(typeof a['sizeBytes'] === 'number' &&
+          Number.isFinite(a['sizeBytes']) &&
+          a['sizeBytes'] >= 0
+            ? { sizeBytes: a['sizeBytes'] }
+            : {}),
+          source,
+        });
+      }
+      if (list.length > 0) attachments = list;
+    }
+    return {
+      version: 1,
+      kind,
+      emoji,
+      ...(typeof obj['goalSessionId'] === 'string' && obj['goalSessionId']
+        ? { goalSessionId: obj['goalSessionId'] }
+        : {}),
+      ...(typeof obj['taskId'] === 'string' &&
+      obj['taskId'].length > 0 &&
+      obj['taskId'].trim() === obj['taskId']
+        ? { taskId: obj['taskId'] }
+        : {}),
+      ...(cover ? { cover } : {}),
+      ...(attachments ? { attachments } : {}),
+      ...(typeof obj['requestDigest'] === 'string' && obj['requestDigest']
+        ? { requestDigest: obj['requestDigest'] }
+        : {}),
+      ...(typeof obj['mediaDigest'] === 'string' && obj['mediaDigest']
+        ? { mediaDigest: obj['mediaDigest'] }
+        : {}),
+      ...(typeof obj['sourceConversationId'] === 'string' && obj['sourceConversationId']
+        ? { sourceConversationId: obj['sourceConversationId'] }
+        : {}),
+      ...(typeof obj['sourceArtifactRoot'] === 'string' && obj['sourceArtifactRoot']
+        ? { sourceArtifactRoot: obj['sourceArtifactRoot'] }
+        : {}),
+    };
+  } catch {
+    console.warn(
+      JSON.stringify({ event: 'progress.meta_corrupt', ...(progressId ? { progressId } : {}) }),
+    );
+    return null;
+  }
+}
+
+function progressFromRow(row: Row, legacy = false, meta?: ProgressMetaV1 | null): GoalProgress {
+  const parsedMeta = meta === undefined ? parseProgressMetaSafe(row['meta_json']) : meta;
   return {
     progressId: String(row['progress_id']),
     subject: { type: 'goal', id: String(row['subject_id']) },
@@ -208,11 +337,125 @@ function progressFromRow(row: Row, legacy = false): GoalProgress {
     ...(row['card_json'] === null
       ? {}
       : { card: JSON.parse(String(row['card_json'])) as NonNullable<GoalProgress['card']> }),
+    ...(parsedMeta
+      ? {
+          kind: parsedMeta.kind,
+          ...(parsedMeta.emoji ? { emoji: parsedMeta.emoji } : {}),
+          ...(parsedMeta.taskId ? { taskId: parsedMeta.taskId } : {}),
+        }
+      : {}),
     ...(legacy ? { legacy: true as const } : {}),
     ...(row['subject_title'] === undefined || row['subject_title'] === null
       ? {}
       : { subjectTitle: String(row['subject_title']) }),
   };
+}
+
+function assertValidTimezoneOrThrow(tz: string): void {
+  if (dayFormatterCache.has(tz)) return;
+  try {
+    const formatter = new Intl.DateTimeFormat('en-CA', {
+      timeZone: tz,
+      year: 'numeric',
+      month: '2-digit',
+      day: '2-digit',
+    });
+    if (dayFormatterCache.size >= 32) {
+      const oldest = dayFormatterCache.keys().next().value;
+      if (oldest) dayFormatterCache.delete(oldest);
+    }
+    dayFormatterCache.set(tz, formatter);
+  } catch {
+    throw new ApplicationError('invalid_request', 'Invalid progress cursor');
+  }
+}
+
+function parseProgressV2Cursor(value: string): [string, number, string | undefined] {
+  let cursor: unknown;
+  try {
+    cursor = JSON.parse(Buffer.from(value, 'base64url').toString('utf8'));
+  } catch {
+    throw new ApplicationError('invalid_request', 'Invalid progress cursor');
+  }
+  if (
+    !Array.isArray(cursor) ||
+    (cursor.length !== 2 && cursor.length !== 3) ||
+    typeof cursor[0] !== 'string' ||
+    !cursor[0] ||
+    !Number.isFinite(Date.parse(cursor[0])) ||
+    typeof cursor[1] !== 'number' ||
+    !Number.isSafeInteger(cursor[1]) ||
+    cursor[1] < 0 ||
+    (cursor.length === 3 && (typeof cursor[2] !== 'string' || !cursor[2]))
+  ) {
+    throw new ApplicationError('invalid_request', 'Invalid progress cursor');
+  }
+  const boundTz = cursor.length === 3 ? (cursor[2] as string) : undefined;
+  if (boundTz !== undefined) {
+    assertValidTimezoneOrThrow(boundTz);
+  }
+  return [cursor[0], cursor[1], boundTz];
+}
+
+const dayFormatterCache = new Map<string, Intl.DateTimeFormat>();
+
+function resolveValidTimezone(timezone?: string): { tz: string; formatter: Intl.DateTimeFormat } {
+  const candidate = timezone?.trim() || 'UTC';
+  const cached = dayFormatterCache.get(candidate);
+  if (cached) return { tz: candidate, formatter: cached };
+  try {
+    const formatter = new Intl.DateTimeFormat('en-CA', {
+      timeZone: candidate,
+      year: 'numeric',
+      month: '2-digit',
+      day: '2-digit',
+    });
+    if (dayFormatterCache.size >= 32) {
+      const oldest = dayFormatterCache.keys().next().value;
+      if (oldest) dayFormatterCache.delete(oldest);
+    }
+    dayFormatterCache.set(candidate, formatter);
+    return { tz: candidate, formatter };
+  } catch {
+    const utcCached = dayFormatterCache.get('UTC');
+    if (utcCached) return { tz: 'UTC', formatter: utcCached };
+    const formatter = new Intl.DateTimeFormat('en-CA', {
+      timeZone: 'UTC',
+      year: 'numeric',
+      month: '2-digit',
+      day: '2-digit',
+    });
+    dayFormatterCache.set('UTC', formatter);
+    return { tz: 'UTC', formatter };
+  }
+}
+
+function formatDayKeyWithFormatter(iso: string, formatter: Intl.DateTimeFormat): string {
+  const date = new Date(iso);
+  if (!Number.isFinite(date.getTime())) return iso.slice(0, 10);
+  return formatter.format(date);
+}
+
+function attachTaskTitles(
+  db: DatabaseSync,
+  scope: GoalStorageScope,
+  items: ProgressRecordWithMeta[],
+): ProgressRecordWithMeta[] {
+  const taskIds = [
+    ...new Set(items.map((item) => item.meta?.taskId).filter((id): id is string => Boolean(id))),
+  ];
+  if (taskIds.length === 0) return items;
+  const rows = prepareCached(
+    db,
+    `SELECT t.task_id, t.title FROM tasks t
+     WHERE t.tenant_id = ? AND t.account_id = ? AND t.agent_id = ?
+       AND t.task_id IN (SELECT value FROM json_each(?))`,
+  ).all(...scopeValues(scope), JSON.stringify(taskIds));
+  const titles = new Map(rows.map((r) => [String(r['task_id']), String(r['title'])]));
+  return items.map((item) => {
+    const taskTitle = item.meta?.taskId ? titles.get(item.meta.taskId) : undefined;
+    return taskTitle ? { ...item, taskTitle } : item;
+  });
 }
 
 function parseProgressCursor(value: string): number {
@@ -241,10 +484,17 @@ function progressPage(
     throw new RangeError('Progress list limit must be between 1 and 100');
   }
   const seq = query.cursor === undefined ? null : parseProgressCursor(query.cursor);
-  const select = withTitle
-    ? `SELECT p.*, g.title AS subject_title FROM ${table} p
-       LEFT JOIN goals g ON p.subject_type = 'goal' AND g.goal_id = p.subject_id`
-    : `SELECT * FROM ${table} p`;
+  const select =
+    table === 'progress'
+      ? withTitle
+        ? `SELECT p.*, g.title AS subject_title, r.value AS meta_json FROM ${table} p
+           ${PROGRESS_GOAL_JOIN}
+           ${PROGRESS_META_JOIN}`
+        : `SELECT p.*, r.value AS meta_json FROM ${table} p ${PROGRESS_META_JOIN}`
+      : withTitle
+        ? `SELECT p.*, g.title AS subject_title FROM ${table} p
+           ${PROGRESS_GOAL_JOIN}`
+        : `SELECT * FROM ${table} p`;
   const cursorCondition = seq === null ? '' : ' AND p.seq < ?';
   const rows = prepareCached(
     database,
@@ -257,6 +507,111 @@ function progressPage(
   return rows.length > query.limit && typeof lastSeq === 'number'
     ? { items, nextCursor: Buffer.from(JSON.stringify([lastSeq])).toString('base64url') }
     : { items };
+}
+
+const VALID_TASK_META = `r.collection = 'progress-meta'
+  AND json_valid(r.value)
+  AND json_extract(r.value, '$.version') = 1
+  AND json_type(r.value, '$.taskId') = 'text'
+  AND json_extract(r.value, '$.taskId') <> ''
+  AND trim(json_extract(r.value, '$.taskId')) = json_extract(r.value, '$.taskId')`;
+const MATCH_TASK = `(CASE WHEN json_valid(r.value) THEN json_extract(r.value, '$.taskId') END) IS NOT NULL
+  AND (CASE WHEN json_valid(r.value) THEN json_extract(r.value, '$.taskId') END) = ?`;
+
+// Cache only keys for expensive pages. A write by this connection or another one invalidates them.
+const sparsePages = new WeakMap<DatabaseSync, Map<string, number[]>>();
+function changeStamp(db: DatabaseSync) {
+  return [readDataVersion(db), prepareCached(db, 'SELECT total_changes() AS n').get()!['n']].join(
+    ':',
+  );
+}
+
+// Walk the time index in bounded ranges. Scope and owner checks precede the page limit.
+// No statement or transaction is held across a yield.
+async function timelineKeys(
+  db: DatabaseSync,
+  scope: GoalStorageScope,
+  goalId: string,
+  owner: string | undefined,
+  task: string | undefined,
+  after: ReturnType<typeof parseProgressV2Cursor> | undefined,
+  count: number,
+) {
+  const version = db.isTransaction ? undefined : changeStamp(db);
+  const key = JSON.stringify([version, ...scopeValues(scope), goalId, owner, task, after, count]);
+  const cached = version && sparsePages.get(db)?.get(key);
+  if (cached) return cached;
+  const ids: number[] = [];
+  let beforeTime: string | undefined;
+  let start = performance.now();
+  let scanned = false;
+  while (ids.length < count) {
+    // Keep all ties at the boundary together. progress_window can seek by time without
+    // sorting the candidate range by sequence just to find its lower bound.
+    const before = beforeTime
+      ? ' AND m.recorded_at < ?'
+      : after
+        ? ' AND m.recorded_at <= ? AND (m.recorded_at,m.seq) < (?,?)'
+        : '';
+    const params = beforeTime ? [beforeTime] : after ? [after[0], after[0], after[1]] : [];
+    const range = `m.subject_type='goal' AND m.subject_id=?${before}`;
+    const end = prepareCached(
+      db,
+      `SELECT m.recorded_at FROM progress m WHERE ${range} ORDER BY m.recorded_at DESC LIMIT 1 OFFSET 1023`,
+    ).get(goalId, ...params);
+    const rows = prepareCached(
+      db,
+      `SELECT m.seq
+      FROM progress m CROSS JOIN progress p ON p.seq=m.seq
+      WHERE ${range} ${end ? 'AND m.recorded_at >= ?' : ''}
+        AND ${task ? '' : 'NOT'} EXISTS (
+          SELECT 1 FROM records r WHERE r.tenant=? AND r.account=? AND r.agent=?
+          AND r.id=m.progress_id AND ${VALID_TASK_META} ${task ? 'AND ' + MATCH_TASK : ''}
+        )
+        AND ${PROGRESS_SCOPE_WHERE} ${owner ? 'AND p.owner_id=?' : ''}
+      ORDER BY m.recorded_at DESC,m.seq DESC LIMIT ?`,
+    ).all(
+      goalId,
+      ...params,
+      ...(end ? [String(end['recorded_at'])] : []),
+      ...scopeValues(scope),
+      ...(task ? [task] : []),
+      ...scopeValues(scope),
+      ...(owner ? [owner] : []),
+      count - ids.length,
+    );
+    for (const row of rows) ids.push(Number(row['seq']));
+    if (!end || ids.length === count) break;
+    scanned = true;
+    beforeTime = String(end['recorded_at']);
+    if (version && performance.now() - start >= 4) {
+      await yieldToIO();
+      start = performance.now();
+    }
+  }
+  if (scanned && version && version === changeStamp(db)) {
+    const pages = sparsePages.get(db) ?? new Map<string, number[]>();
+    if (pages.size >= 32) pages.delete(pages.keys().next().value!);
+    pages.set(key, ids);
+    sparsePages.set(db, pages);
+  }
+  return ids;
+}
+
+function readTimelineRows(
+  db: DatabaseSync,
+  scope: GoalStorageScope,
+  owner: string | undefined,
+  ids: number[],
+) {
+  if (!ids.length) return [];
+  return prepareCached(
+    db,
+    `SELECT p.*,g.title AS subject_title,r.value AS meta_json
+    FROM json_each(?) ids CROSS JOIN progress p ON p.seq=ids.value ${PROGRESS_GOAL_JOIN} ${PROGRESS_META_JOIN}
+    WHERE ${PROGRESS_SCOPE_WHERE} ${owner ? 'AND p.owner_id=?' : ''}
+    ORDER BY p.recorded_at DESC,p.seq DESC`,
+  ).all(JSON.stringify(ids), ...scopeValues(scope), ...(owner ? [owner] : []));
 }
 
 export type PlanningDbResolver = (scope: DataScope) => DatabaseSync | null;
@@ -615,10 +970,55 @@ export function createSqlitePlanningReader(
     async timelineProgress(
       scope: GoalStorageScope,
       subject: GoalProgress['subject'],
-      query: PageQuery,
-    ): Promise<Page<GoalProgress>> {
+      query: PageQuery & {
+        scope?: import('@hi-harness/storage').GoalTimelineScope;
+        ownerId?: string;
+      },
+    ): Promise<import('@hi-harness/storage').GoalTimelinePage> {
       if (!Number.isInteger(query.limit) || query.limit < 1 || query.limit > 100) {
         throw new RangeError('Progress list limit must be between 1 and 100');
+      }
+      if (query.scope === 'goal_only') {
+        const after = query.cursor ? parseProgressV2Cursor(query.cursor) : undefined;
+        const db = resolveDb(scope);
+        if (!db) return { items: [], scopeApplied: 'goal_only', hasLegacy: false };
+        const ids = await timelineKeys(
+          db,
+          scope,
+          subject.id,
+          query.ownerId,
+          undefined,
+          after,
+          query.limit + 1,
+        );
+        const rows = readTimelineRows(db, scope, query.ownerId, ids);
+        const hasLegacy = after
+          ? undefined
+          : Boolean(
+              prepareCached(
+                db,
+                `SELECT 1 FROM progress_legacy p
+                 WHERE ${PROGRESS_SCOPE_WHERE} AND ${PROGRESS_SUBJECT_WHERE} LIMIT 1`,
+              ).get(...scopeValues(scope), subject.type, subject.id),
+            );
+        const slice = rows.slice(0, query.limit);
+        const items = slice.map((row) => {
+          const meta = parseProgressMetaSafe(row['meta_json'], String(row['progress_id']));
+          return { ...progressFromRow(row, false, meta), seq: Number(row['seq']) };
+        });
+        const last = slice[slice.length - 1];
+        return {
+          items,
+          scopeApplied: 'goal_only',
+          ...(hasLegacy !== undefined ? { hasLegacy } : {}),
+          ...(rows.length > query.limit && last
+            ? {
+                nextCursor: Buffer.from(
+                  JSON.stringify([String(last['recorded_at']), Number(last['seq'])]),
+                ).toString('base64url'),
+              }
+            : {}),
+        };
       }
       let after: [string, string] | undefined;
       if (query.cursor !== undefined) {
@@ -637,7 +1037,7 @@ export function createSqlitePlanningReader(
         }
       }
       const db = resolveDb(scope);
-      if (!db) return { items: [] };
+      if (!db) return { items: [], scopeApplied: query.scope ?? 'all' };
       const columns =
         'seq, progress_id, tenant_id, account_id, agent_id, owner_id, subject_type, subject_id, ' +
         'operation_id, summary, content, card_json, evidence_refs, actor_type, actor_id, run_id, recorded_at';
@@ -652,6 +1052,22 @@ export function createSqlitePlanningReader(
         ...(after ?? []),
         query.limit + 1,
       ];
+      if (query.scope === 'legacy_only') {
+        const rows = prepareCached(db, side('progress_legacy', 1)).all(...values);
+        const items = rows.slice(0, query.limit).map((row) => progressFromRow(row, true));
+        const last = rows[query.limit - 1];
+        return {
+          items,
+          scopeApplied: 'legacy_only',
+          ...(rows.length > query.limit && last
+            ? {
+                nextCursor: Buffer.from(
+                  JSON.stringify([String(last['recorded_at']), String(last['progress_id'])]),
+                ).toString('base64url'),
+              }
+            : {}),
+        };
+      }
       const rows = prepareCached(
         db,
         `${side('progress', 0)} UNION ALL ${side('progress_legacy', 1)}
@@ -661,14 +1077,41 @@ export function createSqlitePlanningReader(
         .slice(0, query.limit)
         .map((row) => progressFromRow(row, row['is_legacy'] === 1));
       const last = rows[query.limit - 1];
-      return rows.length > query.limit && last
-        ? {
-            items,
-            nextCursor: Buffer.from(
-              JSON.stringify([String(last['recorded_at']), String(last['progress_id'])]),
-            ).toString('base64url'),
-          }
-        : { items };
+      return {
+        items,
+        scopeApplied: 'all',
+        ...(rows.length > query.limit && last
+          ? {
+              nextCursor: Buffer.from(
+                JSON.stringify([String(last['recorded_at']), String(last['progress_id'])]),
+              ).toString('base64url'),
+            }
+          : {}),
+      };
+    },
+
+    async getProgressMetaByIds(
+      scope: GoalStorageScope,
+      progressIds: readonly string[],
+    ): Promise<ReadonlyMap<string, ProgressMetaV1>> {
+      const uniqueIds = [...new Set(progressIds.filter(Boolean))];
+      if (uniqueIds.length === 0) return new Map();
+      const db = resolveDb(scope);
+      if (!db) return new Map();
+      const rows = prepareCached(
+        db,
+        `SELECT r.id, r.value FROM records r
+         WHERE r.tenant = ? AND r.account = ? AND r.agent = ?
+           AND r.collection = 'progress-meta'
+           AND r.id IN (SELECT value FROM json_each(?))`,
+      ).all(...scopeValues(scope), JSON.stringify(uniqueIds));
+      const out = new Map<string, ProgressMetaV1>();
+      for (const row of rows) {
+        const id = String(row['id']);
+        const meta = parseProgressMetaSafe(row['value'], id);
+        if (meta) out.set(id, meta);
+      }
+      return out;
     },
 
     async feedProgress(
@@ -684,6 +1127,254 @@ export function createSqlitePlanningReader(
         return { items: [] };
       }
       return progressPage(db, 'progress', scope, 'p.owner_id = ?', [ownerId], query, true);
+    },
+
+    async feedProgressV2(
+      scope: GoalStorageScope,
+      ownerId: string,
+      query: FeedProgressV2Query = {},
+    ): Promise<FeedProgressV2Result> {
+      const limit = query.limit ?? 30;
+      const days = query.days ?? 2;
+      if (!Number.isInteger(limit) || limit < 1 || limit > 100) {
+        throw new RangeError('Progress list limit must be between 1 and 100');
+      }
+      if (!Number.isInteger(days) || days < 1 || days > 14) {
+        throw new RangeError('Progress feed days must be between 1 and 14');
+      }
+      const after = query.cursor ? parseProgressV2Cursor(query.cursor) : undefined;
+      const db = resolveDb(scope);
+      if (!db) return { items: [], latestSeq: 0 };
+
+      const startedReadTx = !db.isTransaction;
+      if (startedReadTx) db.exec('BEGIN DEFERRED');
+      try {
+        // Scope-wide max seq from the exact same WAL read snapshot (never derived from top date row).
+        const maxRow = prepareCached(
+          db,
+          `SELECT COALESCE(MAX(p.seq), 0) AS max_seq FROM progress p
+           WHERE ${PROGRESS_SCOPE_WHERE} AND p.owner_id = ?`,
+        ).get(...scopeValues(scope), ownerId);
+        const latestSeq = Number(maxRow?.['max_seq'] ?? 0);
+
+        if (query.afterSeq !== undefined) {
+          if (!Number.isSafeInteger(query.afterSeq) || query.afterSeq < 0) {
+            throw new ApplicationError('invalid_request', 'Invalid afterSeq');
+          }
+          // Advance strictly by contiguous written seq (ASC) so burst writes (>limit) never skip items.
+          const rows = prepareCached(
+            db,
+            `SELECT p.*, g.title AS subject_title, r.value AS meta_json
+             FROM progress p
+             ${PROGRESS_GOAL_JOIN}
+             ${PROGRESS_META_JOIN}
+             WHERE ${PROGRESS_SCOPE_WHERE} AND p.owner_id = ? AND p.seq > ?
+             ORDER BY p.seq ASC LIMIT ?`,
+          ).all(...scopeValues(scope), ownerId, query.afterSeq, limit + 1);
+          const hasMoreNewer = rows.length > limit;
+          const batch = rows.slice(0, limit);
+          const deliveredThroughSeq =
+            batch.length > 0
+              ? Number(batch[batch.length - 1]!['seq'])
+              : Math.min(latestSeq, query.afterSeq);
+          const mapped: ProgressRecordWithMeta[] = batch
+            .map((row) => {
+              const meta = parseProgressMetaSafe(row['meta_json'], String(row['progress_id']));
+              return { progress: progressFromRow(row, false, meta), seq: Number(row['seq']), meta };
+            })
+            .sort((a, b) =>
+              a.progress.recordedAt !== b.progress.recordedAt
+                ? b.progress.recordedAt < a.progress.recordedAt
+                  ? -1
+                  : 1
+                : b.seq - a.seq,
+            );
+          return {
+            items: attachTaskTitles(db, scope, mapped),
+            latestSeq: deliveredThroughSeq,
+            ...(hasMoreNewer ? { hasMoreNewer: true } : {}),
+          };
+        }
+
+        const { tz: boundTz, formatter: dayFormatter } = resolveValidTimezone(
+          after?.[2] ?? query.timezone,
+        );
+        // Order strictly by `recorded_at DESC, seq DESC` using `progress_feed_time` so late-recorded
+        // older items never crowd out newer days and composite cursors paginate deterministically.
+        const cursorCond = after ? ' AND (p.recorded_at, p.seq) < (?, ?)' : '';
+        const rows = prepareCached(
+          db,
+          `SELECT p.*, g.title AS subject_title, r.value AS meta_json
+           FROM progress p
+           ${PROGRESS_GOAL_JOIN}
+           ${PROGRESS_META_JOIN}
+           WHERE ${PROGRESS_SCOPE_WHERE} AND p.owner_id = ?${cursorCond}
+           ORDER BY p.recorded_at DESC, p.seq DESC LIMIT ?`,
+        ).all(...scopeValues(scope), ownerId, ...(after ? [after[0], after[1]] : []), limit + 1);
+
+        const selected: ProgressRecordWithMeta[] = [];
+        const seenDays = new Set<string>();
+        let hasMore = false;
+
+        for (let i = 0; i < rows.length; i++) {
+          if (selected.length >= limit) {
+            hasMore = true;
+            break;
+          }
+          const row = rows[i]!;
+          const recordedAt = String(row['recorded_at']);
+          const dayKey = formatDayKeyWithFormatter(recordedAt, dayFormatter);
+          if (!seenDays.has(dayKey) && seenDays.size >= days) {
+            hasMore = true;
+            break;
+          }
+          seenDays.add(dayKey);
+          const meta = parseProgressMetaSafe(row['meta_json'], String(row['progress_id']));
+          selected.push({
+            progress: progressFromRow(row, false, meta),
+            seq: Number(row['seq']),
+            meta,
+          });
+        }
+
+        const items = attachTaskTitles(db, scope, selected);
+        const last = items[items.length - 1];
+        return hasMore && last
+          ? {
+              items,
+              nextCursor: Buffer.from(
+                JSON.stringify([last.progress.recordedAt, last.seq, boundTz]),
+              ).toString('base64url'),
+              latestSeq,
+            }
+          : { items, latestSeq };
+      } finally {
+        if (startedReadTx) db.exec('ROLLBACK');
+      }
+    },
+
+    async getProgressById(
+      scope: GoalStorageScope,
+      ownerId: string,
+      progressId: string,
+    ): Promise<ProgressRecordWithMeta | null> {
+      const db = resolveDb(scope);
+      if (!db) return null;
+      const row = prepareCached(
+        db,
+        `SELECT p.*, g.title AS subject_title, r.value AS meta_json
+         FROM progress p
+         ${PROGRESS_GOAL_JOIN}
+         ${PROGRESS_META_JOIN}
+         WHERE ${PROGRESS_SCOPE_WHERE} AND p.owner_id = ? AND p.progress_id = ?`,
+      ).get(...scopeValues(scope), ownerId, progressId);
+      if (!row) return null;
+      const meta = parseProgressMetaSafe(row['meta_json'], String(row['progress_id']));
+      const entry: ProgressRecordWithMeta = {
+        progress: progressFromRow(row, false, meta),
+        seq: Number(row['seq']),
+        meta,
+      };
+      return attachTaskTitles(db, scope, [entry])[0]!;
+    },
+
+    async getProgressWithMetaByOperation(
+      scope: GoalStorageScope,
+      operationId: string,
+    ): Promise<ProgressRecordWithMeta | null> {
+      const db = resolveDb(scope);
+      if (!db) return null;
+      const row = prepareCached(
+        db,
+        `SELECT p.*, g.title AS subject_title, r.value AS meta_json
+         FROM progress p
+         ${PROGRESS_GOAL_JOIN}
+         ${PROGRESS_META_JOIN}
+         WHERE ${PROGRESS_SCOPE_WHERE} AND p.operation_id = ?`,
+      ).get(...scopeValues(scope), operationId);
+      if (!row) return null;
+      const meta = parseProgressMetaSafe(row['meta_json']);
+      return {
+        progress: progressFromRow(row, false, meta),
+        seq: Number(row['seq']),
+        meta,
+      };
+    },
+
+    async listTaskProgress(
+      scope: GoalStorageScope,
+      ownerId: string,
+      taskId: string,
+      query?: PageQuery & { goalId?: string },
+    ): Promise<Page<ProgressRecordWithMeta>> {
+      const limit = query?.limit ?? 20;
+      if (!Number.isInteger(limit) || limit < 1 || limit > 100) {
+        throw new RangeError('Progress list limit must be between 1 and 100');
+      }
+      const after = query?.cursor ? parseProgressV2Cursor(query.cursor) : undefined;
+      const db = resolveDb(scope);
+      if (!db) return { items: [] };
+      const goalCond = query?.goalId ? ' AND p.subject_id = ?' : '';
+      const cursorCond = after ? ' AND (p.recorded_at, p.seq) < (?, ?)' : '';
+      // Use the selective task index for small matches. For large tasks seek in time order
+      // instead of fetching every matching body to sort a single page.
+      const dense =
+        query?.goalId &&
+        prepareCached(
+          db,
+          `SELECT 1 FROM records r
+        WHERE r.tenant=? AND r.account=? AND r.agent=? AND r.collection='progress-meta' AND json_valid(r.value) AND ${MATCH_TASK}
+        LIMIT 1 OFFSET 1023`,
+        ).get(...scopeValues(scope), taskId);
+      const rows =
+        dense && query?.goalId
+          ? readTimelineRows(
+              db,
+              scope,
+              ownerId,
+              await timelineKeys(db, scope, query.goalId, ownerId, taskId, after, limit + 1),
+            )
+          : prepareCached(
+              db,
+              `WITH top_ids AS (
+           SELECT p.seq, p.recorded_at
+           FROM records r
+           CROSS JOIN progress p ON p.progress_id = r.id
+             AND p.tenant_id = r.tenant AND p.account_id = r.account AND p.agent_id = r.agent
+           WHERE r.tenant = ? AND r.account = ? AND r.agent = ?
+             AND ${VALID_TASK_META} AND ${MATCH_TASK}
+             AND p.owner_id = ?
+             AND p.subject_type = 'goal'${goalCond}${cursorCond}
+           ORDER BY p.recorded_at DESC, p.seq DESC LIMIT ?
+         )
+         SELECT p.*, g.title AS subject_title, r.value AS meta_json
+         FROM top_ids t
+         JOIN progress p ON p.seq = t.seq
+         ${PROGRESS_GOAL_JOIN}
+         ${PROGRESS_META_JOIN}
+         ORDER BY t.recorded_at DESC, t.seq DESC`,
+            ).all(
+              ...scopeValues(scope),
+              taskId,
+              ownerId,
+              ...(query?.goalId ? [query.goalId] : []),
+              ...(after ? [after[0], after[1]] : []),
+              limit + 1,
+            );
+      const mapped: ProgressRecordWithMeta[] = rows.slice(0, limit).map((row) => {
+        const meta = parseProgressMetaSafe(row['meta_json'], String(row['progress_id']));
+        return { progress: progressFromRow(row, false, meta), seq: Number(row['seq']), meta };
+      });
+      const items = attachTaskTitles(db, scope, mapped);
+      const last = items[items.length - 1];
+      return rows.length > limit && last
+        ? {
+            items,
+            nextCursor: Buffer.from(JSON.stringify([last.progress.recordedAt, last.seq])).toString(
+              'base64url',
+            ),
+          }
+        : { items };
     },
 
     async countProgressSince(
@@ -709,7 +1400,9 @@ export function createSqlitePlanningReader(
       if (!db) return null;
       const row = prepareCached(
         db,
-        `SELECT * FROM progress p WHERE ${PROGRESS_SCOPE_WHERE} AND p.operation_id = ?`,
+        `SELECT p.*, r.value AS meta_json FROM progress p
+         ${PROGRESS_META_JOIN}
+         WHERE ${PROGRESS_SCOPE_WHERE} AND p.operation_id = ?`,
       ).get(...scopeValues(scope), operationId);
       return row ? progressFromRow(row) : null;
     },

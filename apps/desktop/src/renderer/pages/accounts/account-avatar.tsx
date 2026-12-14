@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import type { AccountView } from '@hh/contracts';
+import type { AccountView } from '@hi-harness/contracts';
 import { t } from '../../i18n/locale.js';
 
 export function accountDisplayName(displayName: string) {

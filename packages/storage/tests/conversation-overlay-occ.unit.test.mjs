@@ -3,7 +3,7 @@ import { chmod, mkdtemp, rm } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { describe, it } from 'node:test';
-import { ApplicationError } from '@hh/contracts';
+import { ApplicationError } from '@hi-harness/contracts';
 import { createSqliteV2Backend } from '../../../plugins/storage/sqlite/dist/index.js';
 import { StorageManager, TopologyCoordinator } from '../dist/core/index.js';
 

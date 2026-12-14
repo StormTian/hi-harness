@@ -1,18 +1,18 @@
 import { createHash } from 'node:crypto';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
-import { isHhHistory, isRuntimeKind, dataScopeKey } from '@hh/contracts';
-import { createHarness, harnessModelProtocols, type Harness } from '@hh/harness-adapter';
+import { isHhHistory, isRuntimeKind, dataScopeKey } from '@hi-harness/contracts';
+import { createHarness, harnessModelProtocols, type Harness } from '@hi-harness/harness-adapter';
 import {
   createRuntimeHost as createHost,
   dshReferences,
   type RuntimeProfileConfiguration as HostProfile,
-} from '@hh/runtime';
-import { startCodexNativeTiming, createLogger } from '@hh/observability';
-import type { CodexStartupEvent } from '@hh/harness-adapter/harness/codex';
+} from '@hi-harness/runtime';
+import { startCodexNativeTiming, createLogger } from '@hi-harness/observability';
+import type { CodexStartupEvent } from '@hi-harness/harness-adapter/harness/codex';
 import { acpEntryIdentity } from './install/harness-tools.js';
 import { localHarnessEnvironment } from './launch/environment.js';
-import { withPrivateTempDirectory } from '@hh/fs';
+import { withPrivateTempDirectory } from '@hi-harness/fs';
 import { createCodexInferenceConnection } from './codex-inference.js';
 import { completeHarnessInference, createNativeInference } from './native-inference.js';
 import type {
@@ -154,7 +154,7 @@ function configureRuntimeProfile(
               }),
           },
         }
-      : configured.kind === 'dsh' && profile.historySidechat === true
+      : configured.kind === 'dsh' && (profile.nativeHistory ?? profile.historySidechat === true)
         ? {
             referenceSource: {
               searchable: true,
@@ -177,7 +177,7 @@ function configureRuntimeProfile(
           }
         : {}),
     ...(configured.kind === 'pi' ? { defaultPermission: 'ask' as const } : {}),
-    ...(configured.kind === 'antigravity' ? { defaultPermission: 'auto' as const } : {}),
+    ...(configured.kind === 'antigravity' ? { defaultPermission: 'ask' as const } : {}),
     ...(configured.kind === 'codex' &&
     (configured.options.approvalPolicy === undefined ||
       configured.options.approvalPolicy === 'on-request')

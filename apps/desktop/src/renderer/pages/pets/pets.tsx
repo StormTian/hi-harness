@@ -9,7 +9,7 @@ import { petText } from './pet-text.js';
 import { t, useDesktopLanguage } from '../../i18n/locale.js';
 import { LoadingLabel } from '../../ui/loading.js';
 import { useEffect, useRef, useState } from 'react';
-import { petGrids, type PetCatalogItem } from '@hh/contracts';
+import { petGrids, type PetCatalogItem } from '@hi-harness/contracts';
 import { Icon } from '../../ui/components.js';
 import { desktopIdentity } from '../../host/account-client.js';
 import { petBridge, readPetState, type PetState } from './pet-client.js';

@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { ApplicationError, type JsonValue } from '@hh/contracts';
+import { ApplicationError, type JsonValue } from '@hi-harness/contracts';
 import type { ToolService, WorkspaceReadToolServiceOptions } from './api.js';
 
 const workspaceInput = z.strictObject({ path: z.string().min(1) });

@@ -3,8 +3,8 @@ import {
   type AttentionSnapshot,
   type MessageView,
   type RequestContext,
-} from '@hh/contracts';
-import type { StorageService } from '@hh/storage';
+} from '@hi-harness/contracts';
+import type { StorageService } from '@hi-harness/storage';
 
 const collection = 'attention-read-receipts';
 const receipt = (ctx: RequestContext, conversationId: string, messageId: string) =>

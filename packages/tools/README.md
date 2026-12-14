@@ -1,4 +1,4 @@
-# @hh/tools
+# @hi-harness/tools
 
 `manage_config_variable` supports three actions. Use `list` without a prefix for root namespaces. Pass `prefix` to list immediate child namespaces and keys; get one key for its value options and meanings. Invalid paths return the nearest valid level. Use `get` with a key to read its configured value (null on a trait means follow the base). Use `set` with key, value and userQuote for one explicit lasting request in the current run. Invalid values return the selected key’s choices and meanings. Main, Goal, and HH-managed native sidechats use the same host-verified quote check. Reply language updates the existing PA profile files. Main response style uses the same scoped settings store as the desktop, with null clearing a trait override and voice=`default` resetting the base.
 
@@ -84,7 +84,7 @@ request_output 可在同一 Run 中调用多次，每条需有独立价值并遵
 
 每次请求最多检查 10,000 条消息或执行块、100 个候选 Run，读取最多 4 MiB 原始记录。被类型或时间排除的记录也占用扫描预算。超过字节上限的单条原始记录标为未查完整。超限或未查完整时，回执给出 `partial`、原因及已查范围。查完再裁展示：本页消息 JSON 合计超过 8192 个 Unicode 码点时，每条保留类型、时间和最多 128 个码点的正文；仍超限才省略较旧消息，并列出数量和时间范围。展示省略可重查原页或缩小时间窗。`nextCursor` 继续检索下一页。
 
-`createWorkspaceReadToolService({read})` 提供 `workspace_read({path})`。Runtime Service 先核对当前 PA 或 Goal 的 scope/owner，或子 Agent 完成回执结果所属的当前身份分区，再由 @hh/fs 读取本机普通 UTF-8 文件；拒绝越界、符号链接、目录和超过 1 MiB 的文件。不接受来自模型的 root、scope 或主体，不授予任意文件、写入或执行能力。技能及附属资料使用现有 skill 工具；skill_not_found 返回当前目录的纠正指引，不创建虚假技能别名。
+`createWorkspaceReadToolService({read})` 提供 `workspace_read({path})`。Runtime Service 先核对当前 PA 或 Goal 的 scope/owner，或子 Agent 完成回执结果所属的当前身份分区，再由 @hi-harness/fs 读取本机普通 UTF-8 文件；拒绝越界、符号链接、目录和超过 1 MiB 的文件。不接受来自模型的 root、scope 或主体，不授予任意文件、写入或执行能力。技能及附属资料使用现有 skill 工具；skill_not_found 返回当前目录的纠正指引，不创建虚假技能别名。
 
 ## 会话产物
 
@@ -101,3 +101,5 @@ tasks_edit.patch.confirmation 提交可决策材料并自动进入 awaiting_conf
 `request_output` 的工具描述要求填写调用原因 `reason`，并接受可选的来源复核方法 `recheck`。默认方法与作用域见[统一输出](../../packages/notifications/output-source-recheck.md)。
 
 混合主动提醒的 actions 参数、每项截止与原文要求见[逐动作复核与行动窗口](../../packages/notifications/output-source-recheck.md#逐动作复核与行动窗口)。
+
+`createRuntimeEnvironmentToolService({read})` 提供只读工具 `runtime_environment_info({})`，用于产品排障（如内置 `hh-troubleshoot` 技能）读取当前 hi harness 版本、运行环境、接入的 Harness Adapter、非敏感模型选择与代理存在标志；不读取也不返回凭据、密钥、私密消息或敏感本地路径。

@@ -2,7 +2,7 @@ import { FeedbackToast } from '../../ui/result-toast.js';
 import { t } from '../../i18n/locale.js';
 import { LoadingLabel } from '../../ui/loading.js';
 import { useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
-import type { GoalSummary } from '@hh/contracts';
+import type { GoalSummary } from '@hi-harness/contracts';
 import { Button } from '@heroui/react/button';
 import { Input } from '@heroui/react/input';
 import { TextArea } from '@heroui/react/textarea';

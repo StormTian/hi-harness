@@ -1,5 +1,5 @@
-import type { StorageService } from '@hh/storage';
-import type { RequestContext } from '@hh/contracts';
+import type { StorageService } from '@hi-harness/storage';
+import type { RequestContext } from '@hi-harness/contracts';
 const modelForks = 'codex-sidechat-model-forks';
 export async function rememberCodexModelFork(
   storage: StorageService,

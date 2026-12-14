@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto';
-import { ChannelError, type JsonValue } from '@hh/contracts';
-import type { ChannelPluginContext } from '@hh/plugin-sdk';
+import { ChannelError, type JsonValue } from '@hi-harness/contracts';
+import type { ChannelPluginContext } from '@hi-harness/plugin-sdk';
 import { z } from 'zod';
 import { watermark } from './messages.js';
 

@@ -5,7 +5,7 @@ import {
   prepareAgentWorkspace,
   readWorkspaceBytes,
   resolveWorkspaceFile,
-} from '@hh/fs';
+} from '@hi-harness/fs';
 import { randomUUID } from 'node:crypto';
 import path from 'node:path';
 

@@ -1,12 +1,15 @@
-import type { OpenClawPluginInput } from '@hh/harness-driver-openclaw/contract';
-import type { NativeContext, OpenClawPluginApi } from '@hh/harness-driver-openclaw/contract';
+import type { OpenClawPluginInput } from '@hi-harness/harness-driver-openclaw/contract';
+import type {
+  NativeContext,
+  OpenClawPluginApi,
+} from '@hi-harness/harness-driver-openclaw/contract';
 export type {
   NativeContext,
   NativeTool,
   OpenClawPluginApi,
   OpenClawPluginOptions,
-} from '@hh/harness-driver-openclaw/contract';
-import { NativeExtensionHost, type Extension } from '@hh/harness-adapter/driver';
+} from '@hi-harness/harness-driver-openclaw/contract';
+import { NativeExtensionHost, type Extension } from '@hi-harness/harness-adapter/driver';
 
 /** Consumer entrypoint: export default createOpenClawPlugin(extension). */
 export function createOpenClawPlugin({

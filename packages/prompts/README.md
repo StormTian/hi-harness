@@ -1,12 +1,16 @@
-# @hh/prompts
+# @hi-harness/prompts
 
 Main/Goal 的常驻系统指令、运行时提醒与输出审核使用英文。Decision 的角色、判断标准和事件路由继续使用原中文模板。交流时优先使用用户在对话中使用或明确约定的语言，其次是 App 显示语言、操作系统语言，最后用英语。同一规则用于 Agent 新写的任务、看板、卡片、Goal 和计划。内置计划的标题和说明按 App 显示语言选择简中或英文，缺失或不支持时用英文。记忆准入、召回与整理提示词继续使用各自原文。
 
 `goal.followup@1.8.0` 按草稿中保存的来源材料核对跟进方案。提供方可以补充周期和规则，用户对具体版本的明确确认仍是创建 Goal 的前提。
 
+Only matched Main events add `decision.main-followups@1.1.0` to routing and `conversation.event-followups@1.1.0` to execution. A match with a grounded personal check also includes `decision.main-checks@1.0.0` and `conversation.event-checks@1.0.0`. The model judges whether the current evidence changes a decision. Private updates still go through normal output review.
+
 Main 每日沟通复盘 1.1 使用主聊 ID 按需查询对话。人设变更只涉及表达方式，完整方法在每日复盘指南中。
 
 更新上下文模板时，保留最新版及仍有运行、调试或升级入口使用的版本。切换到新版后，在同一提交中删除停用的旧模板和对应 manifest 条目；保留旧版时注明实际调用入口。可渲染清单见 `src/manifest.ts`。下文历史变更中提到的旧版本可在对应 Git 提交或 Tag 查看。
+
+`conversation.system@1.27.0`、`goal.updates@1.5.0` 与 `runtime.artifacts@1.2.4` 对齐进展写作与克制发布：只向用户交付有用增量，内部排查归 `note/`，遵循 `USER.md` 表达偏好，一句说清即可省略正文，取消固定条数模板。新发布的正文最多 800 字符，长文可附 Markdown 或静态 HTML 文件；查询失败不推断无变化，进展附件/封面/精选发现不额外发对话产物卡，用户直接提问在原会话答复。同时移除超过 6 小时未发布进展的 `goal.progress-reminder` 注入。
 
 `conversation.system@1.25.13` 保留人工 Task 写入授权。本人待办的询问条件、建项查重与已有待办合并分别按 hh-goal 的消息、实体和数据质量指南执行。
 
@@ -80,9 +84,9 @@ Decision 保持 decision.role@1.1.0、decision.criteria@1.0.0、decision.events@
 
 `runtime.goals@1.13.0` 补齐具体方案对齐、材料路径交接与 Goal Session 创建专属计划的职责，并区分已授权目标内的自主静默维护与用户指定提醒，不再把内部整理频率作为创建前必答项。具体调查、拆解、维护与反馈方法由 hh-goal 按需提供；`conversation.system@1.8.0` 明确本轮消息与主线的关系、授权内静默查证，并保留静默维护与停止要求，`conversation.goal-rules@1.1.0` 只保存用户明确表达的偏好。旧模板保留供固定版本调用。
 
-`memory.extract@2.1.0` 为记忆图谱抽取提供有版本的 JSON 输出指令：实体按 ACTOR / CONCEPT / RESOURCE 及子类型标注，事实使用 13 个规范谓词，细粒度业务关系只作为判断参考；时间只输出原文字面量，由 `@hh/memory` 按来源时间解析。调用、来源引用与身份校验及模型配置属于 `@hh/memory`。默认通过设置页模型抽取，必填极性和行号证据由程序严格校验。
+`memory.extract@2.1.0` 为记忆图谱抽取提供有版本的 JSON 输出指令：实体按 ACTOR / CONCEPT / RESOURCE 及子类型标注，事实使用 13 个规范谓词，细粒度业务关系只作为判断参考；时间只输出原文字面量，由 `@hi-harness/memory` 按来源时间解析。调用、来源引用与身份校验及模型配置属于 `@hi-harness/memory`。默认通过设置页模型抽取，必填极性和行号证据由程序严格校验。
 
-通用产品 Prompt 统一放 templates 并在 manifest 登记版本、变量。createPromptService().render 按 ID/版本加载，通过 @hh/fs 读取受信资源，检查变量并单次替换；插入文本中的模板符号不二次解释。pnpm build 复制资源到 dist/templates。
+通用产品 Prompt 统一放 templates 并在 manifest 登记版本、变量。createPromptService().render 按 ID/版本加载，通过 @hi-harness/fs 读取受信资源，检查变量并单次替换；插入文本中的模板符号不二次解释。pnpm build 复制资源到 dist/templates。
 
 点子页、主聊「灵感」和目标页的点子入口在开始时传递当前 App 显示语言。普通点子和手动创建目标分别渲染 `ideas.*` 和 `goal.draft-create`，生成的草稿放入主聊输入框供编辑。英文模板的 ID 加 `.en` 后缀，版本与简中相同。发行可按 ID 和版本提供自己的草稿。带来源的插件点子保存首次选择时的语言，用于确认后的目标、计划和会话文案。
 
@@ -216,7 +220,7 @@ conversation.system@1.17.0 在 3.4 节补充：用户直接发起的轮次，第
 
 `runtime.goals@1.19.0` 在 §7.2 明确人类轮次的 speak 消息与最终正文均对用户可见：已有成功的 speak 调用时，正文仅作简单收尾，不重复已交付内容；尚未调用 speak、且一次模型调用即可立即完整回答时，可直接用正文回答。后台轮次及 goals_notify 语义不变。Speak 成功回执保留 messageId，增加 note「Speak succeeded. Do not repeat in Speak calls or response text.」。原日志加 Speak 调用与 mock 成功回执的 DeepSeek v4.1 Flash 并发续答实验中，仅改系统规则为 10/10 重复，同时加入此回执提示后为 0/10 重复，全部仅输出简单收尾。此为单份上下文的小样本实验，不代表真实运行链路或其他场景已验收。
 
-`runtime.artifacts@1.0.0` 随 hi harness 工具系统指令注入，要求工具可用且有最终产物时使用 present_artifacts，说明实际引用、工作目录、非上传语义及未知结果不得重试。工具参数及授权仍以 @hh/tools 与宿主实现为准。
+`runtime.artifacts@1.0.0` 随 hi harness 工具系统指令注入，要求工具可用且有最终产物时使用 present_artifacts，说明实际引用、工作目录、非上传语义及未知结果不得重试。工具参数及授权仍以 @hi-harness/tools 与宿主实现为准。
 
 `conversation.task-board@1.1.0`、`conversation.task-due@1.2.0`、`conversation.main-rules@1.11.0`、`conversation.goal-rules@1.9.0` 说明 Task 的 `checkAt`（警戒线）与 `dueAt`（死线）：date 必填、time 选填（缺省15:00）、timezone 缺省宿主时区，宿主展开为带偏移的绝对时刻。时间只表达约束：当前接线由 LocalTriggerService 定向交付到期点，不自动执行任务本身。`goal.session@1.2.0` 的任务段由 Context 按六个时间桶分组并分层截断，逾期超过7天只计数；Main 只保留本会话待办、会话归属的人类待办与其他 Goal 的临期索引。Task 提醒按目标合并，每目标每分钟最多一批、每批最多10项，渲染后沿原有 deliver 投递，不经 Decision，也不进行全量周期数据库扫描。Agent 自己做还是交给子 Agent，仍按 hh-goal 委派指南判断，派发不等于完成。旧模板版本保留。
 
@@ -235,9 +239,9 @@ Global changes use `memory.global-index@1.0.0` to order the managed section of U
 
 `memory.organize@1.1.0` 用于独立 MemoryService 的手动 Agent 生成（1.1.0 明确了保留与不保留的内容、纠正类要求的写法和引文逐字规则；1.0.0 保留作为旧版本）；`memory.extract@1.0.0` 保留作为旧版本模板。System 只保存固定规则，环境、事件和会话通过独立 JSON 字段传入。输出四类候选、替代关系、冲突和晋升建议及原文引用，来源校验、输入 token 上限、USER.md 自动维护区写入和持久化由宿主执行。真实模型效果需另行验收。
 
-`memory.organize@1.2.0` 明确 experience 是从会话提取的 Agent 第一人称事项总结，区分自己的处理、用户/第三方行动和已核验/自述结果；`memory.adjudicate@1.2.0` 为同一事项提供完整的 mergedExperience 总结，宿主在原 ID 上更新并保留证据。新进展不按消息拆条或写成重复流水，独立事项和人工编辑记录分别处理。旧模板保留；实现与验收边界归 [@hh/memory](../memory/README.md)。
+`memory.organize@1.2.0` 明确 experience 是从会话提取的 Agent 第一人称事项总结，区分自己的处理、用户/第三方行动和已核验/自述结果；`memory.adjudicate@1.2.0` 为同一事项提供完整的 mergedExperience 总结，宿主在原 ID 上更新并保留证据。新进展不按消息拆条或写成重复流水，独立事项和人工编辑记录分别处理。旧模板保留；实现与验收边界归 [@hi-harness/memory](../memory/README.md)。
 
-`memory.organize@1.3.0` / `memory.adjudicate@1.3.0` 接入原始来源会话定位和完整已提供前文。按 app/连接/会话理解主体、指代、承诺与纠正，围绕事项整合而非逐条摘要；同群不自动视为同一事项，背景不冒充新事件，群内他人行动不归给用户或 Agent。旧版本保留，来源与预算由 @hh/memory 校验。
+`memory.organize@1.3.0` / `memory.adjudicate@1.3.0` 接入原始来源会话定位和完整已提供前文。按 app/连接/会话理解主体、指代、承诺与纠正，围绕事项整合而非逐条摘要；同群不自动视为同一事项，背景不冒充新事件，群内他人行动不归给用户或 Agent。旧版本保留，来源与预算由 @hi-harness/memory 校验。
 
 `memory.organize@1.4.0` / `memory.adjudicate@1.4.0` 增加 observation 重要度评分：模型按用户关联40、行动价值40、信息增量20评分，宿主对低于60的观察记忆统一跳过，包括旧记录更新。明确偏好与推断关注线索保留分类；关联资料仅作背景。旧模板保留，评分与留存样例见[验收记录](../../evals/20261117-memory-importance.md)。
 

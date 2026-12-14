@@ -1,6 +1,10 @@
 import { isDeepStrictEqual } from 'node:util';
-import { ApplicationError, type ChatSnapshot, type ConversationArtifact } from '@hh/contracts';
-import type { createChatClient } from '@hh/client-sdk';
+import {
+  ApplicationError,
+  type ChatSnapshot,
+  type ConversationArtifact,
+} from '@hi-harness/contracts';
+import type { createChatClient } from '@hi-harness/client-sdk';
 import type { BrowserAction } from './actions.js';
 import type { Binding } from './operations.js';
 import { artifactImages, completeImageLinks, messageImages } from './images.js';

@@ -1,7 +1,11 @@
 import { createHash } from 'node:crypto';
 import { Readable } from 'node:stream';
-import { ApplicationError, type DiagnosticRange, type DiagnosticWarningCode } from '@hh/contracts';
-import { createPrivateFile, streamLogWindow } from '@hh/fs';
+import {
+  ApplicationError,
+  type DiagnosticRange,
+  type DiagnosticWarningCode,
+} from '@hi-harness/contracts';
+import { createPrivateFile, streamLogWindow } from '@hi-harness/fs';
 import { ZipFile } from 'yazl';
 
 const maxArchiveBytes = 200 * 1024 * 1024;

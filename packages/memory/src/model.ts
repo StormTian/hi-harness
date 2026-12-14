@@ -1,10 +1,10 @@
-import { captureTokenUsage, parseModelUsage } from '@hh/model-usage';
+import { captureTokenUsage, parseModelUsage } from '@hi-harness/model-usage';
 import { operationContext } from './generation-operations.js';
 import { spawn } from 'node:child_process';
 import { homedir } from 'node:os';
 import path from 'node:path';
-import { withPrivateTempDirectory, writePrivateTextFile, readTextFile } from '@hh/fs';
-import { createLogger } from '@hh/observability';
+import { withPrivateTempDirectory, writePrivateTextFile, readTextFile } from '@hi-harness/fs';
+import { createLogger } from '@hi-harness/observability';
 import type { MemoryModel, MemoryRequest } from './generation-api.js';
 import {
   estimateMemoryInputTokens,

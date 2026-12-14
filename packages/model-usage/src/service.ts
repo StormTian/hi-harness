@@ -9,7 +9,7 @@ import {
   modelUsageSources,
   type ModelUsageQuery,
   type RequestContext,
-} from '@hh/contracts';
+} from '@hi-harness/contracts';
 import { usageCapture } from './protocol.js';
 import type {
   ModelUsageService,

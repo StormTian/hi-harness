@@ -1,4 +1,4 @@
-import { createLogger } from '@hh/observability';
+import { createLogger } from '@hi-harness/observability';
 import { createHash } from 'node:crypto';
 import {
   ApplicationError,
@@ -21,8 +21,8 @@ import {
   type OutputSettings,
   type ToolOrigin,
   type JsonValue,
-} from '@hh/contracts';
-import type { StorageService, StorageTransaction, OutputIndexQuery } from '@hh/storage';
+} from '@hi-harness/contracts';
+import type { StorageService, StorageTransaction, OutputIndexQuery } from '@hi-harness/storage';
 
 interface Record extends OutputResult {
   callId: string;

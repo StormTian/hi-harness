@@ -1,7 +1,7 @@
 import { browserHistory, createBrowserHistoryPage, quoteCaption } from './history.js';
-import { browserRecapMinutes } from '@hh/contracts/browser-activity';
+import { browserRecapMinutes } from '@hi-harness/contracts/browser-activity';
 import { createHash } from 'node:crypto';
-import { selectRuntimeModel } from '@hh/contracts/model';
+import { selectRuntimeModel } from '@hi-harness/contracts/model';
 import { isAbsolute } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { resolveBrowserFile } from './files.js';
@@ -11,31 +11,31 @@ import { attachmentLines, authorizeImage, browserImage, readImage, uploadImage }
 import { pageSnapshotFile } from './snapshots.js';
 import { watchSelectionTurns, cancelSelectionTurn } from './selection-progress.js';
 import type { BrowserAction, createBrowserActions } from './actions.js';
-import { createChatClient, createGatewayClient } from '@hh/client-sdk';
-import { createPromptService } from '@hh/prompts';
-import { ApplicationError, type ChatSnapshot, type RequestContext } from '@hh/contracts';
-import type { EventService } from '@hh/events';
-import { WorkspaceReadError } from '@hh/fs';
+import { createChatClient, createGatewayClient } from '@hi-harness/client-sdk';
+import { createPromptService } from '@hi-harness/prompts';
+import { ApplicationError, type ChatSnapshot, type RequestContext } from '@hi-harness/contracts';
+import { type BrowserActivityChannel, publishBrowserActivity } from './activity.js';
+import { WorkspaceReadError } from '@hi-harness/fs';
 
 export interface BrowserOperations {
-  secrets: import('@hh/credentials').SecretStore;
+  secrets: import('@hi-harness/credentials').SecretStore;
   enableBrowserPlugin(ctx: RequestContext): Promise<void>;
   browserPluginEnabled(ctx: RequestContext): Promise<boolean>;
   humanInputsForRun(
     ctx: RequestContext,
     conversationId: string,
     runId: string,
-  ): Promise<readonly import('@hh/contracts').MessageView[]>;
-  deliverMessage(
+  ): Promise<readonly import('@hi-harness/contracts').MessageView[]>;
+  appendToolMessage(
     ctx: RequestContext,
     message: { conversationId: string; clientMessageId: string; text: string; displayText: string },
-  ): Promise<{ message: Pick<import('@hh/contracts').MessageView, 'messageId' | 'steering'> }>;
+  ): Promise<void>;
   mainConversation(ctx: RequestContext): Promise<{ conversationId: string }>;
   actions: ReturnType<typeof createBrowserActions>;
   selectionTurns(
     ctx: RequestContext,
     conversationId: string,
-  ): Promise<{ cursor: string; turns: import('@hh/contracts').TurnView[] }>;
+  ): Promise<{ cursor: string; turns: import('@hi-harness/contracts').TurnView[] }>;
   url(): string;
   authenticate(bearer: string, agentId: string): Promise<RequestContext>;
   workspace(ctx: RequestContext): Promise<string>;
@@ -43,11 +43,14 @@ export interface BrowserOperations {
     root: string,
     filename: string,
     snapshot: ChatSnapshot,
-  ): Promise<import('@hh/contracts').ArtifactPreview> | undefined;
-  events(): EventService | undefined;
+  ): Promise<import('@hi-harness/contracts').ArtifactPreview> | undefined;
+  channels(): BrowserActivityChannel | undefined;
   markViewed(ctx: RequestContext, conversationId: string, ids: string[]): Promise<void>;
   hasPendingWork(ctx: RequestContext): Promise<boolean>;
-  conversation(ctx: RequestContext, id: string): Promise<import('@hh/contracts').ConversationView>;
+  conversation(
+    ctx: RequestContext,
+    id: string,
+  ): Promise<import('@hi-harness/contracts').ConversationView>;
   maintenanceError?(error: unknown): void;
 }
 export interface Binding {
@@ -225,10 +228,40 @@ export async function browserOperation(
     ctx.principalId !== b.principal
   )
     throw fail('forbidden');
+  if (operation === 'activity') {
+    const recap = summary.parse(data);
+    const duration = Date.parse(recap.end) - Date.parse(recap.start);
+    if (
+      !browserRecapMinutes.includes(duration / 60_000) ||
+      new Set(recap.pages.map((page) => page.url)).size !== recap.pages.length ||
+      recap.pages.reduce((total, page) => total + page.seconds, 0) > duration / 1000
+    )
+      throw fail('invalid_request');
+    return await publishBrowserActivity(
+      ops.channels(),
+      ctx,
+      {
+        // ChannelHost adds "chrome-activity:" so queued reports retain their original event ID.
+        request_id: recap.id,
+        timestamp: recap.end,
+        client: { os: 'browser', app: 'hi-chrome', detail: {} },
+        body: {
+          kind: 'browser.activity.summary',
+          windowStart: recap.start,
+          windowEnd: recap.end,
+          pages: recap.pages,
+        },
+      },
+      signal,
+    );
+  }
   const gateway = createGatewayClient({ baseUrl: ops.url(), token: b.bearer, agentId: b.agent });
+  // The native request already has a deadline. Keep its lifetime for sends that may steer an active run.
+  const sendSignal = operation === 'send' ? signal : undefined;
   const chat = createChatClient(
     {
-      request: (path, method = 'GET', body) => gateway.request(method, path, body),
+      request: (path, method = 'GET', body) =>
+        gateway.request(method, path, body, method === 'POST' ? sendSignal : undefined),
       connect: (o) => gateway.connect({ ...o, mode: 'invalidate' }),
     },
     { includeEvents: false },
@@ -377,30 +410,6 @@ export async function browserOperation(
       // Older clients use either a flat list or a page for the retired Goal picker.
       return paged ? { items: [] } : [];
     }
-    if (operation === 'activity') {
-      const v = summary.parse(data),
-        end = Date.parse(v.end),
-        start = Date.parse(v.start);
-      if (
-        !browserRecapMinutes.includes((end - start) / 60000) ||
-        new Set(v.pages.map((p) => p.url)).size !== v.pages.length ||
-        v.pages.reduce((n, p) => n + p.seconds, 0) > (end - start) / 1000
-      )
-        throw fail('invalid_request');
-      const events = ops.events();
-      if (!events) throw fail('unavailable');
-      return events.ingest(ctx, {
-        request_id: 'chrome-activity:' + v.id,
-        timestamp: v.end,
-        client: { os: 'browser', app: 'hi-chrome', detail: {} },
-        body: {
-          kind: 'browser.activity.summary',
-          windowStart: v.start,
-          windowEnd: v.end,
-          pages: v.pages,
-        },
-      });
-    }
     if (operation === 'uploadImage') return uploadImage(await ops.workspace(ctx), b, data);
     if (operation === 'fileLink') {
       const v = z.object({ destination, path: z.string().min(1).max(8192) }).parse(data);
@@ -510,10 +519,9 @@ export async function browserOperation(
       if (p) action.source = source(p);
       else if (v.tab) action.source = { title: v.tab.title, url: v.tab.url, quote: '' };
       await ops.actions.prepareSend(ctx, action, text);
-      const { message } = await ops.deliverMessage(ctx, {
-        conversationId,
-        clientMessageId: v.id,
-        text,
+      signal.throwIfAborted();
+      const message = await chat.send(conversationId, text, v.id, {
+        response: 'receipt',
         displayText: display,
       });
       if (

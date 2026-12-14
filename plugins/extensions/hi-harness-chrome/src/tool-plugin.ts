@@ -1,4 +1,4 @@
-import { ApplicationError, type RequestContext, type ToolInvocation } from '@hh/contracts';
+import { ApplicationError, type RequestContext, type ToolInvocation } from '@hi-harness/contracts';
 import type { createLiveBrowserState } from './live-state.js';
 
 export async function invokeBrowserTool(

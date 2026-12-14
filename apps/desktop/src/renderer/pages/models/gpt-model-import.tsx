@@ -3,7 +3,7 @@ import { Checkbox } from '@heroui/react/checkbox';
 import { Input } from '@heroui/react/input';
 import { Label } from '@heroui/react/label';
 import { useEffect, useState } from 'react';
-import type { GptImportCredential, RuntimeModelConfiguration } from '@hh/contracts';
+import type { GptImportCredential, RuntimeModelConfiguration } from '@hi-harness/contracts';
 import { client } from '../../host/chat-client.js';
 import { t } from '../../i18n/locale.js';
 import { SettingsFormDialog } from '../settings/settings-form-dialog.js';

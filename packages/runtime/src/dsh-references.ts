@@ -1,6 +1,6 @@
 import { posix, win32 } from 'node:path';
-import { ApplicationError, type SessionReferenceProvider } from '@hh/contracts';
-import { WorkspaceError, type Harness } from '@hh/harness-adapter';
+import { ApplicationError, type SessionReferenceProvider } from '@hi-harness/contracts';
+import { WorkspaceError, type Harness } from '@hi-harness/harness-adapter';
 
 const defaultMaxSearchPages = 5;
 

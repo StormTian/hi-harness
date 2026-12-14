@@ -1,9 +1,9 @@
 import { homedir } from 'node:os';
 import { isAbsolute, join, relative, sep } from 'node:path';
 import { z } from 'zod';
-import { readLocalConfigText, writePrivateTextFile } from '@hh/fs';
-import { createHarness } from '@hh/harness-adapter';
-import type { Workspace, WorkspaceThread } from '@hh/harness-adapter';
+import { readLocalConfigText, writePrivateTextFile } from '@hi-harness/fs';
+import { createHarness } from '@hi-harness/harness-adapter';
+import type { Workspace, WorkspaceThread } from '@hi-harness/harness-adapter';
 
 export const codexArchiveIds = z.array(z.uuid());
 const ledgerFile = (directory: string) => join(directory, 'codex-archived-by-hh.json');

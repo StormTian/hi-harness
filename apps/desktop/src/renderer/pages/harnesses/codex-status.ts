@@ -1,4 +1,4 @@
-import type { CodexCliAvailability, CodexLoginStatus } from '@hh/contracts';
+import type { CodexCliAvailability, CodexLoginStatus } from '@hi-harness/contracts';
 import type { MessageKey } from '../../i18n/locale-messages.js';
 import { t } from '../../i18n/locale.js';
 

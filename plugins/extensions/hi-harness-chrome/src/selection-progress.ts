@@ -1,5 +1,5 @@
-import type { GatewayClient } from '@hh/client-sdk';
-import type { TurnView } from '@hh/contracts';
+import type { GatewayClient } from '@hi-harness/client-sdk';
+import type { TurnView } from '@hi-harness/contracts';
 
 type ActiveTurn = { messageId: string; runId?: string; state: 'working' | 'waiting' | 'stopping' };
 

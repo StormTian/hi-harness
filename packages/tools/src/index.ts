@@ -20,6 +20,10 @@ export { createOutputToolService, conversationToolDefinitions } from './conversa
 
 export { createSkillToolService, skillToolDefinitions } from './skill-tools.js';
 export { createWorkspaceReadToolService } from './context-read-tools.js';
+export {
+  createRuntimeEnvironmentToolService,
+  runtimeEnvironmentToolDefinitions,
+} from './runtime-environment-tool.js';
 
 export { deliverCard, askUserInputSchema, genericFormSchema } from './card-tools.js';
 export { createConversationHistoryToolService } from './history-tool.js';

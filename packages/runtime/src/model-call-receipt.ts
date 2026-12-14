@@ -1,5 +1,5 @@
-import type { ModelUsageCall, ModelTokenUsage } from '@hh/contracts';
-import { parseModelUsage } from '@hh/model-usage';
+import type { ModelUsageCall, ModelTokenUsage } from '@hi-harness/contracts';
+import { parseModelUsage } from '@hi-harness/model-usage';
 
 type Protocol = 'openai' | 'responses' | 'google';
 type ToolCall = { id?: string; name?: string; arguments?: string };
