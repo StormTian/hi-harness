@@ -108,7 +108,12 @@ if (service === 'whoami') {
 } else if (service === 'im' && action === '+chat-list') {
   ok({
     chats: scenario.rootPages
-      ? [{ chat_id: 'oc_group', chat_mode: 'group', name: '测试项目组' }]
+      ? [
+          { chat_id: 'oc_group', chat_mode: 'group', name: '测试项目组' },
+          ...(scenario.smallChat
+            ? [{ chat_id: 'oc_small', chat_mode: 'group', name: '小群' }]
+            : []),
+        ]
       : [
           { chat_id: 'oc_handoff', chat_mode: 'group', name: '交接群' },
           { chat_id: 'oc_noise', chat_mode: 'group', name: '静默群' },
@@ -145,6 +150,7 @@ if (service === 'whoami') {
         ['om_release_1', '准备发布窗口'],
         ['om_release_2', '现在开闸', 'ou_lead'],
       ],
+      oc_small: [['om_small', '小群新消息', 'ou_peer', true]],
     };
     const rows = chatMessages[params.container_id];
     const sentAt =
