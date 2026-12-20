@@ -9,20 +9,26 @@ export const inaccessibleResource = Symbol('inaccessible Feishu resource');
 
 const numbers = z.record(z.string(), z.number().finite());
 const labels = z.record(z.string(), z.string());
+const lines = z.record(z.string(), z.string());
+const threadTask = z.object({
+  thread: z.string().min(1),
+  token: z.string().optional(),
+  refs: lines.default({}),
+});
 const discovery = z.object({
   since: z.number().finite(),
   until: z.number().finite(),
   rootToken: z.string().optional(),
   rootDone: z.boolean().default(false),
-  threads: z.array(z.string()).default([]),
-  thread: z.string().optional(),
-  threadToken: z.string().optional(),
+  threads: z.array(threadTask).default([]),
 });
 const threadRetry = z.object({
   thread: z.string().min(1),
   since: z.number().finite(),
   until: z.number().finite(),
   token: z.string().optional(),
+  refs: lines.default({}),
+  seen: numbers.default({}),
 });
 const checkpointSchema = z
   .object({
@@ -215,10 +221,11 @@ export async function openImBatches(
       events: Event[],
       pageIds: Record<string, number>,
       collectedAt: number,
+      recorded: Record<string, number>[],
     ) {
       const rules = await policy();
       await flush(rules);
-      Object.assign(seen[room]!, pageIds);
+      for (const map of recorded) Object.assign(map, pageIds);
       for (const event of events) {
         const priority = lane(event, rules);
         if (priority === 'muted') continue;

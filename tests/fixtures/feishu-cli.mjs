@@ -194,8 +194,20 @@ if (service === 'whoami') {
           : 1;
         if (!Number.isInteger(index) || index < 1 || index > total)
           throw Error('unexpected root page token');
-        if (index === total) ok({ items: [old], has_more: false });
-        else
+        if (scenario.failRootAt === index) fail('api', 'unavailable');
+        if (index === total) {
+          const locked = scenario.lockedThread
+            ? {
+                message_id: 'om_locked_parent',
+                msg_type: 'text',
+                create_time: '1000',
+                thread_id: 'omt_locked',
+                sender: { id: 'ou_peer', sender_name: '王芳' },
+                body: { content: JSON.stringify({ text: '锁定的旧话题' }) },
+              }
+            : undefined;
+          ok({ items: locked ? [old, locked] : [old], has_more: false });
+        } else
           ok({
             items: [
               {
@@ -236,28 +248,68 @@ if (service === 'whoami') {
   } else if (scenario.rootPages) {
     if (scenario.threadInaccessible === params.container_id)
       fail('authorization', 'permission_denied');
-    ok({
-      items: scenario.at
-        ? [
-            {
-              ...old,
-              message_id: 'om_new',
-              create_time: String(scenario.at),
-              parent_id: 'om_parent',
-              body: {
-                content: JSON.stringify({
-                  text: '@_user_10，改到周五 18:00，请 @_user_1 同步测试。',
-                }),
+    if (scenario.lockedThread && params.container_id === 'omt_locked')
+      fail('authorization', 'permission_denied');
+    if (params.container_id === 'omt_locked') {
+      ok({ items: [], has_more: false });
+    } else if (scenario.manyRefs) {
+      const total = scenario.manyRefs;
+      ok({
+        items: scenario.at
+          ? Array.from({ length: total }, (_, i) => ({
+              message_id: 'om_many_' + (i + 1),
+              msg_type: 'text',
+              create_time: String(scenario.at + i + 1),
+              thread_id: 'omt_topic',
+              parent_id: 'om_ref_' + (i + 1),
+              sender: { id: 'ou_peer', sender_name: '王芳' },
+              body: { content: JSON.stringify({ text: '引用回复 ' + (i + 1) }) },
+              mentions: [{ id: { open_id: 'ou_self' }, name: '小李' }],
+            }))
+          : [],
+        has_more: false,
+      });
+    } else if (scenario.threadPages && scenario.threadPages > 1) {
+      const total = scenario.threadPages;
+      const index = params.page_token
+        ? Number(String(params.page_token).replace('thread-page-', ''))
+        : 1;
+      if (!Number.isInteger(index) || index < 1 || index > total)
+        throw Error('unexpected thread page token');
+      const reply = {
+        ...old,
+        message_id: 'om_retry_' + index,
+        create_time: String(scenario.at + index),
+        parent_id: 'om_parent',
+        body: { content: JSON.stringify({ text: '重试第' + index + '页 @_user_1 同步' }) },
+        mentions: [{ id: { open_id: 'ou_self' }, key: '@_user_1', name: '小李' }],
+      };
+      if (index === total) ok({ items: [reply], has_more: false });
+      else ok({ items: [reply], has_more: true, page_token: 'thread-page-' + (index + 1) });
+    } else {
+      ok({
+        items: scenario.at
+          ? [
+              {
+                ...old,
+                message_id: 'om_new',
+                create_time: String(scenario.at),
+                parent_id: 'om_parent',
+                body: {
+                  content: JSON.stringify({
+                    text: '@_user_10，改到周五 18:00，请 @_user_1 同步测试。',
+                  }),
+                },
+                mentions: [
+                  { id: { open_id: 'ou_self' }, key: '@_user_1', name: '小李' },
+                  { id: 'ou_peer', key: '@_user_10', name: '王芳' },
+                ],
               },
-              mentions: [
-                { id: { open_id: 'ou_self' }, key: '@_user_1', name: '小李' },
-                { id: 'ou_peer', key: '@_user_10', name: '王芳' },
-              ],
-            },
-          ]
-        : [],
-      has_more: false,
-    });
+            ]
+          : [],
+        has_more: false,
+      });
+    }
   } else if (!scenario.at) ok({ items: [], has_more: false });
   else if (!params.page_token) {
     ok({
@@ -308,6 +360,19 @@ if (service === 'whoami') {
       has_more: false,
     });
   }
+} else if (/^\/open-apis\/im\/v1\/messages\/om_ref_\d+$/.test(path)) {
+  const ref = String(path.split('/').pop());
+  ok({
+    items: [
+      {
+        message_id: ref,
+        msg_type: 'text',
+        create_time: '1000',
+        sender: { id: 'ou_peer', sender_name: '王芳' },
+        body: { content: JSON.stringify({ text: '原消息 ' + ref.replace('om_ref_', '') }) },
+      },
+    ],
+  });
 } else if (path === '/open-apis/im/v1/messages/om_parent') {
   ok({
     items: [

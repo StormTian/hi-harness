@@ -1,111 +1,10 @@
 import assert from 'node:assert/strict';
-import { cp, mkdtemp, readFile, rename, rm, writeFile } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
-import { join } from 'node:path';
 import test from 'node:test';
 import { setTimeout as delay } from 'node:timers/promises';
-import { pathToFileURL } from 'node:url';
-import { createChannelHost } from '../../packages/channel-host/dist/index.js';
-import { createEventService } from '../../packages/events/dist/index.js';
-import { openSqliteStorage } from '../../plugins/storage/sqlite/dist/index.js';
-import { channelPlugin } from '../../plugins/channels/feishu/dist/index.js';
-import { cliFixture, cliName } from '../support/cli-fixture.mjs';
-
-async function setup(t) {
-  const root = await mkdtemp(join(tmpdir(), 'hh-feishu-recovery-'));
-  const cliPath = join(root, cliName('lark-cli'));
-  const script = join(root, 'cli.mjs');
-  await cp(new URL('../fixtures/feishu-cli.mjs', import.meta.url), script);
-  await writeFile(
-    cliPath,
-    await cliFixture(`import(${JSON.stringify(pathToFileURL(script).href)})`),
-    { mode: 0o700 },
-  );
-  const scenario = async (state) => {
-    await writeFile(join(root, 'next.json'), JSON.stringify({ record: true, ...state }));
-    await rename(join(root, 'next.json'), join(root, 'scenario.json'));
-  };
-  const commands = async (action) =>
-    (await readFile(join(root, 'commands.jsonl'), 'utf8'))
-      .trim()
-      .split('\n')
-      .filter(Boolean)
-      .map((line) => JSON.parse(line))
-      .filter((args) => args[1] === action);
-  const historyParams = async () =>
-    (await commands('GET'))
-      .filter((args) => args[2] === '/open-apis/im/v1/messages')
-      .map((args) => JSON.parse(args[args.indexOf('--params') + 1]));
-  const rootPageReads = (params) =>
-    params.filter(
-      (item) =>
-        item.container_id_type === 'chat' && item.container_id === 'oc_group' && !item.start_time,
-    );
-  const storage = await openSqliteStorage({ dataRoot: root });
-  const events = createEventService({ storage });
-  const deployment = await channelPlugin.configure({ cliPath }, { baseDirectory: root });
-  const host = createChannelHost({
-    storage,
-    channels: [deployment.registration],
-    ingest: events.ingest,
-    ingestBatch: events.ingestBatch,
-    searchEvents: events.search,
-  });
-  t.after(async () => {
-    await host.close();
-    await deployment.close();
-    await storage.close();
-    await rm(root, { recursive: true, force: true, maxRetries: 3 });
-  });
-  const owner = {
-    principalId: 'product',
-    scope: { tenantId: 'team', accountId: 'product', agentId: 'pa' },
-    requestId: 'im',
-    traceId: 'im',
-  };
-  async function until(read, done) {
-    const end = Date.now() + 15000;
-    while (Date.now() < end) {
-      const result = await read();
-      if (done(result)) return result;
-      await delay(50);
-    }
-    assert.fail('Feishu authorization timed out');
-  }
-  async function connect() {
-    for (const expected of ['continue', 'ready']) {
-      const { flow } = await host.beginConnection(owner, 'feishu');
-      assert.equal(
-        await until(
-          () => host.authorizationStatus(owner, flow.flowId),
-          (status) => status !== 'pending',
-        ),
-        expected,
-      );
-    }
-  }
-  const sync = () => host.sync(owner, 'feishu', 'im');
-  const records = async () =>
-    (await events.list(owner, { limit: 100 })).items.map((item) => item.received.event);
-  const count = (list, text) => list.filter((event) => String(event.body).includes(text)).length;
-  const resetCommands = () => writeFile(join(root, 'commands.jsonl'), '');
-  await scenario({});
-  await connect();
-  await sync();
-  await resetCommands();
-  return {
-    scenario,
-    historyParams,
-    rootPageReads,
-    sync,
-    records,
-    count,
-    resetCommands,
-  };
-}
+import { setupFeishuIm } from '../support/feishu-im.mjs';
 
 test('resets a bad discovery page token and recovers on later syncs', async (t) => {
-  const h = await setup(t);
+  const h = await setupFeishuIm(t, { prefix: 'hh-feishu-recovery-' });
   const at = Date.now();
   await h.scenario({ rootPages: 25, at, rootRepeatAt: 2 });
   await delay(1100);
@@ -130,7 +29,7 @@ test('resets a bad discovery page token and recovers on later syncs', async (t) 
 });
 
 test('retries a temporarily inaccessible topic with its original window', async (t) => {
-  const h = await setup(t);
+  const h = await setupFeishuIm(t, { prefix: 'hh-feishu-recovery-' });
   const at = Date.now();
   await h.scenario({ rootPages: 1, at, threadInaccessible: 'omt_topic' });
   await delay(2500);
@@ -150,7 +49,7 @@ test('retries a temporarily inaccessible topic with its original window', async 
 });
 
 test('defers a discovered reply until its quoted root can be fetched', async (t) => {
-  const h = await setup(t);
+  const h = await setupFeishuIm(t, { prefix: 'hh-feishu-recovery-' });
   const at = Date.now();
   await h.scenario({ rootPages: 19, at });
   await delay(1100);
@@ -162,4 +61,111 @@ test('defers a discovered reply until its quoted root can be fetched', async (t)
   assert.ok(reply);
   assert.match(String(reply.context), /原定周四交付/);
   assert.doesNotMatch(String(reply.context), /原文不可见/);
+});
+
+test('keeps the root discovery token across a transient read failure', async (t) => {
+  const h = await setupFeishuIm(t, { prefix: 'hh-feishu-recovery-' });
+  const at = Date.now();
+  await h.scenario({ rootPages: 25, at, failRootAt: 21 });
+  await delay(1100);
+  await h.sync();
+  const first = h.rootPageReads(await h.historyParams());
+  assert.ok(first.length > 0);
+  assert.ok(first.length < 21, 'first sync should stop before the failing page');
+  await h.resetCommands();
+  await h.sync();
+  const second = h.rootPageReads(await h.historyParams());
+  assert.equal(second[0].page_token, 'root-page-' + (first.length + 1));
+  assert.ok(second.some((item) => item.page_token === 'root-page-21'));
+  await h.resetCommands();
+  await h.scenario({ rootPages: 25, at });
+  await h.sync();
+  const third = h.rootPageReads(await h.historyParams());
+  assert.equal(
+    third[0].page_token,
+    'root-page-21',
+    'transient failure must keep the saved discovery token',
+  );
+});
+
+test('keeps a retry task through a page commit and completes it after restart', async (t) => {
+  let failPublish = false;
+  const h = await setupFeishuIm(t, {
+    prefix: 'hh-feishu-recovery-',
+    ingestBatch: (context, values, publish) => {
+      if (failPublish) {
+        failPublish = false;
+        throw new Error('simulated interruption');
+      }
+      return publish(context, values);
+    },
+  });
+  const at = Date.now();
+  await h.scenario({ rootPages: 1, at, threadInaccessible: 'omt_topic' });
+  await delay(2500);
+  await h.sync();
+  assert.equal(h.count(await h.records(), '重试第'), 0);
+  failPublish = true;
+  await h.scenario({ rootPages: 1, at, threadPages: 2 });
+  await assert.rejects(h.sync());
+  await h.restart();
+  for (let i = 0; i < 5; i++) {
+    await h.sync();
+    const events = await h.records();
+    if (h.count(events, '重试第1页') === 1 && h.count(events, '重试第2页') === 1) break;
+  }
+  let events = await h.records();
+  assert.equal(h.count(events, '重试第1页'), 1);
+  assert.equal(h.count(events, '重试第2页'), 1);
+  await h.sync();
+  events = await h.records();
+  assert.equal(h.count(events, '重试第1页'), 1);
+  assert.equal(h.count(events, '重试第2页'), 1);
+});
+
+async function quotedPage(t, total) {
+  const h = await setupFeishuIm(t, { prefix: 'hh-feishu-recovery-' });
+  const at = Date.now();
+  await h.scenario({ rootPages: 1, at, manyRefs: total, lockedThread: true });
+  await delay(1100);
+  for (let i = 0; i < 8; i++) {
+    await h.resetCommands();
+    await h.sync();
+    const calls = (await h.commands('GET')).filter((args) =>
+      String(args[2]).startsWith('/open-apis/im/v1/messages'),
+    );
+    const discovery = calls.filter((args) => {
+      if (String(args[2]).startsWith('/open-apis/im/v1/messages/')) return true;
+      const params = JSON.parse(args[args.indexOf('--params') + 1]);
+      return (
+        (params.container_id_type === 'chat' &&
+          params.container_id === 'oc_group' &&
+          !params.start_time) ||
+        params.container_id_type === 'thread'
+      );
+    });
+    assert.ok(discovery.length <= 16, 'per-chat discovery requests ' + discovery.length);
+    assert.ok(discovery.length <= 20, 'global discovery requests ' + discovery.length);
+    if (h.count(await h.records(), '引用回复 ') === total) break;
+  }
+  let events = await h.records();
+  assert.equal(h.count(events, '引用回复 '), total);
+  await h.sync();
+  events = await h.records();
+  assert.equal(h.count(events, '引用回复 '), total);
+  return events;
+}
+
+test('bounds per-sync quote lookups and resumes a large quoted page', async (t) => {
+  const events = await quotedPage(t, 30);
+  const last = events.find((event) => String(event.body).includes('引用回复 30'));
+  assert.ok(last);
+  assert.match(String(last.context), /原消息 30/);
+});
+
+test('continues a 19-reference page alongside a locked topic', async (t) => {
+  const events = await quotedPage(t, 19);
+  const first = events.find((event) => String(event.body).includes('引用回复 1'));
+  assert.ok(first);
+  assert.match(String(first.context), /原消息 1/);
 });
