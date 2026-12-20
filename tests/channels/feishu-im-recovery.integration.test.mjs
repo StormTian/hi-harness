@@ -209,6 +209,52 @@ test('keeps partially delivered thread messages deduplicated after recovery', as
   assert.equal(deliveredIds(events).filter((id) => String(id).startsWith('om_many_')).length, 16);
 });
 
+test('does not redeliver a reply already collected incrementally during topic retry', async (t) => {
+  const h = await setupFeishuIm(t, { prefix: 'hh-feishu-recovery-' });
+  const at = Date.now();
+  await h.scenario({
+    rootPages: 1,
+    at,
+    newChatAt: at,
+    newChatId: 'om_new',
+    newChatMention: true,
+    threadInaccessible: 'omt_topic',
+  });
+  await delay(2100);
+  await h.sync();
+  let events = await h.records();
+  assert.equal(deliveredIds(events).filter((id) => id === 'om_new').length, 1);
+  const next = Date.now();
+  await h.scenario({
+    rootPages: 1,
+    at,
+    newChatAt: next,
+    newChatText: '普通新消息',
+  });
+  await delay(1100);
+  await h.sync();
+  events = await h.records();
+  assert.equal(deliveredIds(events).filter((id) => id === 'om_new').length, 1);
+  assert.equal(deliveredIds(events).filter((id) => id === 'om_chat_new').length, 1);
+});
+
+test('isolates a thread whose page token keeps repeating from other discovery topics', async (t) => {
+  const h = await setupFeishuIm(t, { prefix: 'hh-feishu-recovery-' });
+  const at = Date.now();
+  await h.scenario({
+    rootPages: 1,
+    at,
+    secondThread: true,
+    threadPages: 2,
+    threadRepeatAt: 1,
+  });
+  await delay(1100);
+  for (let i = 0; i < 3; i++) await h.sync();
+  const events = await h.records();
+  assert.equal(h.count(events, '重试第1页'), 1);
+  assert.equal(h.count(events, '第二话题回复'), 1);
+});
+
 test('isolates a thread whose reads keep failing from other discovery topics', async (t) => {
   const h = await setupFeishuIm(t, { prefix: 'hh-feishu-recovery-' });
   const at = Date.now();

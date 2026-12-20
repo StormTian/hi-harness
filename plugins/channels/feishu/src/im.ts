@@ -326,12 +326,18 @@ export async function collectIm(
     return { token: data.page_token };
   }
 
+  function retainWindowSeen(target: Recorded, source: Recorded, since: number, until: number) {
+    for (const [id, at] of Object.entries(source))
+      if (at >= since && at <= until && !Object.hasOwn(target, id)) target[id] = at;
+  }
+
   function queueThreadRetry(
     chatId: string,
     thread: string,
     since: number,
     until: number,
-    source?: ThreadTask,
+    source: ThreadTask | undefined,
+    recorded: Recorded,
   ) {
     const list = (threadRetries[chatId] ??= []);
     const existing = list.find((item) => item.thread === thread);
@@ -342,15 +348,20 @@ export async function collectIm(
       existing.refs = {};
       for (const [id, at] of Object.entries(source?.seen ?? {}))
         if (!Object.hasOwn(existing.seen, id)) existing.seen[id] = at;
+      // Keep ids delivered by incremental collection or an earlier window so a
+      // retry never re-emits messages after the group seen map is trimmed.
+      retainWindowSeen(existing.seen, recorded, existing.since, existing.until);
       return;
     }
+    const seen = source ? { ...source.seen } : {};
+    retainWindowSeen(seen, recorded, since, until);
     list.push({
       thread,
       since,
       until,
       ...(source?.token ? { token: source.token } : {}),
       refs: source ? { ...source.refs } : {},
-      seen: source ? { ...source.seen } : {},
+      seen,
     });
   }
 
@@ -610,9 +621,12 @@ export async function collectIm(
     for (const thread of threads)
       if (!(await scanIncremental(room, recorded, 'thread', thread, since))) return false;
     cursors[room.chat_id] = until;
+    // Retried threads keep their own seen map so a failed topic cannot hold
+    // this map. Copy incremental deliveries into it before trimming the group map.
+    for (const entry of threadRetries[room.chat_id] ?? [])
+      retainWindowSeen(entry.seen, recorded, entry.since, entry.until);
     // Keep seen ids for every range that may be read again: the incremental
-    // overlap, the next discovery overlap and in-flight discovery. Retried
-    // threads carry their own seen map so a failed topic cannot hold this map.
+    // overlap, the next discovery overlap and in-flight discovery.
     const bounds = [until - 1000];
     if (room.chat_mode !== 'p2p') {
       bounds.push(Math.max(connectedAt, (rootCursors[room.chat_id] ?? connectedAt) - 1000));
@@ -647,7 +661,13 @@ export async function collectIm(
       }
       retries.push(retries.shift()!);
       await batch.save();
-      if (result === 'inaccessible' || result === 'next' || result === 'failed') return 'progress';
+      if (
+        result === 'inaccessible' ||
+        result === 'next' ||
+        result === 'failed' ||
+        result === 'reset'
+      )
+        return 'progress';
       return result;
     }
     let state = discoveries[room.chat_id];
@@ -674,9 +694,9 @@ export async function collectIm(
         await batch.save();
         return 'progress';
       }
-      if (result === 'inaccessible' || result === 'failed') {
+      if (result === 'inaccessible' || result === 'failed' || result === 'reset') {
         state.threads.shift();
-        queueThreadRetry(room.chat_id, task.thread, state.since, state.until, task);
+        queueThreadRetry(room.chat_id, task.thread, state.since, state.until, task, recorded);
         retryAttempts.set(room.chat_id, 1);
         await batch.save();
         return 'progress';

@@ -192,11 +192,14 @@ if (service === 'whoami') {
           : [];
         if (scenario.newChatAt)
           items.push({
-            message_id: 'om_chat_new',
+            message_id: scenario.newChatId ?? 'om_chat_new',
             msg_type: 'text',
             create_time: String(scenario.newChatAt),
             sender: { id: 'ou_peer', sender_name: '王芳' },
             body: { content: JSON.stringify({ text: scenario.newChatText ?? '普通新消息' }) },
+            ...(scenario.newChatMention
+              ? { mentions: [{ id: { open_id: 'ou_self' }, key: '@_user_1', name: '小李' }] }
+              : {}),
           });
         ok({ items, has_more: false });
       } else {
@@ -328,9 +331,12 @@ if (service === 'whoami') {
       });
     } else if (scenario.threadPages && scenario.threadPages > 1) {
       const total = scenario.threadPages;
-      const index = params.page_token
-        ? Number(String(params.page_token).replace('thread-page-', ''))
-        : 1;
+      const repeated = params.page_token === 'thread-loop';
+      const index = repeated
+        ? (scenario.threadRepeatAt ?? 1)
+        : params.page_token
+          ? Number(String(params.page_token).replace('thread-page-', ''))
+          : 1;
       if (!Number.isInteger(index) || index < 1 || index > total)
         throw Error('unexpected thread page token');
       if (scenario.failThreadPageAt === index) fail('api', 'unavailable');
@@ -342,7 +348,9 @@ if (service === 'whoami') {
         body: { content: JSON.stringify({ text: '重试第' + index + '页 @_user_1 同步' }) },
         mentions: [{ id: { open_id: 'ou_self' }, key: '@_user_1', name: '小李' }],
       };
-      if (index === total) ok({ items: [reply], has_more: false });
+      if (scenario.threadRepeatAt === index)
+        ok({ items: [reply], has_more: true, page_token: 'thread-loop' });
+      else if (index === total) ok({ items: [reply], has_more: false });
       else ok({ items: [reply], has_more: true, page_token: 'thread-page-' + (index + 1) });
     } else {
       ok({
