@@ -28,6 +28,10 @@ Remove a single document to narrow collection. Disconnect the connector to stop 
 
 ## Find information and follow up in Feishu
 
+Each sync checks for new messages across chats before looking for replies to older group messages. If a busy group has a backlog, hi harness reads it in batches so messages from other chats can still appear in Events. Sync resumes where it left off, even after a restart.
+
+For example, someone might reply today to a message sent before you connected Feishu. In a large group, it can take several syncs for that reply to appear in Events.
+
 After connecting, ask your assistant to find the project chat, check the latest release date and read a linked document. You can give it a Docx or Wiki document link without following the document first.
 
 Open **Tool permissions** in the Feishu connection details. Enable document search, message sending, mail reading and sync, or email sending separately. If prompted, authorize the same work account in Feishu. Mail requires an active Feishu mailbox. New arrivals appear in Events from the time you enable sync. Search by keyword for older mail.

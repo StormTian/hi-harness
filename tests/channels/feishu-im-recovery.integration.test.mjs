@@ -452,6 +452,44 @@ test('queues a failing incremental topic and keeps later chats moving', async (t
   assert.equal(h.count(await h.records(), '改到周五'), 1);
 });
 
+test('resumes a budgeted live thread after host restart while a later chat delivers immediately', async (t) => {
+  const h = await setupFeishuIm(t, { prefix: 'hh-feishu-recovery-' });
+  const at = Date.now();
+  await h.scenario({
+    rootPages: 1,
+    at,
+    threadPages: 6,
+    smallChat: true,
+    newChatAt: at,
+    newChatThreadId: 'omt_topic',
+    newChatMention: true,
+  });
+  await delay(1100);
+  await h.sync();
+  const first = await h.records();
+  assert.equal(h.count(first, '小群新消息'), 1);
+  assert.equal(h.count(first, '重试第3页'), 1);
+  assert.equal(h.count(first, '重试第4页'), 0);
+  const calls = await h.commands('GET');
+  assert.equal(
+    calls.findIndex(
+      (args) =>
+        args.includes('/open-apis/im/v1/messages') &&
+        JSON.parse(args[args.indexOf('--params') + 1]).container_id === 'oc_small',
+    ),
+    8,
+  );
+  await h.resetCommands();
+  await h.restart();
+  await h.sync();
+  const [resumed] = await h.historyParams();
+  assert.equal(resumed.container_id, 'omt_topic');
+  assert.equal(resumed.page_token, 'thread-page-4');
+  const events = await h.records();
+  for (let i = 1; i <= 6; i++) assert.equal(h.count(events, '重试第' + i + '页'), 1);
+  assert.equal(h.count(events, '小群新消息'), 1);
+});
+
 test('resumes the failed incremental thread page after restart without retrying it in the same poll', async (t) => {
   const h = await setupFeishuIm(t, { prefix: 'hh-feishu-recovery-' });
   const at = Date.now();
@@ -523,7 +561,7 @@ test('detects a long looping page-token cycle in historical topics', async (t) =
   assert.ok(reads.length < 100, 'thread reads ' + reads.length);
 });
 
-test('detects a long incremental page-token cycle and keeps other chats moving', async (t) => {
+test('bounds incremental reads even when the page-token cycle spans multiple polls', async (t) => {
   const h = await setupFeishuIm(t, { prefix: 'hh-feishu-recovery-' });
   const at = Date.now();
   const loop = Array.from({ length: 33 }, (_, i) => 'inc-loop-' + i);
@@ -537,7 +575,7 @@ test('detects a long incremental page-token cycle and keeps other chats moving',
       params.container_id === 'oc_group' &&
       params.start_time,
   );
-  assert.ok(reads.length < 100, 'incremental reads ' + reads.length);
+  assert.equal(reads.length, 8);
 });
 
 test('trims group dedup ids while historical root discovery stays stalled', async (t) => {

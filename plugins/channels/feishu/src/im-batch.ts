@@ -3,6 +3,7 @@ import { setTimeout as sleep } from 'node:timers/promises';
 import { ChannelError, EventSchema, type Event } from '@hi-harness/contracts';
 import type { ChannelWorkerContext } from '@hi-harness/plugin-sdk';
 import { z } from 'zod';
+import { rootScan, threadRetry } from './im-pagination.js';
 import type { MessagePriority, PriorityEntry } from './priority.js';
 
 export const inaccessibleResource = Symbol('inaccessible Feishu resource');
@@ -13,36 +14,6 @@ export function isRecoverableRead(error: unknown) {
 
 const numbers = z.record(z.string(), z.number().finite());
 const labels = z.record(z.string(), z.string());
-const lines = z.record(z.string(), z.string());
-const cycleState = z.object({
-  tortoise: z.string(),
-  power: z.number().int().positive(),
-  lam: z.number().int().nonnegative(),
-});
-const threadTask = z.object({
-  thread: z.string().min(1),
-  token: z.string().optional(),
-  cycle: cycleState.optional(),
-  refs: lines.default({}),
-  seen: numbers.default({}),
-});
-const discovery = z.object({
-  since: z.number().finite(),
-  until: z.number().finite(),
-  rootToken: z.string().optional(),
-  rootCycle: cycleState.optional(),
-  rootDone: z.boolean().default(false),
-  threads: z.array(threadTask).default([]),
-});
-const threadRetry = z.object({
-  thread: z.string().min(1),
-  since: z.number().finite(),
-  until: z.number().finite(),
-  token: z.string().optional(),
-  cycle: cycleState.optional(),
-  refs: lines.default({}),
-  seen: numbers.default({}),
-});
 const checkpointSchema = z
   .object({
     owner: z.string(),
@@ -51,7 +22,8 @@ const checkpointSchema = z
     rootCursors: numbers.optional(),
     people: labels.default({}),
     groups: labels.default({}),
-    discoveries: z.record(z.string(), discovery).default({}),
+    live: z.record(z.string(), rootScan).default({}),
+    discoveries: z.record(z.string(), rootScan).default({}),
     threadRetries: z.record(z.string(), z.array(threadRetry)).default({}),
     discoveryTurn: z.number().int().nonnegative().default(0),
     seen: z.record(z.string(), numbers).optional(),
