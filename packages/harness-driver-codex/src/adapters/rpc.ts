@@ -21,6 +21,7 @@ export class NativeRpcError extends Error {
   constructor(
     readonly code: number | undefined,
     readonly reason?: 'active_writer' | 'thread_not_found',
+    readonly rejectedBeforeExecution = false,
   ) {
     super('Native RPC rejected request');
   }
@@ -133,6 +134,12 @@ export class Rpc {
                     : threadNotFound
                       ? 'thread_not_found'
                       : undefined,
+                  // Only a matching, unambiguous request/method/parameter error
+                  // proves that the operation did not start.
+                  typeof message.id === 'number' &&
+                    !('result' in message) &&
+                    typeof error.message === 'string' &&
+                    (error.code === -32600 || error.code === -32601 || error.code === -32602),
                 ),
           );
         } else request.resolve(message.result);

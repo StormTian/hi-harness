@@ -215,3 +215,31 @@
     grid-area: 2 / 2;
   }
 }
+
+.message-group:has(> .sidechat-fork-origin) {
+  padding-bottom: 6px;
+}
+.sidechat-fork-origin {
+  display: flex;
+  align-items: center;
+  align-self: stretch;
+  gap: 8px;
+  margin-block: calc(32px + var(--hh-message-actions-gap)) 4px;
+  padding-block: 6px;
+  font-size: var(--hh-font-size-sm);
+  color: var(--blue);
+}
+.sidechat-fork-origin::before,
+.sidechat-fork-origin::after {
+  content: '';
+  height: 1px;
+  background: var(--separator);
+  flex: 1;
+  margin-inline: 6px;
+}
+.sidechat-fork-origin svg {
+  color: var(--muted);
+}
+.sidechat-fork-origin:hover {
+  text-decoration: underline;
+}

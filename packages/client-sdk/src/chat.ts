@@ -466,6 +466,8 @@ export function createChatClient(transport: ChatTransport, options?: { includeEv
         conversationId,
         messageIds: [...messageIds],
       }),
+    forkSidechat: (input: Omit<import('@hi-harness/contracts').ForkSidechatInput, 'action'>) =>
+      request<ChatSnapshot>('/v1/chat/sidechats', 'POST', { ...input, action: 'fork' }),
     manageSidechats: (command: import('@hi-harness/contracts').SidechatCommand) =>
       request<void>('/v1/chat/sidechats', 'POST', command),
     historySources: () =>

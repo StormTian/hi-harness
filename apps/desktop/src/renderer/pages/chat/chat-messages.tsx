@@ -137,11 +137,12 @@ export function ChatMessages({
         element.scrollTop = content;
       scrollSize.current = { viewport, content };
       const railContainer = rail.current?.offsetParent;
-      // Compare with the full rail (8px inset + 40px rail + 8px gap), so the
-      // compact rail cannot change its own breakpoint and oscillate on resize.
+      // Exclude the animated inset itself. Counting it can repeatedly move
+      // the message actions across the full rail's 8 + 40 + 8 px breakpoint.
+      const inset = parseFloat(getComputedStyle(layout.current!).paddingLeft);
       const hasSpace =
         !!railContainer &&
-        track.current!.getBoundingClientRect().left >=
+        track.current!.getBoundingClientRect().left - inset >=
           railContainer.getBoundingClientRect().left + 56;
       setNavigationInset(!hasSpace);
       if (rail.current) {

@@ -1268,13 +1268,14 @@ for (const [shutdown, persisted] of [
 
 async function titleFixture(t, { runtimes = fakeRuntimes(), sessionModel, ...options }) {
   const storage = await openSqliteStorage({ dataRoot: await directory(t) });
-  const bundle = createRuntimeConversationService({
+  const config = {
     storage,
     runtimes,
     runtimeProfileId: 'codex',
     pollIntervalMs: 15,
     ...options,
-  });
+  };
+  let bundle = createRuntimeConversationService(config);
   t.after(async () => {
     await bundle.close();
     await storage.close();
@@ -1306,6 +1307,17 @@ async function titleFixture(t, { runtimes = fakeRuntimes(), sessionModel, ...opt
     );
   }
   return {
+    get chat() {
+      return bundle.chat;
+    },
+    get conversations() {
+      return bundle.conversations;
+    },
+    async restart() {
+      await bundle.close();
+      bundle = createRuntimeConversationService(config);
+    },
+    conversationId: id,
     send,
     waitForTurn,
     async finishTurn(text) {
@@ -1317,6 +1329,128 @@ async function titleFixture(t, { runtimes = fakeRuntimes(), sessionModel, ...opt
       (await bundle.chat.sidechats(owner)).sessions.find((s) => s.conversationId === id).title,
   };
 }
+
+test('forking a finished reply skips later queued inputs and cannot cross account or chat boundaries', async (t) => {
+  const runtimes = fakeRuntimes({ approvals: true });
+  let forks = 0;
+  runtimes.sidechatForkCapabilities = () => ({ whole: false, throughTurn: true });
+  runtimes.forkSidechat = async (_context, session, nativeTurnId, beforeDispatch) => {
+    assert.equal(session.kind, 'codex');
+    assert.ok(nativeTurnId);
+    forks++;
+    if (forks === 1) throw new Error('connection failed');
+    await beforeDispatch();
+    return randomUUID();
+  };
+  const { chat, conversationId, send, waitForTurn } = await titleFixture(t, { runtimes });
+  const first = await send('first question');
+  let queued;
+  try {
+    await waitForTurn(first, 'awaiting_approval');
+    queued = await send('next question');
+    assert.ok((await chat.get(owner, conversationId)).messages.every((m) => !m.canFork));
+  } finally {
+    runtimes.approval.resolve();
+  }
+  await waitForTurn(first, 'succeeded');
+  await waitForTurn(queued, 'succeeded');
+  const source = await chat.get(owner, conversationId);
+  const boundary = source.messages.find((m) => m.canFork);
+  assert.ok(boundary);
+  assert.equal((await chat.sidechats(owner)).sessions[0].canCopy, undefined);
+  await assert.rejects(
+    chat.forkSidechat(owner, { action: 'fork', conversationId, requestId: randomUUID() }),
+  );
+  const input = {
+    action: 'fork',
+    conversationId,
+    messageId: boundary.id,
+    requestId: randomUUID(),
+    title: 'Branch',
+  };
+  const foreign = { ...owner, scope: { ...owner.scope, accountId: 'another' } };
+  await assert.rejects(chat.forkSidechat(foreign, input));
+  const other = await chat.createHistoryDraft(owner, 'codex', randomUUID());
+  await assert.rejects(
+    chat.forkSidechat(owner, { ...input, conversationId: other.conversationId }),
+  );
+  assert.equal(forks, 0);
+  await assert.rejects(chat.forkSidechat(owner, input), /connection failed/);
+  assert.equal((await chat.sidechats(owner)).sessions.length, 2);
+  const fork = await chat.forkSidechat(owner, input);
+  assert.deepEqual(
+    fork.messages.map((m) => m.text),
+    ['first question', boundary.text],
+  );
+  assert.equal(fork.runs.length, 0);
+  assert.equal(forks, 2);
+  assert.deepEqual((await chat.get(owner, conversationId)).messages, source.messages);
+});
+
+test('a fork with an unknown native outcome is not dispatched again after restart', async (t) => {
+  const runtimes = fakeRuntimes();
+  runtimes.sidechatForkCapabilities = () => ({ whole: false, throughTurn: true });
+  let dispatches = 0;
+  runtimes.forkSidechat = async (_context, _session, _turn, beforeDispatch) => {
+    await beforeDispatch();
+    dispatches++;
+    throw new Error('native response lost');
+  };
+  const side = await titleFixture(t, { runtimes });
+  await side.finishTurn('first question');
+  const { conversationId, messages } = await side.chat.get(owner, side.conversationId);
+  const input = {
+    action: 'fork',
+    conversationId,
+    messageId: messages.at(-1).id,
+    requestId: randomUUID(),
+  };
+  await assert.rejects(side.chat.forkSidechat(owner, input), { code: 'unknown_outcome' });
+  await side.restart();
+  await assert.rejects(side.chat.forkSidechat(owner, input), { code: 'unknown_outcome' });
+  assert.equal(dispatches, 1);
+  assert.equal((await side.chat.sidechats(owner)).sessions.length, 1);
+});
+
+test('a whole-chat copy reuses the confirmed thread and transcript boundary after a failed save', async (t) => {
+  const runtimes = fakeRuntimes();
+  runtimes.sidechatForkCapabilities = () => ({ whole: true, throughTurn: false });
+  const nativeId = randomUUID();
+  let dispatches = 0;
+  runtimes.forkSidechat = async (_context, _session, turn, beforeDispatch) => {
+    assert.equal(turn, undefined);
+    await beforeDispatch();
+    dispatches++;
+    return nativeId;
+  };
+  const side = await titleFixture(t, { runtimes });
+  assert.equal((await side.chat.sidechats(owner)).sessions[0].canCopy, undefined);
+  await side.finishTurn('first question');
+  const { conversationId, messages } = await side.chat.get(owner, side.conversationId);
+  assert.equal((await side.chat.sidechats(owner)).sessions[0].canCopy, true);
+  assert.equal(messages.at(-1).canFork, undefined);
+  const input = { action: 'fork', conversationId, requestId: randomUUID() };
+  await assert.rejects(side.chat.forkSidechat(owner, { ...input, messageId: messages.at(-1).id }));
+  assert.equal(dispatches, 0);
+  t.mock.method(side.conversations, 'saveSidechatFork', async () => {
+    throw new Error('transcript copy failed');
+  });
+  await assert.rejects(side.chat.forkSidechat(owner, input), /transcript copy failed/);
+  assert.equal((await side.chat.sidechats(owner)).sessions.length, 1);
+  await side.finishTurn('original only');
+  await side.restart();
+  const copy = await side.chat.forkSidechat(owner, input);
+  assert.equal(copy.nativeSessionId, nativeId);
+  assert.deepEqual(
+    copy.messages.map((m) => m.text),
+    messages.map((m) => m.text),
+  );
+  // A lost response after the local commit must also return the same chat.
+  const retry = await side.chat.forkSidechat(owner, input);
+  assert.equal(retry.conversationId, copy.conversationId);
+  assert.equal((await side.chat.sidechats(owner)).sessions.length, 2);
+  assert.equal(dispatches, 1);
+});
 
 for (const [question, title] of [
   [

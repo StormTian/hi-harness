@@ -166,6 +166,51 @@ test('createRuntimeHost separates sidechatSources from native historySources and
   assert.equal(await host.isHistoryWriteLocked(context, 'codex', 'native-1'), false);
 });
 
+test('sidechat forks require an explicit capability and keep the confirmed ID after cleanup errors', async (t) => {
+  const events = [];
+  const session = { profileId: 'test', kind: 'pi', nativeSessionId: 'source' };
+  const profile = {
+    hostId: 'local',
+    profileId: session.profileId,
+    kind: session.kind,
+    sidechat: true,
+    sidechatForks: { whole: true, throughTurn: false },
+    async create() {
+      events.push('connect');
+      return {
+        harness: {
+          describeActions: async () => ({}),
+          async forkConversation(id, options, beforeDispatch) {
+            assert.equal(id, session.nativeSessionId);
+            assert.equal(options.lastTurnId, undefined);
+            await beforeDispatch();
+            return { id: 'branch', nativeId: 'native-branch' };
+          },
+          async closeSession(id) {
+            events.push('close ' + id);
+            throw new Error('session cleanup failed');
+          },
+        },
+        async close() {
+          events.push('disconnect');
+          throw new Error('connection cleanup failed');
+        },
+      };
+    },
+  };
+  const host = createHost([profile]);
+  t.after(() => host.close());
+  const persist = async () => events.push('persist');
+  assert.deepEqual(
+    host.sidechatForkCapabilities(context, session.profileId),
+    profile.sidechatForks,
+  );
+  await assert.rejects(host.forkSidechat(context, session, 'turn', persist), /cannot fork/);
+  assert.deepEqual(events, []);
+  assert.equal(await host.forkSidechat(context, session, undefined, persist), 'native-branch');
+  assert.deepEqual(events, ['connect', 'persist', 'close branch', 'disconnect']);
+});
+
 test('sidechat connections without nativeSessionScope isolate resolved custom models from the default sidechat connection', async (t) => {
   const opencode = stubProfile({
     profileId: 'opencode',

@@ -86,6 +86,12 @@ export interface ConversationService {
   sidechatFolders(
     context: RequestContext,
   ): Promise<import('@hi-harness/contracts').SidechatFolder[]>;
+  saveSidechatFork(
+    context: RequestContext,
+    input: import('@hi-harness/contracts').ForkSidechatInput & { messageId: string },
+    creationKey: string,
+    nativeSessionId: string,
+  ): Promise<string>;
   manageSidechats(
     context: RequestContext,
     command: import('@hi-harness/contracts').SidechatCommand,

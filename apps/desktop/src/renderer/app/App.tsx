@@ -1521,6 +1521,7 @@ function PersonalAgentApp({
   ]);
 
   function show(next: Page) {
+    if (next !== 'chat') navigationGuard.current.advance();
     if (!chatsPinned && sessionDrawerRef.current?.contains(document.activeElement)) {
       sessionToggleRef.current?.focus();
     }
@@ -2071,6 +2072,11 @@ function PersonalAgentApp({
           harnessRevision={harnessRevision}
           modelSettingsRevision={modelSettingsRevision}
           initialChat={chatTarget.snapshot}
+          navigationGuard={navigationGuard.current}
+          onOpenSidechat={(snapshot) => {
+            setSessionQuery('');
+            navigateChatTarget({ kind: 'history', snapshot });
+          }}
         />
       )}
       <ConversationSearchPalette
@@ -2422,7 +2428,9 @@ function PersonalAgentApp({
             onKeyDown={handleSessionEscape}
           >
             <Sidechats
+              navigationGuard={navigationGuard.current}
               key={scopeKey + ':' + harnessRevision}
+              scopeKey={scopeKey}
               client={client}
               visible={showChatSessions}
               query={sessionQuery}

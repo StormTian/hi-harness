@@ -135,6 +135,7 @@ export const statusCodes: Record<ErrorCode, number> = {
   model_switch_busy: 409,
   codex_thread_busy: 409,
   sidechat_running: 409,
+  sidechat_history_mismatch: 409,
   sidechat_model_required: 409,
   cursor_expired: 409,
   harness_cli_missing: 503,

@@ -52,6 +52,48 @@ const extension = (execute = async (input) => input) => ({
   ],
 });
 
+test('a guarded fork waits for preparation and durable intent before dispatch', async (t) => {
+  const events = [];
+  const { h, driver } = setup({
+    describeCapabilities: async () =>
+      fixtureCapabilities({
+        'session.fork': {
+          status: 'supported',
+          semantics: { independentConversation: true, forkThroughTurn: true },
+        },
+      }),
+    fork: async () => 'ordinary',
+  });
+  t.after(() => h.dispose());
+  const persist = async () => {
+    await Promise.resolve();
+    events.push('persist');
+  };
+  assert.equal((await h.forkConversation('source')).nativeId, 'ordinary');
+  await assert.rejects(h.forkConversation(undefined, {}, persist), /Missing native fork source/);
+  await assert.rejects(h.forkConversation('source', {}, persist), /preparation unavailable/);
+  driver.prepareFork = async (id, snapshot, turn) => {
+    if (id !== 'source') throw new Error('unknown source');
+    events.push('prepare');
+    return async () => {
+      events.push('dispatch');
+      return turn ?? 'whole';
+    };
+  };
+  await assert.rejects(h.forkConversation('unknown', {}, persist), /unknown source/);
+  assert.deepEqual(events, []);
+  await assert.rejects(
+    h.forkConversation('source', {}, async () => {
+      throw new Error('storage unavailable');
+    }),
+    /storage unavailable/,
+  );
+  assert.deepEqual(events, ['prepare']);
+  const fork = await h.forkConversation('source', { lastTurnId: 'turn-2' }, persist);
+  assert.equal(fork.nativeId, 'turn-2');
+  assert.deepEqual(events, ['prepare', 'prepare', 'persist', 'dispatch']);
+});
+
 test('session environments are validated, copied, and checked when resuming', async (t) => {
   const unsupported = setup();
   t.after(() => unsupported.h.dispose());

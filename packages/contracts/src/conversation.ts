@@ -27,6 +27,8 @@ export interface ConversationView {
     cwd?: string;
     /** True when the native source lists summaries only and cannot read transcripts. */
     summaryOnly?: true;
+    /** A fork has a complete local display history. Native echoes can contain compiled prompts. */
+    localTranscript?: true;
   };
   goalId?: string;
   runtimeProfileId?: string;
@@ -49,6 +51,10 @@ export interface MessageView {
   eventReference?: import('./event.js').MessageEventReference;
   createdAt: string;
   originRunId?: string;
+  /** Groups inherited questions and replies by their original run, never a live run binding. */
+  forkSourceRunId?: string;
+  /** Only the final inherited reply links to the immediate parent side chat. */
+  forkedFromConversationId?: string;
   /** Trigger source persisted at enqueue time, before a Run exists. */
   origin?: 'event' | 'session' | 'platform';
   sourceRef?: string;

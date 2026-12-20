@@ -204,7 +204,7 @@ func allowedAuthorizationURL(_ url: URL) -> Bool {
                    ["harness_cli_missing", "harness_startup_failed", "not_connected", "insufficient_scope"].contains(code) {
                     throw BridgeError(code: code)
                 }
-                if let code, ["unauthenticated", "unauthorized", "pairing_invalid", "plugin_upgrade_required", "forbidden", "invalid_request", "conflict", "local_data_conflict", "codex_thread_busy", "sidechat_running", "unavailable", "unknown_outcome", "not_implemented", "cursor_expired", "rate_limited", "not_found", "too_large"].contains(code) { throw BridgeError(code: code) }
+                if let code, ["unauthenticated", "unauthorized", "pairing_invalid", "plugin_upgrade_required", "forbidden", "invalid_request", "conflict", "local_data_conflict", "codex_thread_busy", "sidechat_running", "sidechat_history_mismatch", "unavailable", "unknown_outcome", "not_implemented", "cursor_expired", "rate_limited", "not_found", "too_large"].contains(code) { throw BridgeError(code: code) }
             }
             throw BridgeError(code: "gateway_http_\(response.statusCode)")
         }

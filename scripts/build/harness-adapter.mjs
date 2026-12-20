@@ -181,6 +181,7 @@ function implementation(kind) {
 }
 export function createDriver(kind, options) { return implementation(kind).createDriver(options); }
 export function modelProtocols(kind) { return implementation(kind).modelProtocols; }
+export function sidechatForks(kind) { return implementation(kind).sidechatForks; }
 `;
 const pluginSource = `${selected.map((item, index) => `import { nativePlugins as plugins${index} } from ${entryPath(item.workspace, './native-plugins')};`).join('\n')}
 const plugins = Object.assign({},${selected.map((_, index) => 'plugins' + index).join(',')});

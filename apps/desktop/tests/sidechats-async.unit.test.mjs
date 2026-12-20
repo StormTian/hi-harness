@@ -67,10 +67,11 @@ function sidebar(t, client) {
   const helpers = loadSource('sidechat-create.ts', () => {
     throw new Error('Unexpected helper import');
   });
-  const { Sidechats } = loadSource('sidechats.tsx', (name) => {
+  function resolve(name) {
     if (name === 'react') return hooks;
     if (name === 'react/jsx-runtime') return { jsx, jsxs: jsx, Fragment: 'Fragment' };
     if (name.endsWith('sidechat-create.js')) return helpers;
+    if (name.endsWith('sidechat-fork.js')) return fork;
     if (name.endsWith('chat-client.js')) return { runtimeConnection: { isConnected: () => true } };
     if (name.endsWith('locale.js')) return { t: (key) => key };
     if (name.endsWith('chat-timeline.js')) return { sidechatDisplayTitle: (title) => title };
@@ -84,7 +85,9 @@ function sidebar(t, client) {
         readProjectMeta: () => ({}),
       };
     return components;
-  });
+  }
+  const fork = loadSource('sidechat-fork.tsx', resolve);
+  const { Sidechats } = loadSource('sidechats.tsx', resolve);
   const previousWindow = Object.getOwnPropertyDescriptor(globalThis, 'window');
   const events = new EventTarget();
   Object.defineProperty(globalThis, 'window', { configurable: true, value: events });
@@ -122,6 +125,27 @@ function sidebar(t, client) {
   return {
     render,
     opened,
+    copyAction() {
+      const row = find(tree, (node) => node.props?.className === 'sidechat-open');
+      row.props.onContextMenu({
+        currentTarget: { getBoundingClientRect: () => ({ left: 0, bottom: 0 }) },
+        preventDefault() {},
+      });
+      render();
+      const menu = find(tree, (node) => node.type?.name === 'SidechatMenu');
+      return find(
+        menu.type(menu.props),
+        (node) =>
+          node.props?.role === 'menuitem' &&
+          node.props.children.includes('desktop.chat.copyCurrent'),
+      )?.props;
+    },
+    forkNotice: () =>
+      find(
+        tree,
+        (node) =>
+          node.type === 'FeedbackToast' && node.props?.children === 'desktop.chat.forkUnconfirmed',
+      )?.props,
     changed: () => events.dispatchEvent(new Event('hh-sidechats-changed')),
     invalidate: (...ids) =>
       events.dispatchEvent(new CustomEvent('hh-sidechats-changed', { detail: ids })),
@@ -160,6 +184,82 @@ const workspace = (title) => ({
         },
       ]
     : [],
+});
+
+async function copySidebar(t, forkSidechat, session = { profileId: 'pi', canCopy: true }) {
+  const plan = workspace('Plan');
+  plan.sources = [{ kind: session.profileId, profileId: session.profileId }];
+  Object.assign(plan.sessions[0], session);
+  const ui = sidebar(t, { sidechats: async () => plan, forkSidechat });
+  const rect = Object.getOwnPropertyDescriptor(globalThis, 'DOMRect');
+  Object.defineProperty(globalThis, 'DOMRect', { configurable: true, value: class {} });
+  t.after(() => {
+    if (rect) Object.defineProperty(globalThis, 'DOMRect', rect);
+    else delete globalThis.DOMRect;
+  });
+  ui.render();
+  await tick();
+  ui.render();
+  return ui;
+}
+
+test('the sidebar hides copy when the session lacks the capability, even for Codex', async (t) => {
+  const ui = await copySidebar(t, assert.fail, { profileId: 'codex' });
+  assert.equal(ui.copyAction(), undefined);
+});
+
+test('retrying a sidebar copy reuses the request and opens only the confirmed branch', async (t) => {
+  const writes = [];
+  const ui = await copySidebar(t, async (input) => {
+    writes.push({ ...input });
+    if (writes.length === 1) throw new Error('response lost');
+    return { conversationId: 'branch' };
+  });
+  for (let attempt = 0; attempt < 2; attempt++) {
+    ui.copyAction().onClick();
+    await tick();
+    ui.render();
+    if (attempt === 0) {
+      assert.deepEqual(ui.opened, []);
+      assert.equal(ui.forkNotice(), undefined);
+    }
+  }
+  assert.equal(writes.length, 2);
+  assert.equal(writes[0].conversationId, 'existing');
+  assert.ok(!('messageId' in writes[0]));
+  assert.ok(writes[0].requestId);
+  assert.deepEqual(writes[1], writes[0]);
+  assert.deepEqual(ui.opened, [{ conversationId: 'branch' }]);
+});
+
+test('an unknown copy outcome requires explicit confirmation before replacing the request', async (t) => {
+  const writes = [];
+  const ui = await copySidebar(t, async (input) => {
+    writes.push({ ...input });
+    if (writes.length === 1) throw new Error('unknown_outcome');
+    if (writes.length === 2)
+      throw Object.assign(new Error('request failed'), { code: 'unknown_outcome' });
+    return { conversationId: 'branch' };
+  });
+  for (let attempt = 0; attempt < 2; attempt++) {
+    ui.copyAction().onClick();
+    await tick();
+    ui.render();
+    assert.deepEqual(ui.opened, []);
+    assert.equal(ui.forkNotice().timeout, 0);
+    assert.equal(ui.forkNotice().action.children, 'desktop.chat.forkAgain');
+  }
+  assert.deepEqual(writes[1], writes[0]);
+  ui.forkNotice().action.onPress();
+  await tick();
+  ui.render();
+  assert.equal(writes.length, 3);
+  assert.ok(writes[2].requestId);
+  assert.notEqual(writes[2].requestId, writes[0].requestId);
+  assert.equal(writes[2].conversationId, 'existing');
+  assert.ok(!('messageId' in writes[2]));
+  assert.deepEqual(ui.opened, [{ conversationId: 'branch' }]);
+  assert.equal(ui.forkNotice(), undefined);
 });
 
 test('New chat skips Pi without a usable model and offers it after configuration', async (t) => {

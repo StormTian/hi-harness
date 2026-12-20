@@ -202,6 +202,20 @@ test(
       JSON.stringify(piRequests[0].messages).includes(marker),
       'real Pi received source transcript',
     );
+    const lastTurnId = original.messages.at(-1).nativeRunId;
+    assert.ok(lastTurnId);
+    const branch = await source.forkConversation(first.nativeId, { lastTurnId, toolNames: [] });
+    assert.notEqual(branch.nativeId, first.nativeId);
+    assert.equal(codexRequests.length, 3);
+    await source.closeSession(branch.id);
+    const reopened = await source.continueConversation(branch.nativeId, { toolNames: [] });
+    assert.equal((await source.run(reopened.id, 'Try another approach.')).status, 'completed');
+    const input = JSON.stringify(codexRequests[3].input);
+    assert.ok(input.includes(marker));
+    assert.ok(!input.includes('Continue the same release discussion.'));
+    assert.ok(!input.includes('Native reply 2'));
+    assert.deepEqual((await source.readConversation(first.nativeId)).messages, beforeFork.messages);
+
     const targetHistory = await target.readConversation(transferred.session.nativeId);
     assert.ok(
       targetHistory.messages.some((message) => message.text === 'Transferred context received.'),

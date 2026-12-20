@@ -24,6 +24,7 @@ export { WorkspaceError, formatReferenceContent } from './workspace.js';
 export {
   createHarness,
   harnessModelProtocols,
+  harnessSidechatForks,
   selectedHarnesses,
   type HarnessOptions,
 } from './built.js';

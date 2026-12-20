@@ -50,6 +50,9 @@ export interface ChatMessage {
   /** Identifies the submitting client's message while it is reconciled with the chat history. */
   clientMessageId?: string;
   role: 'user' | 'assistant';
+  canFork?: true;
+  /** Only the final inherited reply links to the immediate parent side chat. */
+  forkedFromConversationId?: string;
   text: string;
   attachments?: import('./chat-attachment.js').ChatAttachmentView[];
   references?: import('./session-reference.js').MessageReference[];

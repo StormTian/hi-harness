@@ -56,6 +56,18 @@ A new side chat initially uses the beginning of your first message as its title.
 
 Under **Settings → Models → Side chat title model**, you can pick a lightweight model. Leave the setting at its default to use the first turn’s model. If the opening harness cannot use the selected model or generation fails, the chat keeps its temporary title. In v1.2.0, Codex and Pi support background title generation. Other runtimes keep the temporary title. You can rename the chat at any time. A generated title never replaces a name you set.
 
+## Fork a side chat
+
+Right-click a side chat and select **Copy current chat** to copy the entire conversation. To start from an earlier point, hover over a reply and select **Fork from here** below it. Messages after that reply stay in the original chat.
+
+The new chat opens automatically with a numbered name such as “Website design (2)”. Use **…** next to the chat to rename it at any time. The **Continued from chat** divider marks the end of the inherited history. Select it to open the original chat.
+
+Each harness adapter declares the two actions separately. Codex currently supports both. Wait for the current reply to finish before copying a chat. The two chats share the workspace. Forking does not revert files, goals, scheduled tasks, or messages sent to other apps.
+
+When you copy a Codex chat, hi harness checks that the entire history matches what you see. If another client has added messages, the copy stops. To keep just the visible conversation, select **Fork from here** on the last matching reply. A reply fork checks the history only through the selected reply.
+
+If hi harness cannot confirm whether a branch was created, check your harness history. Retrying the same request will not create a second branch. Select **Start a new branch** only if you have checked the history and want to send a new request.
+
 ## Antigravity permissions
 
 In v1.2.0, the chat permission menu offers **Request approval** and **Full access**. The installed CLI enforces the rules in `~/.gemini/antigravity-cli/settings.json`. If you rely on these rules, use a recent CLI. Version 1.5.26 can ignore deny rules in ACP sessions.

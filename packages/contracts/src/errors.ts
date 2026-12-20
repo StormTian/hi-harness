@@ -11,6 +11,7 @@ export type ErrorCode =
   | 'model_switch_busy'
   | 'codex_thread_busy'
   | 'sidechat_running'
+  | 'sidechat_history_mismatch'
   | 'sidechat_model_required'
   | 'cursor_expired'
   | 'harness_cli_missing'

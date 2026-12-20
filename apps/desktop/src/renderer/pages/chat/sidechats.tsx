@@ -1,3 +1,6 @@
+import * as Popover from '@radix-ui/react-popover';
+import type { NavigationIntentGuard } from './conversation-search.js';
+import { useSidechatFork } from './sidechat-fork.js';
 import { FeedbackToast } from '../../ui/result-toast.js';
 import { useEffect, useRef, useState, type DragEvent, type ReactNode } from 'react';
 import { Input } from '@heroui/react/input';
@@ -119,6 +122,8 @@ export function SidechatRuntimePlaceholder({ onConfigure }: { onConfigure?: () =
 
 export function Sidechats({
   client,
+  scopeKey,
+  navigationGuard,
   visible,
   query,
   onQueryChange,
@@ -131,6 +136,8 @@ export function Sidechats({
   children,
 }: {
   client: Client;
+  scopeKey?: string;
+  navigationGuard?: NavigationIntentGuard;
   visible: boolean;
   query: string;
   onQueryChange(value: string): void;
@@ -165,6 +172,24 @@ export function Sidechats({
   >(undefined);
   const createVersion = useRef(0);
   const [edit, setEdit] = useState<Edit>();
+  const [menu, setMenu] = useState<{
+    session: SidechatSummary;
+    anchor: HTMLButtonElement;
+    point: DOMRect;
+  }>();
+  const fork = useSidechatFork(
+    client,
+    (chat) => {
+      onQueryChange('');
+      setShowArchived(false);
+      onOpen(chat);
+    },
+    scopeKey,
+    navigationGuard,
+  );
+  useEffect(() => {
+    if (!visible) setMenu(undefined);
+  }, [visible]);
   const [collapsed, setCollapsed] = useState(new Set<string>());
   const [showArchived, setShowArchived] = useState(false);
   const [workingOpen, setWorkingOpen] = useState(true);
@@ -380,6 +405,7 @@ export function Sidechats({
       // T3-style instant switch for already-read chats: show cached snapshot
       // immediately (0ms), then silently sync in background if messages changed.
       onOpen(cached);
+      const refreshIntent = navigationGuard?.advance();
       void client
         .get(id)
         .then((fresh) => {
@@ -392,6 +418,7 @@ export function Sidechats({
             changed &&
             mounted.current &&
             seq === openVersion.current &&
+            (refreshIntent === undefined || navigationGuard?.isCurrent(refreshIntent)) &&
             selected.current === id
           ) {
             onOpen(fresh);
@@ -400,16 +427,21 @@ export function Sidechats({
         .catch(() => {});
       return;
     }
+    const intent = navigationGuard?.advance();
+    const current = () =>
+      mounted.current &&
+      seq === openVersion.current &&
+      (intent === undefined || navigationGuard?.isCurrent(intent));
     setOpening(true);
     try {
       const chat = await client.get(id);
       snapshotCache.current.set(id, chat);
-      if (mounted.current && seq === openVersion.current) {
+      if (current()) {
         onOpen(chat);
         markSeen(id);
       }
     } catch {
-      if (mounted.current && seq === openVersion.current) {
+      if (current()) {
         setError({ kind: 'open', message: t('desktop.sidechats.openFailed') });
       }
     } finally {
@@ -668,7 +700,7 @@ export function Sidechats({
       for (const ancestor of folderAncestors(foldersById, session.folderId))
         visibleFolders.add(ancestor.id);
 
-  const canDrag = !creating && !edit && !moving && !moveUnconfirmed;
+  const canDrag = !fork.busy && !creating && !edit && !moving && !moveUnconfirmed;
   const createDisabled = !canDrag || Boolean(dragged);
 
   function finishDrag() {
@@ -904,6 +936,29 @@ export function Sidechats({
                 : sidechatDisplayTitle(session.title)
             }
             disabled={opening}
+            onContextMenu={(event) => {
+              if (session.external || !canDrag) return;
+              event.preventDefault();
+              const anchor = event.currentTarget;
+              const rect = anchor.getBoundingClientRect();
+              const point =
+                event.clientX || event.clientY
+                  ? new DOMRect(event.clientX, event.clientY)
+                  : new DOMRect(rect.left, rect.bottom);
+              setMenu({ session, anchor, point });
+            }}
+            onKeyDown={(event) => {
+              if (
+                session.external ||
+                !canDrag ||
+                !(event.key === 'ContextMenu' || (event.shiftKey && event.key === 'F10'))
+              )
+                return;
+              event.preventDefault();
+              const anchor = event.currentTarget;
+              const rect = anchor.getBoundingClientRect();
+              setMenu({ session, anchor, point: new DOMRect(rect.left, rect.bottom) });
+            }}
             onClick={() => void open(session.conversationId)}
           >
             {hasCodeMeta ? (
@@ -1181,7 +1236,7 @@ export function Sidechats({
             />
           </div>
         </div>
-        {(creating || moving) && (
+        {(creating || moving || fork.busy) && (
           <p role="status">
             <LoadingLabel>{t('desktop.sidechats.saving')}</LoadingLabel>
           </p>
@@ -1277,6 +1332,18 @@ export function Sidechats({
           </>
         )}
       </section>
+      {fork.feedback}
+      {menu && visible && (
+        <SidechatMenu
+          key={menu.session.conversationId}
+          session={menu.session}
+          point={menu.point}
+          anchor={menu.anchor}
+          close={() => setMenu(undefined)}
+          manage={() => setEdit({ kind: 'session', session: menu.session, anchor: menu.anchor })}
+          copy={() => void fork.create(menu.session.conversationId)}
+        />
+      )}
       {edit && (
         <SidechatEditor
           key={
@@ -1313,6 +1380,84 @@ export function Sidechats({
         />
       )}
     </>
+  );
+}
+
+function SidechatMenu({
+  session,
+  anchor,
+  point,
+  close,
+  manage,
+  copy,
+}: {
+  session: SidechatSummary;
+  anchor: HTMLButtonElement;
+  point: DOMRect;
+  close(): void;
+  manage(): void;
+  copy(): void;
+}) {
+  return (
+    <Popover.Root
+      open
+      onOpenChange={(open) => {
+        if (!open) close();
+      }}
+    >
+      <Popover.Anchor virtualRef={{ current: { getBoundingClientRect: () => point } }} />
+      <Popover.Portal>
+        <Popover.Content
+          role="menu"
+          className="sidechat-create-menu sidechat-context-menu"
+          aria-label={sidechatDisplayTitle(session.title)}
+          align="start"
+          collisionPadding={8}
+          onCloseAutoFocus={(event) => event.preventDefault()}
+          onEscapeKeyDown={(event) => {
+            event.stopPropagation();
+            anchor.focus({ preventScroll: true });
+          }}
+          onKeyDown={(event) => {
+            if (!['ArrowDown', 'ArrowUp', 'Home', 'End'].includes(event.key)) return;
+            event.preventDefault();
+            const buttons = Array.from(event.currentTarget.querySelectorAll('button'));
+            const last =
+              event.key === 'End' ||
+              (event.key.startsWith('Arrow') && document.activeElement === buttons[0]);
+            buttons.at(last ? -1 : 0)?.focus();
+          }}
+        >
+          <button
+            type="button"
+            role="menuitem"
+            onClick={() => {
+              close();
+              manage();
+            }}
+          >
+            <Icon name="edit" />
+            {t('desktop.sidechats.editChat')}
+          </button>
+          {session.canCopy && (
+            <>
+              <button
+                type="button"
+                role="menuitem"
+                onClick={() => {
+                  close();
+                  copy();
+                }}
+              >
+                <Icon name="copy" />
+                {t('desktop.chat.copyCurrent')}
+              </button>
+              <p>{t('desktop.chat.forkDescription')}</p>
+            </>
+          )}
+        </Popover.Content>
+      </Popover.Portal>
+    </Popover.Root>
   );
 }
 
