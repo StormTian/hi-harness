@@ -63,3 +63,39 @@ test('a pre-connection root reply is delivered once after restart and discovery 
   await h.sync();
   assert.equal(h.count(await h.records(), '改到周五'), 1);
 });
+
+test('shares the discovery budget across several large groups', async (t) => {
+  const h = await setupFeishuIm(t, { prefix: 'hh-feishu-multi-chat-' });
+  const at = Date.now();
+  await h.scenario({ rootPages: 25, at, extraGroups: 3 });
+  await delay(1100);
+  await h.resetCommands();
+  await h.sync();
+  const rootReads = (params) =>
+    params.filter(
+      (item) =>
+        item.container_id_type === 'chat' &&
+        !item.start_time &&
+        String(item.container_id).startsWith('oc_group'),
+    );
+  const first = rootReads(await h.historyParams());
+  assert.equal(first.length, 20, 'global discovery budget should cap total root reads');
+  const perChat = new Map();
+  for (const item of first) {
+    perChat.set(item.container_id, (perChat.get(item.container_id) ?? 0) + 1);
+  }
+  assert.equal(perChat.size, 4);
+  for (const [chat, count] of perChat) {
+    assert.ok(count > 0 && count <= 16, chat + ' root reads ' + count);
+  }
+  await h.resetCommands();
+  await h.sync();
+  const second = rootReads(await h.historyParams());
+  assert.equal(second.length, 20);
+  const firstByChat = new Map();
+  for (const item of second) {
+    if (!firstByChat.has(item.container_id)) firstByChat.set(item.container_id, item.page_token);
+  }
+  assert.equal(firstByChat.size, 4);
+  for (const token of firstByChat.values()) assert.equal(token, 'root-page-6');
+});

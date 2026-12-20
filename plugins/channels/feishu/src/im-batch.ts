@@ -6,6 +6,10 @@ import { z } from 'zod';
 import type { MessagePriority, PriorityEntry } from './priority.js';
 
 export const inaccessibleResource = Symbol('inaccessible Feishu resource');
+const recoverableReads = new WeakSet<object>();
+export function isRecoverableRead(error: unknown) {
+  return typeof error === 'object' && error !== null && recoverableReads.has(error);
+}
 
 const numbers = z.record(z.string(), z.number().finite());
 const labels = z.record(z.string(), z.string());
@@ -14,6 +18,7 @@ const threadTask = z.object({
   thread: z.string().min(1),
   token: z.string().optional(),
   refs: lines.default({}),
+  seen: numbers.default({}),
 });
 const discovery = z.object({
   since: z.number().finite(),
@@ -276,8 +281,10 @@ export async function openImBatches(
         (error.code === 'not_found' || error.code === 'insufficient_scope')
       )
         return inaccessibleResource;
-      if (!run.signal.aborted && error instanceof ChannelError && error.code === 'unavailable')
+      if (!run.signal.aborted && error instanceof ChannelError && error.code === 'unavailable') {
         await finish();
+        recoverableReads.add(error);
+      }
       throw error;
     },
     finish,

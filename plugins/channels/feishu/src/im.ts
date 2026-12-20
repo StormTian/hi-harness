@@ -2,7 +2,13 @@ import { ChannelError, type Event } from '@hi-harness/contracts';
 import type { ChannelWorkerContext } from '@hi-harness/plugin-sdk';
 import { z } from 'zod';
 import type { FeishuIdentity } from './cli.js';
-import { decisionPreview, inaccessibleResource, messageLane, openImBatches } from './im-batch.js';
+import {
+  decisionPreview,
+  inaccessibleResource,
+  isRecoverableRead,
+  messageLane,
+  openImBatches,
+} from './im-batch.js';
 
 const id = z.string().min(1);
 const chat = z.object({ chat_id: id, chat_mode: z.string(), name: z.string().default('') });
@@ -269,7 +275,12 @@ export async function collectIm(
   const retryAttempts = new Map<string, number>();
   type Recorded = Record<string, number>;
   type Outcome = 'progress' | 'paused' | 'complete' | 'restricted' | 'failed' | 'reset';
-  type ThreadTask = { thread: string; token?: string | undefined; refs: Record<string, string> };
+  type ThreadTask = {
+    thread: string;
+    token?: string | undefined;
+    refs: Record<string, string>;
+    seen: Record<string, number>;
+  };
   type ThreadStep = 'done' | 'next' | 'reset' | 'paused' | 'failed' | 'inaccessible';
   type PreparedMessage = {
     m: Message;
@@ -302,6 +313,10 @@ export async function collectIm(
     }
   }
 
+  function transientReadFailure(error: unknown) {
+    return isRecoverableRead(error) || error instanceof z.ZodError;
+  }
+
   function discoveryNext(
     data: z.infer<typeof page>,
     current?: string,
@@ -325,6 +340,8 @@ export async function collectIm(
       existing.until = Math.max(existing.until, until);
       delete existing.token;
       existing.refs = {};
+      for (const [id, at] of Object.entries(source?.seen ?? {}))
+        if (!Object.hasOwn(existing.seen, id)) existing.seen[id] = at;
       return;
     }
     list.push({
@@ -333,7 +350,7 @@ export async function collectIm(
       until,
       ...(source?.token ? { token: source.token } : {}),
       refs: source ? { ...source.refs } : {},
-      seen: {},
+      seen: source ? { ...source.seen } : {},
     });
   }
 
@@ -460,7 +477,7 @@ export async function collectIm(
         prepared.refLines[ref] = line;
         task.refs[ref] = line;
       } catch (error) {
-        if (run.signal.aborted) throw error;
+        if (run.signal.aborted || !transientReadFailure(error)) throw error;
         failed = true;
         break;
       }
@@ -517,7 +534,7 @@ export async function collectIm(
       if (response === inaccessibleResource) return 'inaccessible';
       data = historyPage.parse(response).data;
     } catch (error) {
-      if (run.signal.aborted) throw error;
+      if (run.signal.aborted || !transientReadFailure(error)) throw error;
       return 'failed';
     }
     recordPeople(data.items, room);
@@ -630,7 +647,7 @@ export async function collectIm(
       }
       retries.push(retries.shift()!);
       await batch.save();
-      if (result === 'inaccessible' || result === 'next') return 'progress';
+      if (result === 'inaccessible' || result === 'next' || result === 'failed') return 'progress';
       return result;
     }
     let state = discoveries[room.chat_id];
@@ -649,7 +666,7 @@ export async function collectIm(
         task,
         state.since,
         state.until,
-        [recorded],
+        [task.seen, recorded],
         budget,
       );
       if (result === 'done') {
@@ -657,7 +674,7 @@ export async function collectIm(
         await batch.save();
         return 'progress';
       }
-      if (result === 'inaccessible') {
+      if (result === 'inaccessible' || result === 'failed') {
         state.threads.shift();
         queueThreadRetry(room.chat_id, task.thread, state.since, state.until, task);
         retryAttempts.set(room.chat_id, 1);
@@ -690,7 +707,7 @@ export async function collectIm(
         }
         data = historyPage.parse(response).data;
       } catch (error) {
-        if (run.signal.aborted) throw error;
+        if (run.signal.aborted || !transientReadFailure(error)) throw error;
         // Keep the saved page token; transient failures retry this page later.
         return 'failed';
       }
@@ -699,7 +716,7 @@ export async function collectIm(
       for (const m of data.items)
         if (m.thread_id && !known.has(m.thread_id)) {
           known.add(m.thread_id);
-          state.threads.push({ thread: m.thread_id, refs: {} });
+          state.threads.push({ thread: m.thread_id, refs: {}, seen: {} });
         }
       const pageNext = discoveryNext(data, state.rootToken);
       if (pageNext.reset) {

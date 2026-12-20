@@ -106,22 +106,22 @@ if (service === 'whoami') {
   if (scenario.dropReceipt) process.exit(1);
   ok({ message_id: service === 'im' ? 'om_release' : 'sent1' });
 } else if (service === 'im' && action === '+chat-list') {
-  ok({
-    chats: scenario.rootPages
-      ? [
-          { chat_id: 'oc_group', chat_mode: 'group', name: '测试项目组' },
-          ...(scenario.smallChat
-            ? [{ chat_id: 'oc_small', chat_mode: 'group', name: '小群' }]
-            : []),
-        ]
-      : [
-          { chat_id: 'oc_handoff', chat_mode: 'group', name: '交接群' },
-          { chat_id: 'oc_noise', chat_mode: 'group', name: '静默群' },
-          { chat_id: 'oc_alert', chat_mode: 'group', name: '发布群' },
-          { chat_id: 'oc_group', chat_mode: 'group', name: '测试项目组' },
-        ],
-    has_more: false,
-  });
+  if (scenario.rootPages) {
+    const chats = [{ chat_id: 'oc_group', chat_mode: 'group', name: '测试项目组' }];
+    for (let i = 2; i <= 1 + (scenario.extraGroups ?? 0); i++)
+      chats.push({ chat_id: 'oc_group_' + i, chat_mode: 'group', name: '项目组' + i });
+    if (scenario.smallChat) chats.push({ chat_id: 'oc_small', chat_mode: 'group', name: '小群' });
+    ok({ chats, has_more: false });
+  } else
+    ok({
+      chats: [
+        { chat_id: 'oc_handoff', chat_mode: 'group', name: '交接群' },
+        { chat_id: 'oc_noise', chat_mode: 'group', name: '静默群' },
+        { chat_id: 'oc_alert', chat_mode: 'group', name: '发布群' },
+        { chat_id: 'oc_group', chat_mode: 'group', name: '测试项目组' },
+      ],
+      has_more: false,
+    });
 } else if (path === '/open-apis/im/v1/messages') {
   const params = JSON.parse(flag('--params'));
   if (params.with_sender_name !== true) throw Error('sender names absent');
@@ -133,7 +133,10 @@ if (service === 'whoami') {
     sender: { id: 'ou_peer', sender_name: '王芳' },
     body: { content: '{"text":"原定周四交付"}' },
   };
-  if (params.container_id_type === 'chat' && params.container_id !== 'oc_group') {
+  const isBigGroup =
+    params.container_id_type === 'chat' &&
+    (params.container_id === 'oc_group' || /^oc_group_\d+$/.test(params.container_id));
+  if (params.container_id_type === 'chat' && !isBigGroup) {
     const chatMessages = {
       oc_handoff: scenario.handoffTailAt
         ? [['om_handoff_3', '最后核对签收']]
@@ -172,21 +175,30 @@ if (service === 'whoami') {
   } else if (params.container_id_type === 'chat') {
     if (scenario.rootPages) {
       if (params.start_time) {
-        ok({
-          items: scenario.at
-            ? [
-                {
-                  message_id: 'om_latest',
-                  msg_type: 'text',
-                  create_time: String(scenario.at),
-                  sender: { id: 'ou_peer', sender_name: '王芳' },
-                  body: { content: JSON.stringify({ text: '增量消息 @_user_1' }) },
-                  mentions: [{ id: { open_id: 'ou_self' }, key: '@_user_1', name: '小李' }],
-                },
-              ]
-            : [],
-          has_more: false,
-        });
+        const items = scenario.at
+          ? [
+              {
+                message_id:
+                  params.container_id === 'oc_group'
+                    ? 'om_latest'
+                    : 'om_latest_' + params.container_id,
+                msg_type: 'text',
+                create_time: String(scenario.at),
+                sender: { id: 'ou_peer', sender_name: '王芳' },
+                body: { content: JSON.stringify({ text: '增量消息 @_user_1' }) },
+                mentions: [{ id: { open_id: 'ou_self' }, key: '@_user_1', name: '小李' }],
+              },
+            ]
+          : [];
+        if (scenario.newChatAt)
+          items.push({
+            message_id: 'om_chat_new',
+            msg_type: 'text',
+            create_time: String(scenario.newChatAt),
+            sender: { id: 'ou_peer', sender_name: '王芳' },
+            body: { content: JSON.stringify({ text: scenario.newChatText ?? '普通新消息' }) },
+          });
+        ok({ items, has_more: false });
       } else {
         const total = scenario.rootPages;
         const index = params.page_token
@@ -194,8 +206,31 @@ if (service === 'whoami') {
           : 1;
         if (!Number.isInteger(index) || index < 1 || index > total)
           throw Error('unexpected root page token');
+        if (scenario.rootUnauthorized) fail('authentication', 'user_unauthorized');
+        if (scenario.rootUnavailable) fail('api', 'unavailable');
         if (scenario.failRootAt === index) fail('api', 'unavailable');
         if (index === total) {
+          const rootOld =
+            params.container_id === 'oc_group'
+              ? old
+              : {
+                  message_id: 'om_parent_' + params.container_id,
+                  msg_type: 'text',
+                  create_time: '1000',
+                  sender: { id: 'ou_peer', sender_name: '王芳' },
+                  body: old.body,
+                };
+          const second =
+            scenario.secondThread && params.container_id === 'oc_group'
+              ? {
+                  message_id: 'om_second_parent',
+                  msg_type: 'text',
+                  create_time: '1000',
+                  thread_id: 'omt_second',
+                  sender: { id: 'ou_peer', sender_name: '王芳' },
+                  body: { content: JSON.stringify({ text: '第二个旧话题' }) },
+                }
+              : undefined;
           const locked = scenario.lockedThread
             ? {
                 message_id: 'om_locked_parent',
@@ -206,7 +241,10 @@ if (service === 'whoami') {
                 body: { content: JSON.stringify({ text: '锁定的旧话题' }) },
               }
             : undefined;
-          ok({ items: locked ? [old, locked] : [old], has_more: false });
+          ok({
+            items: [rootOld, ...(second ? [second] : []), ...(locked ? [locked] : [])],
+            has_more: false,
+          });
         } else
           ok({
             items: [
@@ -246,12 +284,31 @@ if (service === 'whoami') {
       ok({ items: rows, has_more: false });
     }
   } else if (scenario.rootPages) {
+    if (scenario.threadUnavailable === params.container_id) fail('api', 'unavailable');
     if (scenario.threadInaccessible === params.container_id)
       fail('authorization', 'permission_denied');
     if (scenario.lockedThread && params.container_id === 'omt_locked')
       fail('authorization', 'permission_denied');
     if (params.container_id === 'omt_locked') {
       ok({ items: [], has_more: false });
+    } else if (params.container_id === 'omt_second') {
+      ok({
+        items: scenario.at
+          ? [
+              {
+                message_id: 'om_second_reply',
+                msg_type: 'text',
+                create_time: String(scenario.at),
+                thread_id: 'omt_second',
+                parent_id: 'om_parent',
+                sender: { id: 'ou_peer', sender_name: '王芳' },
+                body: { content: JSON.stringify({ text: '第二话题回复 @_user_1' }) },
+                mentions: [{ id: { open_id: 'ou_self' }, key: '@_user_1', name: '小李' }],
+              },
+            ]
+          : [],
+        has_more: false,
+      });
     } else if (scenario.manyRefs) {
       const total = scenario.manyRefs;
       ok({
@@ -276,6 +333,7 @@ if (service === 'whoami') {
         : 1;
       if (!Number.isInteger(index) || index < 1 || index > total)
         throw Error('unexpected thread page token');
+      if (scenario.failThreadPageAt === index) fail('api', 'unavailable');
       const reply = {
         ...old,
         message_id: 'om_retry_' + index,

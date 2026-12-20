@@ -145,7 +145,6 @@ async function quotedPage(t, total) {
       );
     });
     assert.ok(discovery.length <= 16, 'per-chat discovery requests ' + discovery.length);
-    assert.ok(discovery.length <= 20, 'global discovery requests ' + discovery.length);
     if (h.count(await h.records(), '引用回复 ') === total) break;
   }
   let events = await h.records();
@@ -168,4 +167,107 @@ test('continues a 19-reference page alongside a locked topic', async (t) => {
   const first = events.find((event) => String(event.body).includes('引用回复 1'));
   assert.ok(first);
   assert.match(String(first.context), /原消息 1/);
+});
+
+function deliveredIds(events) {
+  return events.flatMap((event) => {
+    const messages = event.client?.detail?.source_conversation?.messages;
+    return Array.isArray(messages) ? messages.map((item) => item.id) : [];
+  });
+}
+
+test('keeps partially delivered thread messages deduplicated after recovery', async (t) => {
+  const h = await setupFeishuIm(t, { prefix: 'hh-feishu-recovery-' });
+  const at = Date.now();
+  await h.scenario({ rootPages: 1, at, manyRefs: 16 });
+  await delay(2500);
+  await h.sync();
+  let events = await h.records();
+  assert.equal(deliveredIds(events).filter((id) => String(id).startsWith('om_many_')).length, 14);
+  await h.resetCommands();
+  await h.scenario({ rootPages: 1, at, manyRefs: 16, threadInaccessible: 'omt_topic' });
+  await h.sync();
+  events = await h.records();
+  assert.equal(deliveredIds(events).filter((id) => String(id).startsWith('om_many_')).length, 14);
+  await h.scenario({
+    rootPages: 1,
+    at,
+    manyRefs: 16,
+    newChatAt: Date.now(),
+    newChatText: '普通新消息',
+  });
+  await delay(1100);
+  await h.resetCommands();
+  await h.sync();
+  events = await h.records();
+  const replies = deliveredIds(events).filter((id) => String(id).startsWith('om_many_'));
+  assert.equal(replies.length, 16);
+  assert.equal(new Set(replies).size, 16);
+  assert.equal(deliveredIds(events).filter((id) => id === 'om_chat_new').length, 1);
+  await h.sync();
+  events = await h.records();
+  assert.equal(deliveredIds(events).filter((id) => String(id).startsWith('om_many_')).length, 16);
+});
+
+test('isolates a thread whose reads keep failing from other discovery topics', async (t) => {
+  const h = await setupFeishuIm(t, { prefix: 'hh-feishu-recovery-' });
+  const at = Date.now();
+  await h.scenario({
+    rootPages: 1,
+    at,
+    secondThread: true,
+    threadUnavailable: 'omt_topic',
+  });
+  await delay(1100);
+  for (let i = 0; i < 3; i++) await h.sync();
+  assert.equal(h.count(await h.records(), '第二话题回复'), 1);
+});
+
+test('isolates a thread whose later page keeps failing from other topics', async (t) => {
+  const h = await setupFeishuIm(t, { prefix: 'hh-feishu-recovery-' });
+  const at = Date.now();
+  await h.scenario({
+    rootPages: 1,
+    at,
+    secondThread: true,
+    threadPages: 2,
+    failThreadPageAt: 2,
+  });
+  await delay(1100);
+  for (let i = 0; i < 3; i++) await h.sync();
+  const events = await h.records();
+  assert.equal(h.count(events, '重试第1页'), 1);
+  assert.equal(h.count(events, '第二话题回复'), 1);
+});
+
+test('propagates an authorization failure from historical reads', async (t) => {
+  const h = await setupFeishuIm(t, { prefix: 'hh-feishu-recovery-' });
+  await h.scenario({ rootPages: 1, at: Date.now(), rootUnauthorized: true });
+  await delay(1100);
+  await assert.rejects(h.sync(), /unauthorized/);
+});
+
+test('propagates a publication failure triggered during a historical read', async (t) => {
+  let failPublish = false;
+  const h = await setupFeishuIm(t, {
+    prefix: 'hh-feishu-recovery-',
+    ingestBatch: (context, values, publish) => {
+      if (failPublish && values.some((event) => String(event.body).includes('普通新消息'))) {
+        failPublish = false;
+        throw new Error('simulated publish failure');
+      }
+      return publish(context, values);
+    },
+  });
+  const at = Date.now();
+  await h.scenario({
+    rootPages: 1,
+    at,
+    newChatAt: at + 1,
+    newChatText: '普通新消息',
+    rootUnavailable: true,
+  });
+  await delay(1100);
+  failPublish = true;
+  await assert.rejects(h.sync(), /simulated publish failure/);
 });

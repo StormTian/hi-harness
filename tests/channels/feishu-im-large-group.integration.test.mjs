@@ -12,6 +12,7 @@ test('large Feishu group incremental sync is not blocked by old root history', a
   const firstParams = await h.historyParams();
   const firstRoots = h.rootPageReads(firstParams);
   assert.ok(firstRoots.length > 0);
+  assert.ok(firstRoots.length <= 16, 'one group should stay within its discovery budget');
   assert.ok(firstRoots.length < 25, 'first sync must not scan all historical root pages');
   assert.ok(
     firstParams.some(
