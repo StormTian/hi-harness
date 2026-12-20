@@ -107,6 +107,14 @@ export async function setupFeishuIm(t, options = {}) {
       (tx) => tx.delete('channel_checkpoints', JSON.stringify([owner.principalId, 'feishu', 'im'])),
       { stream: 'events' },
     );
+  const checkpoint = async () =>
+    (
+      await storage.transaction(
+        owner,
+        (tx) => tx.get('channel_checkpoints', JSON.stringify([owner.principalId, 'feishu', 'im'])),
+        { stream: 'events' },
+      )
+    )?.value.checkpoint;
   await scenario({});
   await connect();
   if (options.baseline !== false) {
@@ -126,5 +134,6 @@ export async function setupFeishuIm(t, options = {}) {
     count,
     resetCommands,
     clearCheckpoint,
+    checkpoint,
   };
 }

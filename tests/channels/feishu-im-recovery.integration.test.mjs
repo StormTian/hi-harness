@@ -216,9 +216,11 @@ test('does not redeliver a reply already collected incrementally during topic re
     rootPages: 1,
     at,
     newChatAt: at,
-    newChatId: 'om_new',
+    newChatId: 'om_thread_root',
+    newChatThreadId: 'omt_topic',
     newChatMention: true,
     threadInaccessible: 'omt_topic',
+    threadInaccessibleAfter: 1,
   });
   await delay(2100);
   await h.sync();
@@ -236,6 +238,120 @@ test('does not redeliver a reply already collected incrementally during topic re
   events = await h.records();
   assert.equal(deliveredIds(events).filter((id) => id === 'om_new').length, 1);
   assert.equal(deliveredIds(events).filter((id) => id === 'om_chat_new').length, 1);
+});
+
+test('keeps non-contiguous retry windows separate after a successful scan', async (t) => {
+  const h = await setupFeishuIm(t, { prefix: 'hh-feishu-recovery-' });
+  const at1 = Date.now();
+  await h.scenario({
+    rootPages: 1,
+    at: at1,
+    secondThread: true,
+    unavailableThreads: ['omt_topic', 'omt_second'],
+  });
+  await h.sync();
+  const at2 = Date.now();
+  await h.scenario({ rootPages: 1, at: at2, secondThread: true });
+  await delay(2500);
+  await h.sync();
+  let events = await h.records();
+  assert.equal(deliveredIds(events).filter((id) => id === 'om_second_reply').length, 1);
+  await h.scenario({
+    rootPages: 1,
+    at: at2,
+    secondThread: true,
+    unavailableThreads: ['omt_second'],
+  });
+  await h.sync();
+  const next = Date.now();
+  await h.scenario({
+    rootPages: 1,
+    at: at2,
+    secondThread: true,
+    newChatAt: next,
+    newChatText: '普通新消息',
+  });
+  await delay(1100);
+  await h.sync();
+  events = await h.records();
+  assert.equal(deliveredIds(events).filter((id) => id === 'om_second_reply').length, 1);
+  assert.equal(deliveredIds(events).filter((id) => id === 'om_chat_new').length, 1);
+});
+
+test('isolates a historical thread whose page tokens loop from other discovery topics', async (t) => {
+  const h = await setupFeishuIm(t, { prefix: 'hh-feishu-recovery-' });
+  const at = Date.now();
+  await h.scenario({
+    rootPages: 1,
+    at,
+    secondThread: true,
+    threadLoop: ['loop-a', 'loop-b'],
+  });
+  await delay(1100);
+  for (let i = 0; i < 3; i++) await h.sync();
+  assert.equal(h.count(await h.records(), '第二话题回复'), 1);
+});
+
+test('keeps incremental pagination loops from blocking other chats', async (t) => {
+  const h = await setupFeishuIm(t, { prefix: 'hh-feishu-recovery-' });
+  const at = Date.now();
+  await h.scenario({
+    rootPages: 1,
+    at,
+    smallChat: true,
+    incrementalLoop: ['inc-a', 'inc-b'],
+  });
+  await delay(1100);
+  await h.sync();
+  assert.equal(h.count(await h.records(), '小群新消息'), 1);
+  const next = Date.now();
+  await h.scenario({
+    rootPages: 1,
+    at,
+    smallChat: true,
+    newChatAt: next,
+    newChatText: '循环恢复后的消息',
+    newChatMention: true,
+  });
+  await delay(1100);
+  await h.sync();
+  assert.equal(h.count(await h.records(), '循环恢复后的消息'), 1);
+});
+
+test('keeps unrelated group messages out of retry dedup maps', async (t) => {
+  const h = await setupFeishuIm(t, { prefix: 'hh-feishu-recovery-' });
+  const at = Date.now();
+  await h.scenario({
+    rootPages: 1,
+    at,
+    secondThread: true,
+    unavailableThreads: ['omt_topic', 'omt_second'],
+  });
+  await delay(1100);
+  await h.sync();
+  const next = Date.now();
+  await h.scenario({
+    rootPages: 1,
+    at,
+    secondThread: true,
+    newChatAt: next,
+    newChatText: '无关普通消息',
+    unavailableThreads: ['omt_topic', 'omt_second'],
+  });
+  await delay(1100);
+  await h.sync();
+  const checkpoint = await h.checkpoint();
+  const retries = Object.values(checkpoint.threadRetries).flat();
+  assert.ok(retries.length >= 2);
+  assert.equal(
+    retries.reduce((total, entry) => total + Object.keys(entry.seen).length, 0),
+    0,
+  );
+  const seenIds = Object.values(checkpoint.topicSeen).flatMap((topics) =>
+    Object.values(topics).flatMap((map) => Object.keys(map)),
+  );
+  assert.ok(!seenIds.includes('om_chat_new'));
+  assert.ok(!seenIds.includes('om_latest'));
 });
 
 test('isolates a thread whose page token keeps repeating from other discovery topics', async (t) => {

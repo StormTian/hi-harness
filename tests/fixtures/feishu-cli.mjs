@@ -175,33 +175,47 @@ if (service === 'whoami') {
   } else if (params.container_id_type === 'chat') {
     if (scenario.rootPages) {
       if (params.start_time) {
-        const items = scenario.at
-          ? [
-              {
-                message_id:
-                  params.container_id === 'oc_group'
-                    ? 'om_latest'
-                    : 'om_latest_' + params.container_id,
-                msg_type: 'text',
-                create_time: String(scenario.at),
-                sender: { id: 'ou_peer', sender_name: '王芳' },
-                body: { content: JSON.stringify({ text: '增量消息 @_user_1' }) },
-                mentions: [{ id: { open_id: 'ou_self' }, key: '@_user_1', name: '小李' }],
-              },
-            ]
-          : [];
-        if (scenario.newChatAt)
-          items.push({
-            message_id: scenario.newChatId ?? 'om_chat_new',
-            msg_type: 'text',
-            create_time: String(scenario.newChatAt),
-            sender: { id: 'ou_peer', sender_name: '王芳' },
-            body: { content: JSON.stringify({ text: scenario.newChatText ?? '普通新消息' }) },
-            ...(scenario.newChatMention
-              ? { mentions: [{ id: { open_id: 'ou_self' }, key: '@_user_1', name: '小李' }] }
-              : {}),
-          });
-        ok({ items, has_more: false });
+        if (scenario.incrementalLoop) {
+          const loop = scenario.incrementalLoop;
+          const current = params.page_token ? String(params.page_token) : undefined;
+          let nextToken;
+          if (!current) nextToken = loop[0];
+          else {
+            const position = loop.indexOf(current);
+            if (position < 0) throw Error('unexpected incremental loop token');
+            nextToken = loop[(position + 1) % loop.length];
+          }
+          ok({ items: [], has_more: true, page_token: nextToken });
+        } else {
+          const items = scenario.at
+            ? [
+                {
+                  message_id:
+                    params.container_id === 'oc_group'
+                      ? 'om_latest'
+                      : 'om_latest_' + params.container_id,
+                  msg_type: 'text',
+                  create_time: String(scenario.at),
+                  sender: { id: 'ou_peer', sender_name: '王芳' },
+                  body: { content: JSON.stringify({ text: '增量消息 @_user_1' }) },
+                  mentions: [{ id: { open_id: 'ou_self' }, key: '@_user_1', name: '小李' }],
+                },
+              ]
+            : [];
+          if (scenario.newChatAt)
+            items.push({
+              message_id: scenario.newChatId ?? 'om_chat_new',
+              msg_type: 'text',
+              create_time: String(scenario.newChatAt),
+              thread_id: scenario.newChatThreadId,
+              sender: { id: 'ou_peer', sender_name: '王芳' },
+              body: { content: JSON.stringify({ text: scenario.newChatText ?? '普通新消息' }) },
+              ...(scenario.newChatMention
+                ? { mentions: [{ id: { open_id: 'ou_self' }, key: '@_user_1', name: '小李' }] }
+                : {}),
+            });
+          ok({ items, has_more: false });
+        }
       } else {
         const total = scenario.rootPages;
         const index = params.page_token
@@ -287,13 +301,37 @@ if (service === 'whoami') {
       ok({ items: rows, has_more: false });
     }
   } else if (scenario.rootPages) {
-    if (scenario.threadUnavailable === params.container_id) fail('api', 'unavailable');
-    if (scenario.threadInaccessible === params.container_id)
-      fail('authorization', 'permission_denied');
+    if (
+      scenario.threadUnavailable === params.container_id ||
+      scenario.unavailableThreads?.includes(params.container_id)
+    )
+      fail('api', 'unavailable');
+    if (scenario.threadInaccessible === params.container_id) {
+      if (scenario.threadInaccessibleAfter) {
+        const file = new URL('./counters.json', import.meta.url);
+        const counters = existsSync(file) ? JSON.parse(readFileSync(file, 'utf8')) : {};
+        const key = 'inaccessible:' + params.container_id;
+        counters[key] = (counters[key] ?? 0) + 1;
+        writeFileSync(file, JSON.stringify(counters));
+        if (counters[key] > scenario.threadInaccessibleAfter)
+          fail('authorization', 'permission_denied');
+      } else fail('authorization', 'permission_denied');
+    }
     if (scenario.lockedThread && params.container_id === 'omt_locked')
       fail('authorization', 'permission_denied');
     if (params.container_id === 'omt_locked') {
       ok({ items: [], has_more: false });
+    } else if (params.container_id === 'omt_topic' && scenario.threadLoop) {
+      const loop = scenario.threadLoop.map(String);
+      const current = params.page_token ? String(params.page_token) : undefined;
+      let nextToken;
+      if (!current) nextToken = loop[0];
+      else {
+        const position = loop.indexOf(current);
+        if (position < 0) throw Error('unexpected thread loop token');
+        nextToken = loop[(position + 1) % loop.length];
+      }
+      ok({ items: [], has_more: true, page_token: nextToken });
     } else if (params.container_id === 'omt_second') {
       ok({
         items: scenario.at

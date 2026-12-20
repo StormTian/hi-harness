@@ -17,6 +17,7 @@ const lines = z.record(z.string(), z.string());
 const threadTask = z.object({
   thread: z.string().min(1),
   token: z.string().optional(),
+  visited: z.array(z.string()).default([]),
   refs: lines.default({}),
   seen: numbers.default({}),
 });
@@ -24,6 +25,7 @@ const discovery = z.object({
   since: z.number().finite(),
   until: z.number().finite(),
   rootToken: z.string().optional(),
+  rootVisited: z.array(z.string()).default([]),
   rootDone: z.boolean().default(false),
   threads: z.array(threadTask).default([]),
 });
@@ -32,6 +34,7 @@ const threadRetry = z.object({
   since: z.number().finite(),
   until: z.number().finite(),
   token: z.string().optional(),
+  visited: z.array(z.string()).default([]),
   refs: lines.default({}),
   seen: numbers.default({}),
 });
@@ -47,6 +50,7 @@ const checkpointSchema = z
     threadRetries: z.record(z.string(), z.array(threadRetry)).default({}),
     discoveryTurn: z.number().int().nonnegative().default(0),
     seen: z.record(z.string(), numbers).optional(),
+    topicSeen: z.record(z.string(), z.record(z.string(), numbers).default({})).default({}),
     buffers: z
       .record(z.string(), z.object({ deadline: z.number(), events: z.array(EventSchema) }))
       .default({}),

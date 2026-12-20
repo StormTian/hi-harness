@@ -278,6 +278,7 @@ export async function collectIm(
   type ThreadTask = {
     thread: string;
     token?: string | undefined;
+    visited: string[];
     refs: Record<string, string>;
     seen: Record<string, number>;
   };
@@ -291,6 +292,7 @@ export async function collectIm(
   type PreparedPage = {
     accepted: PreparedMessage[];
     mutedIds: Recorded;
+    topics: Record<string, string>;
     refLines: Record<string, string>;
     references: string[];
     collectedAt: number;
@@ -317,13 +319,35 @@ export async function collectIm(
     return isRecoverableRead(error) || error instanceof z.ZodError;
   }
 
+  const TOKEN_VISIT_LIMIT = 32;
+  function rememberVisited(visited: string[], token?: string) {
+    if (!token || visited.includes(token)) return;
+    visited.push(token);
+    if (visited.length > TOKEN_VISIT_LIMIT) visited.shift();
+  }
+
   function discoveryNext(
     data: z.infer<typeof page>,
-    current?: string,
+    current: string | undefined,
+    visited: string[],
   ): { token?: string; reset?: boolean } {
     if (!data.has_more) return {};
-    if (!data.page_token || data.page_token === current) return { reset: true };
+    if (!data.page_token || data.page_token === current || visited.includes(data.page_token))
+      return { reset: true };
     return { token: data.page_token };
+  }
+
+  function topicSeen(chatId: string, thread: string) {
+    const topics = (checkpoint.topicSeen[chatId] ??= {});
+    return (topics[thread] ??= {});
+  }
+
+  function recordTopicSeen(chatId: string, pageIds: Recorded, topics: Record<string, string>) {
+    for (const [id, at] of Object.entries(pageIds)) {
+      const thread = topics[id];
+      if (!thread) continue;
+      topicSeen(chatId, thread)[id] = at;
+    }
   }
 
   function retainWindowSeen(target: Recorded, source: Recorded, since: number, until: number) {
@@ -337,29 +361,33 @@ export async function collectIm(
     since: number,
     until: number,
     source: ThreadTask | undefined,
-    recorded: Recorded,
   ) {
     const list = (threadRetries[chatId] ??= []);
-    const existing = list.find((item) => item.thread === thread);
+    const topics = checkpoint.topicSeen[chatId]?.[thread] ?? {};
+    // Only merge overlapping windows. A separate window across a gap that was
+    // already scanned successfully must not widen the retry range over it.
+    const existing = list.find(
+      (item) => item.thread === thread && since <= item.until && until >= item.since,
+    );
     if (existing) {
       existing.since = Math.min(existing.since, since);
       existing.until = Math.max(existing.until, until);
       delete existing.token;
+      existing.visited = [];
       existing.refs = {};
       for (const [id, at] of Object.entries(source?.seen ?? {}))
         if (!Object.hasOwn(existing.seen, id)) existing.seen[id] = at;
-      // Keep ids delivered by incremental collection or an earlier window so a
-      // retry never re-emits messages after the group seen map is trimmed.
-      retainWindowSeen(existing.seen, recorded, existing.since, existing.until);
+      retainWindowSeen(existing.seen, topics, existing.since, existing.until);
       return;
     }
     const seen = source ? { ...source.seen } : {};
-    retainWindowSeen(seen, recorded, since, until);
+    retainWindowSeen(seen, topics, since, until);
     list.push({
       thread,
       since,
       until,
       ...(source?.token ? { token: source.token } : {}),
+      visited: source ? [...source.visited] : [],
       refs: source ? { ...source.refs } : {},
       seen,
     });
@@ -376,6 +404,7 @@ export async function collectIm(
     since: number,
     upper: number,
     cached: Record<string, string>,
+    defaultThread?: string,
   ): Promise<PreparedPage | undefined> {
     const current = items
       .filter((m) => {
@@ -397,12 +426,15 @@ export async function collectIm(
     const display = new Map(items.map((m) => [m.message_id, m]));
     const accepted: PreparedMessage[] = [];
     const mutedIds: Recorded = {};
+    const topics: Record<string, string> = {};
     const refLines: Record<string, string> = {};
     const references = new Set<string>();
     const visited = new Set<string>();
     for (const m of current) {
       if (visited.has(m.message_id)) continue;
       visited.add(m.message_id);
+      const thread = m.thread_id ?? defaultThread;
+      if (thread) topics[m.message_id] = thread;
       const mentions = new Set((m.mentions ?? []).map((item) => item.id));
       const content = messageText(m, mentions);
       const mentioned = [...mentions];
@@ -432,6 +464,7 @@ export async function collectIm(
     return {
       accepted,
       mutedIds,
+      topics,
       refLines,
       references: [...references],
       collectedAt,
@@ -467,6 +500,7 @@ export async function collectIm(
         item.mentioned,
       );
     });
+    recordTopicSeen(room.chat_id, pageIds, prepared.topics);
     await batch.accept(room.chat_id, events, pageIds, prepared.collectedAt, [recorded]);
   }
 
@@ -510,8 +544,10 @@ export async function collectIm(
         item.mentioned,
       );
     });
-    if (events.length || Object.keys(pageIds).length)
+    if (events.length || Object.keys(pageIds).length) {
+      recordTopicSeen(room.chat_id, pageIds, prepared.topics);
       await batch.accept(room.chat_id, events, pageIds, prepared.collectedAt, recorded);
+    }
     if (pending > 0) return failed ? 'failed' : 'paused';
     return 'complete';
   }
@@ -529,6 +565,7 @@ export async function collectIm(
     // Keep one request for a possible quote lookup after reading the page.
     if (budget.global.remaining < 2 || budget.chat.remaining < 2) return 'paused';
     spend(budget);
+    rememberVisited(task.visited, task.token);
     let data: z.infer<typeof historyPage>['data'];
     try {
       const response = await read(
@@ -550,14 +587,23 @@ export async function collectIm(
     }
     recordPeople(data.items, room);
     const stopped = data.items.some((m) => Number(m.create_time) < since);
-    const pageNext = stopped ? {} : discoveryNext(data, task.token);
-    const prepared = await preparePage(room, recorded, data.items, since, until, task.refs);
+    const pageNext = stopped ? {} : discoveryNext(data, task.token, task.visited);
+    const prepared = await preparePage(
+      room,
+      recorded,
+      data.items,
+      since,
+      until,
+      task.refs,
+      task.thread,
+    );
     if (prepared) {
       const delivered = await deliverDiscovery(room, prepared, task, recorded, budget);
       if (delivered !== 'complete') return delivered;
     }
     if (pageNext.reset) {
       delete task.token;
+      task.visited = [];
       task.refs = {};
       return 'reset';
     }
@@ -582,7 +628,9 @@ export async function collectIm(
     threads?: Set<string>,
   ) {
     let token: string | undefined;
+    const visited: string[] = [];
     do {
+      rememberVisited(visited, token);
       const params = {
         container_id_type: kind,
         container_id: container,
@@ -602,11 +650,21 @@ export async function collectIm(
       const { data } = historyPage.parse(response);
       if (threads) for (const m of data.items) if (m.thread_id) threads.add(m.thread_id);
       recordPeople(data.items, room);
-      const prepared = await preparePage(room, [recorded], data.items, since, until, {});
+      const prepared = await preparePage(
+        room,
+        [recorded],
+        data.items,
+        since,
+        until,
+        {},
+        kind === 'thread' ? container : undefined,
+      );
       if (prepared) await deliverIncremental(room, prepared, recorded);
       // Thread lists don't accept time bounds. Descending pages have no new replies past this point.
       if (kind === 'thread' && data.items.some((m) => Number(m.create_time) < since)) break;
-      token = next(data, token);
+      const pageNext = discoveryNext(data, token, visited);
+      if (pageNext.reset) return false;
+      token = pageNext.token;
     } while (token);
     return true;
   }
@@ -622,9 +680,10 @@ export async function collectIm(
       if (!(await scanIncremental(room, recorded, 'thread', thread, since))) return false;
     cursors[room.chat_id] = until;
     // Retried threads keep their own seen map so a failed topic cannot hold
-    // this map. Copy incremental deliveries into it before trimming the group map.
+    // this map. Copy topic deliveries into it before trimming the shared maps.
+    const topicMaps = checkpoint.topicSeen[room.chat_id] ?? {};
     for (const entry of threadRetries[room.chat_id] ?? [])
-      retainWindowSeen(entry.seen, recorded, entry.since, entry.until);
+      retainWindowSeen(entry.seen, topicMaps[entry.thread] ?? {}, entry.since, entry.until);
     // Keep seen ids for every range that may be read again: the incremental
     // overlap, the next discovery overlap and in-flight discovery.
     const bounds = [until - 1000];
@@ -635,6 +694,11 @@ export async function collectIm(
     }
     const retainFrom = bounds.reduce((a, b) => Math.min(a, b));
     for (const [id, at] of Object.entries(recorded)) if (at < retainFrom) delete recorded[id];
+    for (const [thread, map] of Object.entries(topicMaps)) {
+      for (const [id, at] of Object.entries(map)) if (at < retainFrom) delete map[id];
+      if (!Object.keys(map).length) delete topicMaps[thread];
+    }
+    if (!Object.keys(topicMaps).length) delete checkpoint.topicSeen[room.chat_id];
     await batch.save();
     return true;
   }
@@ -675,6 +739,7 @@ export async function collectIm(
       state = discoveries[room.chat_id] = {
         since: Math.max(connectedAt, (rootCursors[room.chat_id] ?? connectedAt) - 1000),
         until,
+        rootVisited: [],
         rootDone: false,
         threads: [],
       };
@@ -696,7 +761,7 @@ export async function collectIm(
       }
       if (result === 'inaccessible' || result === 'failed' || result === 'reset') {
         state.threads.shift();
-        queueThreadRetry(room.chat_id, task.thread, state.since, state.until, task, recorded);
+        queueThreadRetry(room.chat_id, task.thread, state.since, state.until, task);
         retryAttempts.set(room.chat_id, 1);
         await batch.save();
         return 'progress';
@@ -706,6 +771,7 @@ export async function collectIm(
     }
     if (!state.rootDone) {
       if (!spend(budget)) return 'paused';
+      rememberVisited(state.rootVisited, state.rootToken);
       let data: z.infer<typeof historyPage>['data'];
       try {
         const response = await read(
@@ -736,11 +802,12 @@ export async function collectIm(
       for (const m of data.items)
         if (m.thread_id && !known.has(m.thread_id)) {
           known.add(m.thread_id);
-          state.threads.push({ thread: m.thread_id, refs: {}, seen: {} });
+          state.threads.push({ thread: m.thread_id, visited: [], refs: {}, seen: {} });
         }
-      const pageNext = discoveryNext(data, state.rootToken);
+      const pageNext = discoveryNext(data, state.rootToken, state.rootVisited);
       if (pageNext.reset) {
         delete state.rootToken;
+        state.rootVisited = [];
         state.rootDone = false;
         await batch.save();
         return 'reset';
