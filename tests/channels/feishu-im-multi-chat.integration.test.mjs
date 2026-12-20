@@ -3,6 +3,22 @@ import test from 'node:test';
 import { setTimeout as delay } from 'node:timers/promises';
 import { setupFeishuIm } from '../support/feishu-im.mjs';
 
+test('delivers already listed chats before reporting a later chat list failure', async (t) => {
+  const h = await setupFeishuIm(t, { prefix: 'hh-feishu-multi-chat-' });
+  const at = Date.now();
+  await h.scenario({ at, failChatListPage: true });
+  await delay(1100);
+  await assert.rejects(h.sync(), /unavailable/);
+  assert.equal((await h.commands('+chat-list')).length, 2);
+  assert.equal(h.count(await h.records(), '小群新消息'), 1);
+  assert.ok((await h.checkpoint()).chats.oc_small >= at);
+  await h.scenario({ at, rootPages: 1, smallChat: true });
+  await h.sync();
+  const events = await h.records();
+  assert.equal(h.count(events, '小群新消息'), 1);
+  assert.equal(h.count(events, '增量消息'), 1);
+});
+
 test('large Feishu group first does not block a small chat on the first poll', async (t) => {
   const h = await setupFeishuIm(t, { prefix: 'hh-feishu-multi-chat-' });
   const at = Date.now();

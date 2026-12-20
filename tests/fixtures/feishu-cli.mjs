@@ -106,7 +106,14 @@ if (service === 'whoami') {
   if (scenario.dropReceipt) process.exit(1);
   ok({ message_id: service === 'im' ? 'om_release' : 'sent1' });
 } else if (service === 'im' && action === '+chat-list') {
-  if (scenario.chatListLoop) {
+  if (scenario.failChatListPage) {
+    if (args.includes('--page-token')) fail('api', 'unavailable');
+    ok({
+      chats: [{ chat_id: 'oc_small', chat_mode: 'group', name: '小群' }],
+      has_more: true,
+      page_token: 'list-page-2',
+    });
+  } else if (scenario.chatListLoop) {
     const loop = scenario.chatListLoop.map(String);
     const current = args.includes('--page-token') ? flag('--page-token') : undefined;
     let nextToken;
@@ -146,6 +153,8 @@ if (service === 'whoami') {
 } else if (path === '/open-apis/im/v1/messages') {
   const params = JSON.parse(flag('--params'));
   if (params.with_sender_name !== true) throw Error('sender names absent');
+  if (params.start_time && scenario.unavailableChats?.includes(params.container_id))
+    fail('api', 'unavailable');
   const old = {
     message_id: 'om_parent',
     msg_type: 'text',
@@ -157,7 +166,9 @@ if (service === 'whoami') {
   const isBigGroup =
     params.container_id_type === 'chat' &&
     (params.container_id === 'oc_group' || /^oc_group_\d+$/.test(params.container_id));
-  if (params.container_id_type === 'chat' && !isBigGroup) {
+  if (params.start_time && scenario.invalidChats?.includes(params.container_id)) {
+    ok({ items: 'invalid', has_more: false });
+  } else if (params.container_id_type === 'chat' && !isBigGroup) {
     const chatMessages = {
       oc_handoff: scenario.handoffTailAt
         ? [['om_handoff_3', '最后核对签收']]

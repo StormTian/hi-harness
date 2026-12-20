@@ -414,14 +414,19 @@ test('queues a failing incremental topic and keeps later chats moving', async (t
     rootPages: 1,
     at,
     smallChat: true,
-    incrementalThreadIds: ['omt_topic'],
+    incrementalThreadIds: ['omt_topic', 'omt_second'],
     threadUnavailable: 'omt_topic',
   });
   await delay(1100);
   await h.sync();
   let events = await h.records();
   assert.equal(h.count(events, '小群新消息'), 1);
-  let checkpoint = await h.checkpoint();
+  // The second root arrives after the chat's initial mention. Its reply
+  // should flush that root before the buffered batch reaches its deadline.
+  const second = events.find((event) => String(event.body).includes('第二话题回复'));
+  assert.ok(second);
+  assert.deepEqual(deliveredIds([second]).sort(), ['om_incremental_root_1', 'om_second_reply']);
+  const checkpoint = await h.checkpoint();
   assert.ok(checkpoint.chats.oc_group > 0, 'incremental cursor should advance');
   assert.equal(
     checkpoint.threadRetries.oc_group?.filter((entry) => entry.thread === 'omt_topic').length,
@@ -445,6 +450,60 @@ test('queues a failing incremental topic and keeps later chats moving', async (t
   assert.equal(h.count(events, '改到周五'), 1);
   await h.sync();
   assert.equal(h.count(await h.records(), '改到周五'), 1);
+});
+
+test('resumes the failed incremental thread page after restart without retrying it in the same poll', async (t) => {
+  const h = await setupFeishuIm(t, { prefix: 'hh-feishu-recovery-' });
+  const at = Date.now();
+  const base = { rootPages: 1, at, threadPages: 4 };
+  await h.scenario({
+    ...base,
+    newChatAt: at,
+    newChatThreadId: 'omt_topic',
+    newChatMention: true,
+    failThreadPageAt: 4,
+  });
+  await delay(2100);
+  const pages = async () =>
+    (await h.historyParams())
+      .filter((params) => params.container_id === 'omt_topic')
+      .map((params) => params.page_token);
+  await h.sync();
+  assert.deepEqual(await pages(), [undefined, 'thread-page-2', 'thread-page-3', 'thread-page-4']);
+  assert.equal(h.count(await h.records(), '重试第4页'), 0);
+  await h.resetCommands();
+  await h.scenario(base);
+  await h.restart();
+  await h.sync();
+  assert.equal((await pages())[0], 'thread-page-4');
+  assert.equal(h.count(await h.records(), '重试第4页'), 1);
+  await h.sync();
+  const events = await h.records();
+  for (let i = 1; i <= 4; i++) assert.equal(h.count(events, '重试第' + i + '页'), 1);
+  assert.equal((await h.checkpoint()).threadRetries.oc_group, undefined);
+});
+
+test('reports an incremental outage only after trying all chats and recovers without skipping messages', async (t) => {
+  const h = await setupFeishuIm(t, { prefix: 'hh-feishu-recovery-' });
+  const base = { rootPages: 1, at: Date.now(), smallChat: true };
+  const before = await h.checkpoint();
+  await h.scenario({ ...base, unavailableChats: ['oc_group'], invalidChats: ['oc_small'] });
+  await delay(1100);
+  await assert.rejects(h.sync(), /unavailable/);
+  assert.deepEqual(
+    (await h.historyParams()).map((params) => params.container_id),
+    ['oc_group', 'oc_small'],
+  );
+  assert.deepEqual((await h.checkpoint()).chats, before.chats);
+  await h.scenario({ ...base, unavailableChats: ['oc_group'] });
+  await h.sync();
+  assert.equal(h.count(await h.records(), '小群新消息'), 1);
+  assert.equal((await h.checkpoint()).chats.oc_group, before.chats.oc_group);
+  await h.scenario(base);
+  await h.sync();
+  const events = await h.records();
+  assert.equal(h.count(events, '增量消息'), 1);
+  assert.equal(h.count(events, '小群新消息'), 1);
 });
 
 test('detects a long looping page-token cycle in historical topics', async (t) => {

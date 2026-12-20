@@ -55,6 +55,7 @@ const checkpointSchema = z
     threadRetries: z.record(z.string(), z.array(threadRetry)).default({}),
     discoveryTurn: z.number().int().nonnegative().default(0),
     seen: z.record(z.string(), numbers).optional(),
+    legacySeen: z.record(z.string(), numbers).default({}),
     topicSeen: z.record(z.string(), z.record(z.string(), numbers).default({})).default({}),
     buffers: z
       .record(z.string(), z.object({ deadline: z.number(), events: z.array(EventSchema) }))
@@ -62,12 +63,15 @@ const checkpointSchema = z
     pending: z.array(EventSchema).default([]),
     legacyThrough: z.number().optional(),
   })
-  .transform((state) => ({
-    ...state,
-    // Checkpoints saved before resumable discovery already scanned each group's
-    // full history, so continue from the saved message cursor instead of replaying.
-    rootCursors: state.rootCursors ?? { ...state.chats },
-  }));
+  .transform((state) => {
+    // Before resumable discovery a single map covered chat messages and replies.
+    // Keep those IDs separate so live cleanup cannot discard them before catch-up.
+    if (!state.rootCursors && state.seen) {
+      state.legacySeen = state.seen;
+      state.seen = {};
+    }
+    return { ...state, rootCursors: state.rootCursors ?? { ...state.chats } };
+  });
 
 export function messageLane(
   policy: MessagePriority,
@@ -163,6 +167,10 @@ export async function openImBatches(
   const migrating = restored !== undefined && restored.seen === undefined;
   if (migrating) checkpoint.legacyThrough = Date.now();
   const seen = (checkpoint.seen ??= {});
+  function topicSeen(room: string, thread: string) {
+    const topics = (checkpoint.topicSeen[room] ??= {});
+    return (topics[thread] ??= {});
+  }
   const save = () => run.commit({ checkpoint });
   if (!restored || migrating) await save();
   const policy = () => run.request('priority') as Promise<MessagePriority>;
@@ -228,6 +236,7 @@ export async function openImBatches(
   return {
     checkpoint,
     seen,
+    topicSeen,
     save,
     policy,
     async accept(
@@ -236,10 +245,17 @@ export async function openImBatches(
       pageIds: Record<string, number>,
       collectedAt: number,
       recorded: Record<string, number>[],
+      topics: Record<string, string>,
     ) {
       const rules = await policy();
       await flush(rules);
+      // flush() can checkpoint an older batch and fail while publishing it.
+      // Only mark this page once its events can be saved in the same checkpoint.
       for (const map of recorded) Object.assign(map, pageIds);
+      for (const [id, at] of Object.entries(pageIds)) {
+        const thread = topics[id];
+        if (thread) topicSeen(room, thread)[id] = at;
+      }
       for (const event of events) {
         const priority = lane(event, rules);
         if (priority === 'muted') continue;
@@ -281,8 +297,8 @@ export async function openImBatches(
       }
       const result = outcome === undefined || outcome === tick ? await response : outcome;
       if ('value' in result) return result.value;
-      // An upstream outage must not hold another chat's accepted buffer until the
-      // next poll. Abort, authorization, checkpoint and publication errors exit immediately.
+      // Resource failures are handled by the collector. Keep other rooms moving
+      // while read() and the final finish() enforce their delivery deadlines.
       const error = result.error;
       if (
         individualResource &&
@@ -290,10 +306,8 @@ export async function openImBatches(
         (error.code === 'not_found' || error.code === 'insufficient_scope')
       )
         return inaccessibleResource;
-      if (!run.signal.aborted && error instanceof ChannelError && error.code === 'unavailable') {
-        await finish();
+      if (!run.signal.aborted && error instanceof ChannelError && error.code === 'unavailable')
         recoverableReads.add(error);
-      }
       throw error;
     },
     finish,
