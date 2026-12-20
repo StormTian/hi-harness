@@ -354,6 +354,92 @@ test('keeps unrelated group messages out of retry dedup maps', async (t) => {
   assert.ok(!seenIds.includes('om_latest'));
 });
 
+test('stops a looping chat list and still collects received chats', async (t) => {
+  const h = await setupFeishuIm(t, { prefix: 'hh-feishu-recovery-' });
+  const at = Date.now();
+  await h.scenario({
+    rootPages: 1,
+    at,
+    smallChat: true,
+    chatListLoop: ['list-a', 'list-b'],
+  });
+  await delay(1100);
+  await h.sync();
+  assert.equal(h.count(await h.records(), '小群新消息'), 1);
+  assert.ok((await h.commands('+chat-list')).length <= 5);
+});
+
+test('isolates an incremental thread loop from another thread in the same chat', async (t) => {
+  const h = await setupFeishuIm(t, { prefix: 'hh-feishu-recovery-' });
+  const at = Date.now();
+  await h.scenario({
+    rootPages: 1,
+    at,
+    incrementalThreadIds: ['omt_topic', 'omt_second'],
+    threadLoop: ['loop-a', 'loop-b'],
+  });
+  await delay(1100);
+  await h.sync();
+  assert.equal(h.count(await h.records(), '第二话题回复'), 1);
+});
+
+test('detects a long looping page-token cycle in historical topics', async (t) => {
+  const h = await setupFeishuIm(t, { prefix: 'hh-feishu-recovery-' });
+  const at = Date.now();
+  const loop = Array.from({ length: 33 }, (_, i) => 'loop-' + i);
+  await h.scenario({ rootPages: 1, at, secondThread: true, threadLoop: loop });
+  await delay(1100);
+  for (let i = 0; i < 8; i++) {
+    await h.sync();
+    if (h.count(await h.records(), '第二话题回复') === 1) break;
+  }
+  assert.equal(h.count(await h.records(), '第二话题回复'), 1);
+  const reads = (await h.historyParams()).filter(
+    (params) => params.container_id_type === 'thread' && params.container_id === 'omt_topic',
+  );
+  assert.ok(reads.length < 100, 'thread reads ' + reads.length);
+});
+
+test('detects a long incremental page-token cycle and keeps other chats moving', async (t) => {
+  const h = await setupFeishuIm(t, { prefix: 'hh-feishu-recovery-' });
+  const at = Date.now();
+  const loop = Array.from({ length: 33 }, (_, i) => 'inc-loop-' + i);
+  await h.scenario({ rootPages: 1, at, smallChat: true, incrementalLoop: loop });
+  await delay(1100);
+  await h.sync();
+  assert.equal(h.count(await h.records(), '小群新消息'), 1);
+  const reads = (await h.historyParams()).filter(
+    (params) =>
+      params.container_id_type === 'chat' &&
+      params.container_id === 'oc_group' &&
+      params.start_time,
+  );
+  assert.ok(reads.length < 100, 'incremental reads ' + reads.length);
+});
+
+test('trims group dedup ids while historical root discovery stays stalled', async (t) => {
+  const h = await setupFeishuIm(t, { prefix: 'hh-feishu-recovery-' });
+  const at1 = Date.now();
+  for (let i = 1; i <= 4; i++) {
+    const at = Date.now();
+    await h.scenario({
+      rootPages: 1,
+      at: at1,
+      rootUnavailable: true,
+      newChatAt: at,
+      newChatId: 'om_round_' + i,
+      newChatText: '轮次消息 ' + i,
+      newChatMention: true,
+    });
+    await delay(1100);
+    await h.sync();
+  }
+  const checkpoint = await h.checkpoint();
+  const seen = checkpoint.seen.oc_group ?? {};
+  assert.ok(!Object.hasOwn(seen, 'om_round_1'), 'stale group id was kept');
+  assert.ok(Object.keys(seen).length <= 3, 'group seen ids ' + Object.keys(seen).length);
+});
+
 test('isolates a thread whose page token keeps repeating from other discovery topics', async (t) => {
   const h = await setupFeishuIm(t, { prefix: 'hh-feishu-recovery-' });
   const at = Date.now();

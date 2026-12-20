@@ -14,10 +14,15 @@ export function isRecoverableRead(error: unknown) {
 const numbers = z.record(z.string(), z.number().finite());
 const labels = z.record(z.string(), z.string());
 const lines = z.record(z.string(), z.string());
+const cycleState = z.object({
+  tortoise: z.string(),
+  power: z.number().int().positive(),
+  lam: z.number().int().nonnegative(),
+});
 const threadTask = z.object({
   thread: z.string().min(1),
   token: z.string().optional(),
-  visited: z.array(z.string()).default([]),
+  cycle: cycleState.optional(),
   refs: lines.default({}),
   seen: numbers.default({}),
 });
@@ -25,7 +30,7 @@ const discovery = z.object({
   since: z.number().finite(),
   until: z.number().finite(),
   rootToken: z.string().optional(),
-  rootVisited: z.array(z.string()).default([]),
+  rootCycle: cycleState.optional(),
   rootDone: z.boolean().default(false),
   threads: z.array(threadTask).default([]),
 });
@@ -34,7 +39,7 @@ const threadRetry = z.object({
   since: z.number().finite(),
   until: z.number().finite(),
   token: z.string().optional(),
-  visited: z.array(z.string()).default([]),
+  cycle: cycleState.optional(),
   refs: lines.default({}),
   seen: numbers.default({}),
 });

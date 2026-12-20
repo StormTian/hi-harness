@@ -275,10 +275,11 @@ export async function collectIm(
   const retryAttempts = new Map<string, number>();
   type Recorded = Record<string, number>;
   type Outcome = 'progress' | 'paused' | 'complete' | 'restricted' | 'failed' | 'reset';
+  type CycleState = { tortoise: string; power: number; lam: number };
   type ThreadTask = {
     thread: string;
     token?: string | undefined;
-    visited: string[];
+    cycle?: CycleState | undefined;
     refs: Record<string, string>;
     seen: Record<string, number>;
   };
@@ -319,21 +320,26 @@ export async function collectIm(
     return isRecoverableRead(error) || error instanceof z.ZodError;
   }
 
-  const TOKEN_VISIT_LIMIT = 32;
-  function rememberVisited(visited: string[], token?: string) {
-    if (!token || visited.includes(token)) return;
-    visited.push(token);
-    if (visited.length > TOKEN_VISIT_LIMIT) visited.shift();
+  const NO_TOKEN = '\u0000';
+  function startCycle(token?: string): CycleState {
+    return { tortoise: token ?? NO_TOKEN, power: 1, lam: 0 };
+  }
+  // Brent's cycle detector needs constant space and finds any page-token loop,
+  // including loops longer than a fixed visited-token list could keep.
+  function stepCycle(cycle: CycleState, next: string) {
+    cycle.lam += 1;
+    if (cycle.tortoise === next) return true;
+    if (cycle.power === cycle.lam) {
+      cycle.tortoise = next;
+      cycle.power *= 2;
+      cycle.lam = 0;
+    }
+    return false;
   }
 
-  function discoveryNext(
-    data: z.infer<typeof page>,
-    current: string | undefined,
-    visited: string[],
-  ): { token?: string; reset?: boolean } {
+  function discoveryNext(data: z.infer<typeof page>): { token?: string; reset?: boolean } {
     if (!data.has_more) return {};
-    if (!data.page_token || data.page_token === current || visited.includes(data.page_token))
-      return { reset: true };
+    if (!data.page_token) return { reset: true };
     return { token: data.page_token };
   }
 
@@ -373,7 +379,7 @@ export async function collectIm(
       existing.since = Math.min(existing.since, since);
       existing.until = Math.max(existing.until, until);
       delete existing.token;
-      existing.visited = [];
+      delete existing.cycle;
       existing.refs = {};
       for (const [id, at] of Object.entries(source?.seen ?? {}))
         if (!Object.hasOwn(existing.seen, id)) existing.seen[id] = at;
@@ -387,7 +393,7 @@ export async function collectIm(
       since,
       until,
       ...(source?.token ? { token: source.token } : {}),
-      visited: source ? [...source.visited] : [],
+      cycle: source?.cycle ? { ...source.cycle } : startCycle(source?.token),
       refs: source ? { ...source.refs } : {},
       seen,
     });
@@ -565,7 +571,7 @@ export async function collectIm(
     // Keep one request for a possible quote lookup after reading the page.
     if (budget.global.remaining < 2 || budget.chat.remaining < 2) return 'paused';
     spend(budget);
-    rememberVisited(task.visited, task.token);
+    const cycle = (task.cycle ??= startCycle(task.token));
     let data: z.infer<typeof historyPage>['data'];
     try {
       const response = await read(
@@ -587,7 +593,7 @@ export async function collectIm(
     }
     recordPeople(data.items, room);
     const stopped = data.items.some((m) => Number(m.create_time) < since);
-    const pageNext = stopped ? {} : discoveryNext(data, task.token, task.visited);
+    const pageNext = stopped ? {} : discoveryNext(data);
     const prepared = await preparePage(
       room,
       recorded,
@@ -601,18 +607,20 @@ export async function collectIm(
       const delivered = await deliverDiscovery(room, prepared, task, recorded, budget);
       if (delivered !== 'complete') return delivered;
     }
-    if (pageNext.reset) {
+    if (pageNext.reset || (pageNext.token !== undefined && stepCycle(cycle, pageNext.token))) {
       delete task.token;
-      task.visited = [];
+      delete task.cycle;
       task.refs = {};
       return 'reset';
     }
     task.refs = {};
     if (pageNext.token) {
       task.token = pageNext.token;
+      task.cycle = cycle;
       return 'next';
     }
     delete task.token;
+    delete task.cycle;
     return 'done';
   }
 
@@ -628,9 +636,8 @@ export async function collectIm(
     threads?: Set<string>,
   ) {
     let token: string | undefined;
-    const visited: string[] = [];
+    const cycle = startCycle();
     do {
-      rememberVisited(visited, token);
       const params = {
         container_id_type: kind,
         container_id: container,
@@ -662,8 +669,9 @@ export async function collectIm(
       if (prepared) await deliverIncremental(room, prepared, recorded);
       // Thread lists don't accept time bounds. Descending pages have no new replies past this point.
       if (kind === 'thread' && data.items.some((m) => Number(m.create_time) < since)) break;
-      const pageNext = discoveryNext(data, token, visited);
+      const pageNext = discoveryNext(data);
       if (pageNext.reset) return false;
+      if (pageNext.token !== undefined && stepCycle(cycle, pageNext.token)) return false;
       token = pageNext.token;
     } while (token);
     return true;
@@ -676,24 +684,29 @@ export async function collectIm(
     const threads = new Set<string>();
     if (!(await scanIncremental(room, recorded, 'chat', room.chat_id, since, threads)))
       return false;
+    let threadsComplete = true;
     for (const thread of threads)
-      if (!(await scanIncremental(room, recorded, 'thread', thread, since))) return false;
+      if (!(await scanIncremental(room, recorded, 'thread', thread, since)))
+        threadsComplete = false;
+    if (!threadsComplete) return false;
     cursors[room.chat_id] = until;
     // Retried threads keep their own seen map so a failed topic cannot hold
     // this map. Copy topic deliveries into it before trimming the shared maps.
     const topicMaps = checkpoint.topicSeen[room.chat_id] ?? {};
     for (const entry of threadRetries[room.chat_id] ?? [])
       retainWindowSeen(entry.seen, topicMaps[entry.thread] ?? {}, entry.since, entry.until);
-    // Keep seen ids for every range that may be read again: the incremental
-    // overlap, the next discovery overlap and in-flight discovery.
-    const bounds = [until - 1000];
+    // Group seen only has to cover the next incremental overlap. Topic tasks
+    // and retries use topic-seen maps, so a stalled root scan cannot hold every
+    // ordinary group message forever.
+    const incrementalFrom = until - 1000;
+    for (const [id, at] of Object.entries(recorded)) if (at < incrementalFrom) delete recorded[id];
+    const bounds = [incrementalFrom];
     if (room.chat_mode !== 'p2p') {
       bounds.push(Math.max(connectedAt, (rootCursors[room.chat_id] ?? connectedAt) - 1000));
       const discovery = discoveries[room.chat_id];
       if (discovery) bounds.push(discovery.since);
     }
     const retainFrom = bounds.reduce((a, b) => Math.min(a, b));
-    for (const [id, at] of Object.entries(recorded)) if (at < retainFrom) delete recorded[id];
     for (const [thread, map] of Object.entries(topicMaps)) {
       for (const [id, at] of Object.entries(map)) if (at < retainFrom) delete map[id];
       if (!Object.keys(map).length) delete topicMaps[thread];
@@ -709,12 +722,13 @@ export async function collectIm(
     if (retries?.length && (retryAttempts.get(room.chat_id) ?? 0) < 1) {
       retryAttempts.set(room.chat_id, 1);
       const entry = retries[0]!;
+      const topicMap = checkpoint.topicSeen[room.chat_id]?.[entry.thread];
       const result = await advanceThreadTask(
         room,
         entry,
         entry.since,
         entry.until,
-        [entry.seen, recorded],
+        [entry.seen, ...(topicMap ? [topicMap] : []), recorded],
         budget,
       );
       if (result === 'done') {
@@ -739,19 +753,20 @@ export async function collectIm(
       state = discoveries[room.chat_id] = {
         since: Math.max(connectedAt, (rootCursors[room.chat_id] ?? connectedAt) - 1000),
         until,
-        rootVisited: [],
+        rootCycle: startCycle(),
         rootDone: false,
         threads: [],
       };
     }
     if (state.threads.length) {
       const task = state.threads[0]!;
+      const topicMap = checkpoint.topicSeen[room.chat_id]?.[task.thread];
       const result = await advanceThreadTask(
         room,
         task,
         state.since,
         state.until,
-        [task.seen, recorded],
+        [task.seen, ...(topicMap ? [topicMap] : []), recorded],
         budget,
       );
       if (result === 'done') {
@@ -771,7 +786,6 @@ export async function collectIm(
     }
     if (!state.rootDone) {
       if (!spend(budget)) return 'paused';
-      rememberVisited(state.rootVisited, state.rootToken);
       let data: z.infer<typeof historyPage>['data'];
       try {
         const response = await read(
@@ -799,23 +813,35 @@ export async function collectIm(
       }
       recordPeople(data.items, room);
       const known = new Set(state.threads.map((item) => item.thread));
-      for (const m of data.items)
-        if (m.thread_id && !known.has(m.thread_id)) {
+      for (const m of data.items) {
+        if (!m.thread_id) continue;
+        // Keep dedup for roots synced earlier as ordinary messages that only
+        // later appear as a topic root, even after the group window is trimmed.
+        topicSeen(room.chat_id, m.thread_id)[m.message_id] = Number(m.create_time);
+        if (!known.has(m.thread_id)) {
           known.add(m.thread_id);
-          state.threads.push({ thread: m.thread_id, visited: [], refs: {}, seen: {} });
+          state.threads.push({ thread: m.thread_id, refs: {}, seen: {} });
         }
-      const pageNext = discoveryNext(data, state.rootToken, state.rootVisited);
-      if (pageNext.reset) {
+      }
+      const pageNext = discoveryNext(data);
+      const rootCycle = (state.rootCycle ??= startCycle(state.rootToken));
+      if (
+        pageNext.reset ||
+        (pageNext.token !== undefined && stepCycle(rootCycle, pageNext.token))
+      ) {
         delete state.rootToken;
-        state.rootVisited = [];
+        delete state.rootCycle;
         state.rootDone = false;
         await batch.save();
         return 'reset';
       }
-      if (pageNext.token) state.rootToken = pageNext.token;
-      else {
+      if (pageNext.token) {
+        state.rootToken = pageNext.token;
+        state.rootCycle = rootCycle;
+      } else {
         state.rootDone = true;
         delete state.rootToken;
+        delete state.rootCycle;
       }
       await batch.save();
       return 'progress';
@@ -829,11 +855,19 @@ export async function collectIm(
   let token: string | undefined;
   let restricted = 0;
   const rooms: Room[] = [];
-  do {
+  const roomIds = new Set<string>();
+  const listCycle = startCycle();
+  for (;;) {
     const { data } = chatPage.parse(await read(chatListArgs(100, token)));
-    rooms.push(...data.chats);
-    token = next(data, token);
-  } while (token);
+    for (const room of data.chats)
+      if (!roomIds.has(room.chat_id)) {
+        roomIds.add(room.chat_id);
+        rooms.push(room);
+      }
+    const pageNext = discoveryNext(data);
+    if (pageNext.reset || !pageNext.token || stepCycle(listCycle, pageNext.token)) break;
+    token = pageNext.token;
+  }
   const restrictedChats = new Set<string>();
   for (const room of rooms) {
     if (!(await collectChat(room))) {

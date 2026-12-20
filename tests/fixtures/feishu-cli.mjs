@@ -106,7 +106,20 @@ if (service === 'whoami') {
   if (scenario.dropReceipt) process.exit(1);
   ok({ message_id: service === 'im' ? 'om_release' : 'sent1' });
 } else if (service === 'im' && action === '+chat-list') {
-  if (scenario.rootPages) {
+  if (scenario.chatListLoop) {
+    const loop = scenario.chatListLoop.map(String);
+    const current = args.includes('--page-token') ? flag('--page-token') : undefined;
+    let nextToken;
+    if (!current) nextToken = loop[0];
+    else {
+      const position = loop.indexOf(current);
+      if (position < 0) throw Error('unexpected chat list loop token');
+      nextToken = loop[(position + 1) % loop.length];
+    }
+    const chats = [{ chat_id: 'oc_group', chat_mode: 'group', name: '测试项目组' }];
+    if (scenario.smallChat) chats.push({ chat_id: 'oc_small', chat_mode: 'group', name: '小群' });
+    ok({ chats, has_more: true, page_token: nextToken });
+  } else if (scenario.rootPages) {
     const chats = [{ chat_id: 'oc_group', chat_mode: 'group', name: '测试项目组' }];
     for (let i = 2; i <= 1 + (scenario.extraGroups ?? 0); i++)
       chats.push({ chat_id: 'oc_group_' + i, chat_mode: 'group', name: '项目组' + i });
@@ -214,6 +227,16 @@ if (service === 'whoami') {
                 ? { mentions: [{ id: { open_id: 'ou_self' }, key: '@_user_1', name: '小李' }] }
                 : {}),
             });
+          if (scenario.incrementalThreadIds)
+            for (const [i, threadId] of scenario.incrementalThreadIds.entries())
+              items.push({
+                message_id: 'om_incremental_root_' + i,
+                msg_type: 'text',
+                create_time: String((scenario.at ?? Date.now()) + i),
+                thread_id: threadId,
+                sender: { id: 'ou_peer', sender_name: '王芳' },
+                body: { content: JSON.stringify({ text: '增量话题根消息 ' + (i + 1) }) },
+              });
           ok({ items, has_more: false });
         }
       } else {
