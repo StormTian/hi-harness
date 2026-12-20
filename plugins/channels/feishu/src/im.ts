@@ -337,9 +337,12 @@ export async function collectIm(
     return false;
   }
 
-  function discoveryNext(data: z.infer<typeof page>): { token?: string; reset?: boolean } {
+  function discoveryNext(
+    data: z.infer<typeof page>,
+    current?: string,
+  ): { token?: string; reset?: boolean } {
     if (!data.has_more) return {};
-    if (!data.page_token) return { reset: true };
+    if (!data.page_token || data.page_token === current) return { reset: true };
     return { token: data.page_token };
   }
 
@@ -593,7 +596,7 @@ export async function collectIm(
     }
     recordPeople(data.items, room);
     const stopped = data.items.some((m) => Number(m.create_time) < since);
-    const pageNext = stopped ? {} : discoveryNext(data);
+    const pageNext = stopped ? {} : discoveryNext(data, task.token);
     const prepared = await preparePage(
       room,
       recorded,
@@ -634,7 +637,11 @@ export async function collectIm(
     container: string,
     since: number,
     threads?: Set<string>,
-  ) {
+  ): Promise<'complete' | 'restricted' | 'retry'> {
+    // A chat whose message list cannot be trusted is skipped without advancing
+    // its cursor. A single failed topic is queued for retry with its original
+    // window, so the chat cursor can still advance for other topics.
+    const failed = kind === 'chat' ? 'restricted' : 'retry';
     let token: string | undefined;
     const cycle = startCycle();
     do {
@@ -652,29 +659,35 @@ export async function collectIm(
         page_size: 50,
         ...(token ? { page_token: token } : {}),
       };
-      const response = await read(historyArgs(params), true);
-      if (response === inaccessibleResource) return false;
-      const { data } = historyPage.parse(response);
-      if (threads) for (const m of data.items) if (m.thread_id) threads.add(m.thread_id);
-      recordPeople(data.items, room);
-      const prepared = await preparePage(
-        room,
-        [recorded],
-        data.items,
-        since,
-        until,
-        {},
-        kind === 'thread' ? container : undefined,
-      );
-      if (prepared) await deliverIncremental(room, prepared, recorded);
+      let data: z.infer<typeof historyPage>['data'];
+      try {
+        const response = await read(historyArgs(params), true);
+        if (response === inaccessibleResource) return failed;
+        data = historyPage.parse(response).data;
+        if (threads) for (const m of data.items) if (m.thread_id) threads.add(m.thread_id);
+        recordPeople(data.items, room);
+        const prepared = await preparePage(
+          room,
+          [recorded],
+          data.items,
+          since,
+          until,
+          {},
+          kind === 'thread' ? container : undefined,
+        );
+        if (prepared) await deliverIncremental(room, prepared, recorded);
+      } catch (error) {
+        if (run.signal.aborted || !transientReadFailure(error)) throw error;
+        return failed;
+      }
       // Thread lists don't accept time bounds. Descending pages have no new replies past this point.
       if (kind === 'thread' && data.items.some((m) => Number(m.create_time) < since)) break;
-      const pageNext = discoveryNext(data);
-      if (pageNext.reset) return false;
-      if (pageNext.token !== undefined && stepCycle(cycle, pageNext.token)) return false;
+      const pageNext = discoveryNext(data, token);
+      if (pageNext.reset) return failed;
+      if (pageNext.token !== undefined && stepCycle(cycle, pageNext.token)) return failed;
       token = pageNext.token;
     } while (token);
-    return true;
+    return 'complete';
   }
 
   async function collectChat(room: Room) {
@@ -682,13 +695,13 @@ export async function collectIm(
     if (room.chat_mode === 'group') checkpoint.groups[room.chat_id] = room.name || room.chat_id;
     const since = Math.max(connectedAt, (cursors[room.chat_id] ?? connectedAt) - 1000);
     const threads = new Set<string>();
-    if (!(await scanIncremental(room, recorded, 'chat', room.chat_id, since, threads)))
+    if (
+      (await scanIncremental(room, recorded, 'chat', room.chat_id, since, threads)) !== 'complete'
+    )
       return false;
-    let threadsComplete = true;
     for (const thread of threads)
-      if (!(await scanIncremental(room, recorded, 'thread', thread, since)))
-        threadsComplete = false;
-    if (!threadsComplete) return false;
+      if ((await scanIncremental(room, recorded, 'thread', thread, since)) === 'retry')
+        queueThreadRetry(room.chat_id, thread, since, until, undefined);
     cursors[room.chat_id] = until;
     // Retried threads keep their own seen map so a failed topic cannot hold
     // this map. Copy topic deliveries into it before trimming the shared maps.
@@ -823,7 +836,7 @@ export async function collectIm(
           state.threads.push({ thread: m.thread_id, refs: {}, seen: {} });
         }
       }
-      const pageNext = discoveryNext(data);
+      const pageNext = discoveryNext(data, state.rootToken);
       const rootCycle = (state.rootCycle ??= startCycle(state.rootToken));
       if (
         pageNext.reset ||
@@ -864,7 +877,7 @@ export async function collectIm(
         roomIds.add(room.chat_id);
         rooms.push(room);
       }
-    const pageNext = discoveryNext(data);
+    const pageNext = discoveryNext(data, token);
     if (pageNext.reset || !pageNext.token || stepCycle(listCycle, pageNext.token)) break;
     token = pageNext.token;
   }

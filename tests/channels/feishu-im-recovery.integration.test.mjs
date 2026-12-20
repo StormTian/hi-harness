@@ -369,6 +369,13 @@ test('stops a looping chat list and still collects received chats', async (t) =>
   assert.ok((await h.commands('+chat-list')).length <= 5);
 });
 
+test('stops at once when a chat list repeats the current page token', async (t) => {
+  const h = await setupFeishuIm(t, { prefix: 'hh-feishu-recovery-' });
+  await h.scenario({ rootPages: 1, at: Date.now(), chatListRepeatAt: 17 });
+  await h.sync();
+  assert.equal((await h.commands('+chat-list')).length, 17);
+});
+
 test('isolates an incremental thread loop from another thread in the same chat', async (t) => {
   const h = await setupFeishuIm(t, { prefix: 'hh-feishu-recovery-' });
   const at = Date.now();
@@ -381,6 +388,63 @@ test('isolates an incremental thread loop from another thread in the same chat',
   await delay(1100);
   await h.sync();
   assert.equal(h.count(await h.records(), '第二话题回复'), 1);
+});
+
+test('advances the chat cursor and history topics while an incremental thread loops', async (t) => {
+  const h = await setupFeishuIm(t, { prefix: 'hh-feishu-recovery-' });
+  const at = Date.now();
+  await h.scenario({
+    rootPages: 1,
+    at,
+    secondThread: true,
+    incrementalThreadIds: ['omt_topic'],
+    threadLoop: ['loop-a', 'loop-b'],
+  });
+  await delay(1100);
+  for (let i = 0; i < 3; i++) await h.sync();
+  assert.equal(h.count(await h.records(), '第二话题回复'), 1);
+  const checkpoint = await h.checkpoint();
+  assert.ok(checkpoint.chats.oc_group > 0, 'incremental cursor should advance');
+});
+
+test('queues a failing incremental topic and keeps later chats moving', async (t) => {
+  const h = await setupFeishuIm(t, { prefix: 'hh-feishu-recovery-' });
+  const at = Date.now();
+  await h.scenario({
+    rootPages: 1,
+    at,
+    smallChat: true,
+    incrementalThreadIds: ['omt_topic'],
+    threadUnavailable: 'omt_topic',
+  });
+  await delay(1100);
+  await h.sync();
+  let events = await h.records();
+  assert.equal(h.count(events, '小群新消息'), 1);
+  let checkpoint = await h.checkpoint();
+  assert.ok(checkpoint.chats.oc_group > 0, 'incremental cursor should advance');
+  assert.equal(
+    checkpoint.threadRetries.oc_group?.filter((entry) => entry.thread === 'omt_topic').length,
+    1,
+  );
+  await h.scenario({
+    rootPages: 1,
+    at,
+    incrementalThreadIds: ['omt_topic'],
+    newChatAt: Date.now(),
+    newChatText: '恢复后的普通消息',
+    newChatMention: true,
+  });
+  await delay(1100);
+  for (let i = 0; i < 3; i++) {
+    await h.sync();
+    events = await h.records();
+    if (h.count(events, '改到周五') === 1) break;
+  }
+  events = await h.records();
+  assert.equal(h.count(events, '改到周五'), 1);
+  await h.sync();
+  assert.equal(h.count(await h.records(), '改到周五'), 1);
 });
 
 test('detects a long looping page-token cycle in historical topics', async (t) => {
@@ -421,23 +485,29 @@ test('trims group dedup ids while historical root discovery stays stalled', asyn
   const h = await setupFeishuIm(t, { prefix: 'hh-feishu-recovery-' });
   const at1 = Date.now();
   for (let i = 1; i <= 4; i++) {
-    const at = Date.now();
+    await delay(1000 - (Date.now() % 1000) + 50);
+    const boundary = Math.floor(Date.now() / 1000) * 1000;
     await h.scenario({
       rootPages: 1,
       at: at1,
       rootUnavailable: true,
-      newChatAt: at,
+      newChatAt: boundary,
       newChatId: 'om_round_' + i,
       newChatText: '轮次消息 ' + i,
       newChatMention: true,
     });
-    await delay(1100);
     await h.sync();
   }
+  let events = await h.records();
+  for (let i = 1; i <= 4; i++) assert.equal(h.count(events, '轮次消息 ' + i), 1);
   const checkpoint = await h.checkpoint();
   const seen = checkpoint.seen.oc_group ?? {};
   assert.ok(!Object.hasOwn(seen, 'om_round_1'), 'stale group id was kept');
+  assert.ok(Object.hasOwn(seen, 'om_round_4'), 'recent group id was trimmed');
   assert.ok(Object.keys(seen).length <= 3, 'group seen ids ' + Object.keys(seen).length);
+  await h.sync();
+  events = await h.records();
+  for (let i = 1; i <= 4; i++) assert.equal(h.count(events, '轮次消息 ' + i), 1);
 });
 
 test('isolates a thread whose page token keeps repeating from other discovery topics', async (t) => {

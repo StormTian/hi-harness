@@ -119,6 +119,14 @@ if (service === 'whoami') {
     const chats = [{ chat_id: 'oc_group', chat_mode: 'group', name: '测试项目组' }];
     if (scenario.smallChat) chats.push({ chat_id: 'oc_small', chat_mode: 'group', name: '小群' });
     ok({ chats, has_more: true, page_token: nextToken });
+  } else if (scenario.chatListRepeatAt) {
+    const current = args.includes('--page-token') ? String(flag('--page-token')) : undefined;
+    const index = current ? Number(current.replace('list-page-', '')) : 1;
+    if (!Number.isInteger(index) || index < 1) throw Error('unexpected chat list page token');
+    const nextToken =
+      index === scenario.chatListRepeatAt ? (current ?? 'list-page-1') : 'list-page-' + (index + 1);
+    const chats = [{ chat_id: 'oc_group', chat_mode: 'group', name: '测试项目组' }];
+    ok({ chats, has_more: true, page_token: nextToken });
   } else if (scenario.rootPages) {
     const chats = [{ chat_id: 'oc_group', chat_mode: 'group', name: '测试项目组' }];
     for (let i = 2; i <= 1 + (scenario.extraGroups ?? 0); i++)
