@@ -41,7 +41,6 @@ const detailPage = z.object({ data: z.object({ items: z.array(message) }) });
 // Large groups resume from the saved checkpoint on later syncs instead of
 // delaying new messages or failing the whole collection run.
 const DISCOVERY_REQUEST_BUDGET = 20;
-const budgetExhausted = Symbol('discovery budget exhausted');
 
 function next(data: z.infer<typeof page>, current?: string) {
   if (!data.has_more) return undefined;
@@ -245,9 +244,26 @@ export async function collectIm(
   const owner = [identity.tenantKey, identity.appId, identity.openId].join(':');
   const batch = await openImBatches(owner, identity.openId, input.connectedAt, run);
   const { checkpoint, seen, read } = batch;
-  const { chats: cursors, rootCursors, discoveries, connectedAt } = checkpoint;
+  const { chats: cursors, rootCursors, discoveries, threadRetries, connectedAt } = checkpoint;
   const until = Math.floor(Date.now() / 1000) * 1000;
+  const retryAttempts = new Map<string, number>();
+  const retryBudget = { remaining: Math.min(4, DISCOVERY_REQUEST_BUDGET) };
   type Room = z.infer<typeof chat>;
+  type Outcome =
+    | 'progress'
+    | 'paused'
+    | 'complete'
+    | 'restricted'
+    | 'failed'
+    | 'reset'
+    | 'deferred';
+  type PreparedPage = {
+    accepted: { m: Message; content: string; mentioned: string[] }[];
+    pageIds: Record<string, number>;
+    display: Map<string, Message>;
+    references: Set<string>;
+    collectedAt: number;
+  };
 
   function recordPeople(items: Message[], room: Room) {
     for (const m of items) {
@@ -266,14 +282,44 @@ export async function collectIm(
     }
   }
 
-  async function processItems(
+  function discoveryNext(
+    data: z.infer<typeof page>,
+    current?: string,
+  ): { token?: string; reset?: boolean } {
+    if (!data.has_more) return {};
+    if (!data.page_token || data.page_token === current) return { reset: true };
+    return { token: data.page_token };
+  }
+
+  function queueThreadRetry(
+    chatId: string,
+    thread: string,
+    since: number,
+    until: number,
+    token?: string,
+  ) {
+    const list = (threadRetries[chatId] ??= []);
+    const existing = list.find((item) => item.thread === thread);
+    if (existing) {
+      existing.since = Math.min(existing.since, since);
+      existing.until = Math.max(existing.until, until);
+      delete existing.token;
+      return;
+    }
+    list.push({ thread, since, until, ...(token ? { token } : {}) });
+  }
+
+  function cleanupRetries(chatId: string) {
+    if (!threadRetries[chatId]?.length) delete threadRetries[chatId];
+  }
+
+  async function preparePage(
     room: Room,
     recorded: Record<string, number>,
     items: Message[],
     since: number,
     upper: number,
-    detailRead: (args: string[], individualResource: boolean) => Promise<unknown> = read,
-  ) {
+  ): Promise<PreparedPage | undefined> {
     const current = items
       .filter((m) => {
         const when = Number(m.create_time);
@@ -285,10 +331,10 @@ export async function collectIm(
         (a, b) =>
           Number(a.create_time) - Number(b.create_time) || a.message_id.localeCompare(b.message_id),
       );
-    if (!current.length) return;
+    if (!current.length) return undefined;
     const collectedAt = Date.now();
     const policy = await batch.policy();
-    const accepted = [];
+    const accepted: PreparedPage['accepted'] = [];
     const pageIds: Record<string, number> = {};
     for (const m of current) {
       if (Object.hasOwn(pageIds, m.message_id)) continue;
@@ -305,7 +351,15 @@ export async function collectIm(
         [m.parent_id, m.root_id].filter((key): key is string => Boolean(key && !display.has(key))),
       ),
     );
-    for (const ref of references) {
+    return { accepted, pageIds, display, references, collectedAt };
+  }
+
+  async function deliverPage(
+    room: Room,
+    prepared: PreparedPage,
+    detailRead: (args: string[], individualResource: boolean) => Promise<unknown> = read,
+  ) {
+    for (const ref of prepared.references) {
       const response = await detailRead(
         [
           'api',
@@ -316,14 +370,33 @@ export async function collectIm(
         ],
         true,
       );
-      if (response === inaccessibleResource || response === budgetExhausted) continue;
+      if (response === inaccessibleResource) continue;
       for (const parent of detailPage.parse(response).data.items)
-        display.set(parent.message_id, parent);
+        prepared.display.set(parent.message_id, parent);
     }
-    const events = accepted.map(({ m, content, mentioned }) =>
-      messageEvent(owner, identity, room, m, display, content, mentioned),
+    const events = prepared.accepted.map(({ m, content, mentioned }) =>
+      messageEvent(owner, identity, room, m, prepared.display, content, mentioned),
     );
-    await batch.accept(room.chat_id, events, pageIds, collectedAt);
+    await batch.accept(room.chat_id, events, prepared.pageIds, prepared.collectedAt);
+  }
+
+  async function deliverDiscovery(
+    room: Room,
+    prepared: PreparedPage,
+    budget: { remaining: number },
+  ): Promise<'delivered' | 'deferred'> {
+    // Do not commit a reply whose quoted message could not be read within this
+    // sync. Leave its pagination progress untouched so the next sync retries it.
+    if (
+      prepared.references.size > budget.remaining &&
+      prepared.references.size <= DISCOVERY_REQUEST_BUDGET - 1
+    )
+      return 'deferred';
+    await deliverPage(room, prepared, (args, individualResource) => {
+      budget.remaining--;
+      return read(args, individualResource);
+    });
+    return 'delivered';
   }
 
   // New roots, direct messages and replies to new threads arrive within the
@@ -358,7 +431,8 @@ export async function collectIm(
       const { data } = historyPage.parse(response);
       if (threads) for (const m of data.items) if (m.thread_id) threads.add(m.thread_id);
       recordPeople(data.items, room);
-      await processItems(room, recorded, data.items, since, until);
+      const prepared = await preparePage(room, recorded, data.items, since, until);
+      if (prepared) await deliverPage(room, prepared);
       // Thread lists don't accept time bounds. Descending pages have no new replies past this point.
       if (kind === 'thread' && data.items.some((m) => Number(m.create_time) < since)) break;
       token = next(data, token);
@@ -377,12 +451,13 @@ export async function collectIm(
       if (!(await scanIncremental(room, recorded, 'thread', thread, since))) return false;
     cursors[room.chat_id] = until;
     // Keep seen ids for every range that may be read again: the incremental
-    // overlap, the next discovery overlap, and an in-flight discovery window.
+    // overlap, the next discovery overlap, in-flight discovery and retries.
     const bounds = [until - 1000];
     if (room.chat_mode !== 'p2p') {
       bounds.push(Math.max(connectedAt, (rootCursors[room.chat_id] ?? connectedAt) - 1000));
       const discovery = discoveries[room.chat_id];
       if (discovery) bounds.push(discovery.since);
+      for (const retry of threadRetries[room.chat_id] ?? []) bounds.push(retry.since);
     }
     const retainFrom = bounds.reduce((a, b) => Math.min(a, b));
     for (const [id, at] of Object.entries(recorded)) if (at < retainFrom) delete recorded[id];
@@ -390,11 +465,71 @@ export async function collectIm(
     return true;
   }
 
-  async function discoveryStep(
-    room: Room,
-    budget: { remaining: number },
-  ): Promise<'progress' | 'complete' | 'restricted' | 'paused'> {
+  async function discoveryStep(room: Room, budget: { remaining: number }): Promise<Outcome> {
     const recorded = (seen[room.chat_id] ??= {});
+    const retries = threadRetries[room.chat_id];
+    if (
+      retries?.length &&
+      retryBudget.remaining > 0 &&
+      (retryAttempts.get(room.chat_id) ?? 0) < 1
+    ) {
+      retryAttempts.set(room.chat_id, 1);
+      if (budget.remaining <= 0) return 'paused';
+      budget.remaining--;
+      retryBudget.remaining--;
+      const entry = retries.shift()!;
+      let data: z.infer<typeof historyPage>['data'];
+      let pageNext: { token?: string; reset?: boolean };
+      try {
+        const response = await read(
+          historyArgs({
+            container_id_type: 'thread',
+            container_id: entry.thread,
+            with_sender_name: true,
+            sort_type: 'ByCreateTimeDesc',
+            page_size: 50,
+            ...(entry.token ? { page_token: entry.token } : {}),
+          }),
+          true,
+        );
+        if (response === inaccessibleResource) {
+          retries.push(entry);
+          await batch.save();
+          return 'progress';
+        }
+        data = historyPage.parse(response).data;
+        recordPeople(data.items, room);
+        const stopped = data.items.some((m) => Number(m.create_time) < entry.since);
+        pageNext = stopped ? {} : discoveryNext(data, entry.token);
+      } catch (error) {
+        if (run.signal.aborted) throw error;
+        delete entry.token;
+        retries.push(entry);
+        await batch.save();
+        return 'failed';
+      }
+      const prepared = await preparePage(room, recorded, data.items, entry.since, entry.until);
+      if (prepared) {
+        if ((await deliverDiscovery(room, prepared, budget)) === 'deferred') {
+          retries.push(entry);
+          await batch.save();
+          return 'deferred';
+        }
+      }
+      if (pageNext.reset) {
+        delete entry.token;
+        retries.push(entry);
+        await batch.save();
+        return 'reset';
+      }
+      if (pageNext.token) {
+        entry.token = pageNext.token;
+        retries.push(entry);
+      }
+      cleanupRetries(room.chat_id);
+      await batch.save();
+      return 'progress';
+    }
     let state = discoveries[room.chat_id];
     if (!state) {
       state = discoveries[room.chat_id] = {
@@ -411,34 +546,57 @@ export async function collectIm(
     if (state.thread) {
       if (budget.remaining <= 0) return 'paused';
       budget.remaining--;
-      const response = await read(
-        historyArgs({
-          container_id_type: 'thread',
-          container_id: state.thread,
-          with_sender_name: true,
-          sort_type: 'ByCreateTimeDesc',
-          page_size: 50,
-          ...(state.threadToken ? { page_token: state.threadToken } : {}),
-        }),
-        true,
-      );
-      if (response === inaccessibleResource) {
+      const thread = state.thread;
+      const threadToken = state.threadToken;
+      let data: z.infer<typeof historyPage>['data'];
+      let pageNext: { token?: string; reset?: boolean };
+      try {
+        const response = await read(
+          historyArgs({
+            container_id_type: 'thread',
+            container_id: thread,
+            with_sender_name: true,
+            sort_type: 'ByCreateTimeDesc',
+            page_size: 50,
+            ...(threadToken ? { page_token: threadToken } : {}),
+          }),
+          true,
+        );
+        if (response === inaccessibleResource) {
+          queueThreadRetry(room.chat_id, thread, state.since, state.until, threadToken);
+          delete state.thread;
+          delete state.threadToken;
+          retryAttempts.set(room.chat_id, 1);
+          await batch.save();
+          return 'progress';
+        }
+        data = historyPage.parse(response).data;
+        recordPeople(data.items, room);
+        const stopped = data.items.some((m) => Number(m.create_time) < state.since);
+        pageNext = stopped ? {} : discoveryNext(data, threadToken);
+      } catch (error) {
+        if (run.signal.aborted) throw error;
+        queueThreadRetry(room.chat_id, thread, state.since, state.until);
         delete state.thread;
         delete state.threadToken;
         await batch.save();
-        return 'progress';
+        return 'failed';
       }
-      const { data } = historyPage.parse(response);
-      recordPeople(data.items, room);
-      const stopped = data.items.some((m) => Number(m.create_time) < state.since);
-      const token = stopped ? undefined : next(data, state.threadToken);
-      const detailRead = async (args: string[], individualResource: boolean) => {
-        if (budget.remaining <= 0) return budgetExhausted;
-        budget.remaining--;
-        return read(args, individualResource);
-      };
-      await processItems(room, recorded, data.items, state.since, state.until, detailRead);
-      if (token) state.threadToken = token;
+      const prepared = await preparePage(room, recorded, data.items, state.since, state.until);
+      if (prepared) {
+        if ((await deliverDiscovery(room, prepared, budget)) === 'deferred') {
+          await batch.save();
+          return 'deferred';
+        }
+      }
+      if (pageNext.reset) {
+        queueThreadRetry(room.chat_id, thread, state.since, state.until);
+        delete state.thread;
+        delete state.threadToken;
+        await batch.save();
+        return 'reset';
+      }
+      if (pageNext.token) state.threadToken = pageNext.token;
       else {
         delete state.thread;
         delete state.threadToken;
@@ -449,24 +607,33 @@ export async function collectIm(
     if (!state.rootDone) {
       if (budget.remaining <= 0) return 'paused';
       budget.remaining--;
-      const response = await read(
-        historyArgs({
-          container_id_type: 'chat',
-          container_id: room.chat_id,
-          with_sender_name: true,
-          end_time: String(state.until / 1000 + 1),
-          sort_type: 'ByCreateTimeDesc',
-          page_size: 50,
-          ...(state.rootToken ? { page_token: state.rootToken } : {}),
-        }),
-        true,
-      );
-      if (response === inaccessibleResource) {
-        delete discoveries[room.chat_id];
+      let data: z.infer<typeof historyPage>['data'];
+      try {
+        const response = await read(
+          historyArgs({
+            container_id_type: 'chat',
+            container_id: room.chat_id,
+            with_sender_name: true,
+            end_time: String(state.until / 1000 + 1),
+            sort_type: 'ByCreateTimeDesc',
+            page_size: 50,
+            ...(state.rootToken ? { page_token: state.rootToken } : {}),
+          }),
+          true,
+        );
+        if (response === inaccessibleResource) {
+          delete discoveries[room.chat_id];
+          await batch.save();
+          return 'restricted';
+        }
+        data = historyPage.parse(response).data;
+      } catch (error) {
+        if (run.signal.aborted) throw error;
+        delete state.rootToken;
+        state.rootDone = false;
         await batch.save();
-        return 'restricted';
+        return 'failed';
       }
-      const { data } = historyPage.parse(response);
       recordPeople(data.items, room);
       const known = new Set(state.threads);
       for (const m of data.items)
@@ -474,8 +641,14 @@ export async function collectIm(
           known.add(m.thread_id);
           state.threads.push(m.thread_id);
         }
-      const token = next(data, state.rootToken);
-      if (token) state.rootToken = token;
+      const pageNext = discoveryNext(data, state.rootToken);
+      if (pageNext.reset) {
+        delete state.rootToken;
+        state.rootDone = false;
+        await batch.save();
+        return 'reset';
+      }
+      if (pageNext.token) state.rootToken = pageNext.token;
       else {
         state.rootDone = true;
         delete state.rootToken;
@@ -522,7 +695,7 @@ export async function collectIm(
       const outcome = await discoveryStep(room, budget);
       if (outcome === 'progress') idle = 0;
       else {
-        if (outcome === 'complete' || outcome === 'restricted') finished.add(room.chat_id);
+        if (outcome !== 'paused') finished.add(room.chat_id);
         idle++;
       }
     }

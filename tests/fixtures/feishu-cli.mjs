@@ -201,7 +201,10 @@ if (service === 'whoami') {
               },
             ],
             has_more: true,
-            page_token: 'root-page-' + (index + 1),
+            page_token:
+              index === scenario.rootRepeatAt
+                ? (params.page_token ?? 'root-page-' + index)
+                : 'root-page-' + (index + 1),
           });
       }
     } else {
@@ -225,6 +228,8 @@ if (service === 'whoami') {
       ok({ items: rows, has_more: false });
     }
   } else if (scenario.rootPages) {
+    if (scenario.threadInaccessible === params.container_id)
+      fail('authorization', 'permission_denied');
     ok({
       items: scenario.at
         ? [

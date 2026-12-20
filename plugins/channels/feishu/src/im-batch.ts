@@ -18,6 +18,12 @@ const discovery = z.object({
   thread: z.string().optional(),
   threadToken: z.string().optional(),
 });
+const threadRetry = z.object({
+  thread: z.string().min(1),
+  since: z.number().finite(),
+  until: z.number().finite(),
+  token: z.string().optional(),
+});
 const checkpointSchema = z
   .object({
     owner: z.string(),
@@ -27,6 +33,7 @@ const checkpointSchema = z
     people: labels.default({}),
     groups: labels.default({}),
     discoveries: z.record(z.string(), discovery).default({}),
+    threadRetries: z.record(z.string(), z.array(threadRetry)).default({}),
     discoveryTurn: z.number().int().nonnegative().default(0),
     seen: z.record(z.string(), numbers).optional(),
     buffers: z
