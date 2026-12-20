@@ -9,19 +9,38 @@ export const inaccessibleResource = Symbol('inaccessible Feishu resource');
 
 const numbers = z.record(z.string(), z.number().finite());
 const labels = z.record(z.string(), z.string());
-const checkpointSchema = z.object({
-  owner: z.string(),
-  connectedAt: z.number().finite(),
-  chats: numbers,
-  people: labels.default({}),
-  groups: labels.default({}),
-  seen: z.record(z.string(), numbers).optional(),
-  buffers: z
-    .record(z.string(), z.object({ deadline: z.number(), events: z.array(EventSchema) }))
-    .default({}),
-  pending: z.array(EventSchema).default([]),
-  legacyThrough: z.number().optional(),
+const discovery = z.object({
+  since: z.number().finite(),
+  until: z.number().finite(),
+  rootToken: z.string().optional(),
+  rootDone: z.boolean().default(false),
+  threads: z.array(z.string()).default([]),
+  thread: z.string().optional(),
+  threadToken: z.string().optional(),
 });
+const checkpointSchema = z
+  .object({
+    owner: z.string(),
+    connectedAt: z.number().finite(),
+    chats: numbers,
+    rootCursors: numbers.optional(),
+    people: labels.default({}),
+    groups: labels.default({}),
+    discoveries: z.record(z.string(), discovery).default({}),
+    discoveryTurn: z.number().int().nonnegative().default(0),
+    seen: z.record(z.string(), numbers).optional(),
+    buffers: z
+      .record(z.string(), z.object({ deadline: z.number(), events: z.array(EventSchema) }))
+      .default({}),
+    pending: z.array(EventSchema).default([]),
+    legacyThrough: z.number().optional(),
+  })
+  .transform((state) => ({
+    ...state,
+    // Checkpoints saved before resumable discovery already scanned each group's
+    // full history, so continue from the saved message cursor instead of replaying.
+    rootCursors: state.rootCursors ?? { ...state.chats },
+  }));
 
 export function messageLane(
   policy: MessagePriority,

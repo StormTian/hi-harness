@@ -107,12 +107,14 @@ if (service === 'whoami') {
   ok({ message_id: service === 'im' ? 'om_release' : 'sent1' });
 } else if (service === 'im' && action === '+chat-list') {
   ok({
-    chats: [
-      { chat_id: 'oc_handoff', chat_mode: 'group', name: '交接群' },
-      { chat_id: 'oc_noise', chat_mode: 'group', name: '静默群' },
-      { chat_id: 'oc_alert', chat_mode: 'group', name: '发布群' },
-      { chat_id: 'oc_group', chat_mode: 'group', name: '测试项目组' },
-    ],
+    chats: scenario.rootPages
+      ? [{ chat_id: 'oc_group', chat_mode: 'group', name: '测试项目组' }]
+      : [
+          { chat_id: 'oc_handoff', chat_mode: 'group', name: '交接群' },
+          { chat_id: 'oc_noise', chat_mode: 'group', name: '静默群' },
+          { chat_id: 'oc_alert', chat_mode: 'group', name: '发布群' },
+          { chat_id: 'oc_group', chat_mode: 'group', name: '测试项目组' },
+        ],
     has_more: false,
   });
 } else if (path === '/open-apis/im/v1/messages') {
@@ -162,24 +164,89 @@ if (service === 'whoami') {
       has_more: false,
     });
   } else if (params.container_id_type === 'chat') {
-    const rows = [old];
-    if (scenario.at && !scenario.failPage)
-      rows.push(
-        {
-          message_id: 'om_system',
-          create_time: String(scenario.at),
-          msg_type: 'system',
-          body: { content: JSON.stringify({ template: '群设置已更新' }) },
-        },
-        {
-          message_id: 'om_merged',
-          create_time: String(scenario.at),
-          msg_type: 'merge_forward',
-          sender: { sender_type: 'app' },
-          body: { content: '[Merged forward]' },
-        },
-      );
-    ok({ items: rows, has_more: false });
+    if (scenario.rootPages) {
+      if (params.start_time) {
+        ok({
+          items: scenario.at
+            ? [
+                {
+                  message_id: 'om_latest',
+                  msg_type: 'text',
+                  create_time: String(scenario.at),
+                  sender: { id: 'ou_peer', sender_name: '王芳' },
+                  body: { content: JSON.stringify({ text: '增量消息 @_user_1' }) },
+                  mentions: [{ id: { open_id: 'ou_self' }, key: '@_user_1', name: '小李' }],
+                },
+              ]
+            : [],
+          has_more: false,
+        });
+      } else {
+        const total = scenario.rootPages;
+        const index = params.page_token
+          ? Number(String(params.page_token).replace('root-page-', ''))
+          : 1;
+        if (!Number.isInteger(index) || index < 1 || index > total)
+          throw Error('unexpected root page token');
+        if (index === total) ok({ items: [old], has_more: false });
+        else
+          ok({
+            items: [
+              {
+                message_id: 'om_root_' + index,
+                msg_type: 'text',
+                create_time: String(1000 + (total - index) * 1000),
+                sender: { id: 'ou_peer', sender_name: '王芳' },
+                body: { content: JSON.stringify({ text: '历史根消息 ' + index }) },
+              },
+            ],
+            has_more: true,
+            page_token: 'root-page-' + (index + 1),
+          });
+      }
+    } else {
+      const rows = [old];
+      if (scenario.at && !scenario.failPage)
+        rows.push(
+          {
+            message_id: 'om_system',
+            create_time: String(scenario.at),
+            msg_type: 'system',
+            body: { content: JSON.stringify({ template: '群设置已更新' }) },
+          },
+          {
+            message_id: 'om_merged',
+            create_time: String(scenario.at),
+            msg_type: 'merge_forward',
+            sender: { sender_type: 'app' },
+            body: { content: '[Merged forward]' },
+          },
+        );
+      ok({ items: rows, has_more: false });
+    }
+  } else if (scenario.rootPages) {
+    ok({
+      items: scenario.at
+        ? [
+            {
+              ...old,
+              message_id: 'om_new',
+              create_time: String(scenario.at),
+              parent_id: 'om_parent',
+              body: {
+                content: JSON.stringify({
+                  text: '@_user_10，改到周五 18:00，请 @_user_1 同步测试。',
+                }),
+              },
+              mentions: [
+                { id: { open_id: 'ou_self' }, key: '@_user_1', name: '小李' },
+                { id: 'ou_peer', key: '@_user_10', name: '王芳' },
+              ],
+            },
+          ]
+        : [],
+      has_more: false,
+    });
   } else if (!scenario.at) ok({ items: [], has_more: false });
   else if (!params.page_token) {
     ok({

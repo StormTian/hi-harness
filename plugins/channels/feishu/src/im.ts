@@ -37,6 +37,11 @@ const message = z.object({
 const historyPage = z.object({ data: page.extend({ items: z.array(message).default([]) }) });
 type Message = z.infer<typeof message>;
 const detailPage = z.object({ data: z.object({ items: z.array(message) }) });
+// Bound how many upstream calls one sync spends on background group history.
+// Large groups resume from the saved checkpoint on later syncs instead of
+// delaying new messages or failing the whole collection run.
+const DISCOVERY_REQUEST_BUDGET = 20;
+const budgetExhausted = Symbol('discovery budget exhausted');
 
 function next(data: z.infer<typeof page>, current?: string) {
   if (!data.has_more) return undefined;
@@ -240,131 +245,289 @@ export async function collectIm(
   const owner = [identity.tenantKey, identity.appId, identity.openId].join(':');
   const batch = await openImBatches(owner, identity.openId, input.connectedAt, run);
   const { checkpoint, seen, read } = batch;
-  const { chats: cursors, connectedAt } = checkpoint;
+  const { chats: cursors, rootCursors, discoveries, connectedAt } = checkpoint;
   const until = Math.floor(Date.now() / 1000) * 1000;
-  async function collectChat(room: z.infer<typeof chat>) {
+  type Room = z.infer<typeof chat>;
+
+  function recordPeople(items: Message[], room: Room) {
+    for (const m of items) {
+      const person = m.sender;
+      if (person?.id?.startsWith('ou_') && (!person.sender_type || person.sender_type === 'user')) {
+        checkpoint.people[person.id] =
+          person.sender_name ||
+          (person.id === identity.openId
+            ? identity.name
+            : room.chat_mode === 'p2p'
+              ? room.name
+              : undefined) ||
+          checkpoint.people[person.id] ||
+          person.id;
+      }
+    }
+  }
+
+  async function processItems(
+    room: Room,
+    recorded: Record<string, number>,
+    items: Message[],
+    since: number,
+    upper: number,
+    detailRead: (args: string[], individualResource: boolean) => Promise<unknown> = read,
+  ) {
+    const current = items
+      .filter((m) => {
+        const when = Number(m.create_time);
+        return (
+          !m.deleted && when >= since && when <= upper && !Object.hasOwn(recorded, m.message_id)
+        );
+      })
+      .sort(
+        (a, b) =>
+          Number(a.create_time) - Number(b.create_time) || a.message_id.localeCompare(b.message_id),
+      );
+    if (!current.length) return;
+    const collectedAt = Date.now();
+    const policy = await batch.policy();
+    const accepted = [];
+    const pageIds: Record<string, number> = {};
+    for (const m of current) {
+      if (Object.hasOwn(pageIds, m.message_id)) continue;
+      const mentions = new Set((m.mentions ?? []).map((item) => item.id));
+      const content = messageText(m, mentions);
+      const mentioned = [...mentions];
+      if (messageLane(policy, room.chat_id, m.sender?.id, mentioned, identity.openId) !== 'muted')
+        accepted.push({ m, content, mentioned });
+      pageIds[m.message_id] = Number(m.create_time);
+    }
+    const display = new Map(items.map((m) => [m.message_id, m]));
+    const references = new Set(
+      accepted.flatMap(({ m }) =>
+        [m.parent_id, m.root_id].filter((key): key is string => Boolean(key && !display.has(key))),
+      ),
+    );
+    for (const ref of references) {
+      const response = await detailRead(
+        [
+          'api',
+          'GET',
+          '/open-apis/im/v1/messages/' + encodeURIComponent(ref),
+          '--params',
+          JSON.stringify({ with_sender_name: true }),
+        ],
+        true,
+      );
+      if (response === inaccessibleResource || response === budgetExhausted) continue;
+      for (const parent of detailPage.parse(response).data.items)
+        display.set(parent.message_id, parent);
+    }
+    const events = accepted.map(({ m, content, mentioned }) =>
+      messageEvent(owner, identity, room, m, display, content, mentioned),
+    );
+    await batch.accept(room.chat_id, events, pageIds, collectedAt);
+  }
+
+  // New roots, direct messages and replies to new threads arrive within the
+  // time window. Replies to old roots are discovered separately, so a group's
+  // full root history never blocks this incremental pass.
+  async function scanIncremental(
+    room: Room,
+    recorded: Record<string, number>,
+    kind: 'chat' | 'thread',
+    container: string,
+    since: number,
+    threads?: Set<string>,
+  ) {
+    let token: string | undefined;
+    do {
+      const params = {
+        container_id_type: kind,
+        container_id: container,
+        with_sender_name: true,
+        ...(kind === 'chat'
+          ? {
+              start_time: String(Math.max(0, Math.floor(since / 1000) - 1)),
+              end_time: String(until / 1000 + 1),
+            }
+          : {}),
+        sort_type: kind === 'thread' ? 'ByCreateTimeDesc' : 'ByCreateTimeAsc',
+        page_size: 50,
+        ...(token ? { page_token: token } : {}),
+      };
+      const response = await read(historyArgs(params), true);
+      if (response === inaccessibleResource) return false;
+      const { data } = historyPage.parse(response);
+      if (threads) for (const m of data.items) if (m.thread_id) threads.add(m.thread_id);
+      recordPeople(data.items, room);
+      await processItems(room, recorded, data.items, since, until);
+      // Thread lists don't accept time bounds. Descending pages have no new replies past this point.
+      if (kind === 'thread' && data.items.some((m) => Number(m.create_time) < since)) break;
+      token = next(data, token);
+    } while (token);
+    return true;
+  }
+
+  async function collectChat(room: Room) {
     const recorded = (seen[room.chat_id] ??= {});
     if (room.chat_mode === 'group') checkpoint.groups[room.chat_id] = room.name || room.chat_id;
     const since = Math.max(connectedAt, (cursors[room.chat_id] ?? connectedAt) - 1000);
     const threads = new Set<string>();
-    async function scan(kind: 'chat' | 'thread', container: string) {
-      let token: string | undefined;
-      do {
-        // A reply can turn an old ordinary message into a thread after connection.
-        // The chat history API orders roots by creation, not by last reply.
-        const discoverRoots = kind === 'chat' && room.chat_mode !== 'p2p';
-        const params = {
-          container_id_type: kind,
-          container_id: container,
-          with_sender_name: true,
-          ...(kind === 'chat' && !discoverRoots
-            ? { start_time: String(Math.max(0, Math.floor(since / 1000) - 1)) }
-            : {}),
-          ...(kind === 'chat' ? { end_time: String(until / 1000 + 1) } : {}),
-          sort_type: kind === 'thread' ? 'ByCreateTimeDesc' : 'ByCreateTimeAsc',
-          page_size: 50,
-          ...(token ? { page_token: token } : {}),
-        };
-        const response = await read(historyArgs(params), true);
-        if (response === inaccessibleResource) return false;
-        const { data } = historyPage.parse(response);
-        for (const m of data.items) {
-          if (m.thread_id && kind === 'chat') threads.add(m.thread_id);
-          const person = m.sender;
-          if (
-            person?.id?.startsWith('ou_') &&
-            (!person.sender_type || person.sender_type === 'user')
-          ) {
-            checkpoint.people[person.id] =
-              person.sender_name ||
-              (person.id === identity.openId
-                ? identity.name
-                : room.chat_mode === 'p2p'
-                  ? room.name
-                  : undefined) ||
-              checkpoint.people[person.id] ||
-              person.id;
-          }
-        }
-        const current = data.items
-          .filter((m) => {
-            const when = Number(m.create_time);
-            return (
-              !m.deleted && when >= since && when <= until && !Object.hasOwn(recorded, m.message_id)
-            );
-          })
-          .sort(
-            (a, b) =>
-              Number(a.create_time) - Number(b.create_time) ||
-              a.message_id.localeCompare(b.message_id),
-          );
-        if (current.length) {
-          const collectedAt = Date.now();
-          const policy = await batch.policy();
-          const accepted = [];
-          const pageIds: Record<string, number> = {};
-          for (const m of current) {
-            if (Object.hasOwn(pageIds, m.message_id)) continue;
-            const mentions = new Set((m.mentions ?? []).map((item) => item.id));
-            const content = messageText(m, mentions);
-            const mentioned = [...mentions];
-            if (
-              messageLane(policy, room.chat_id, m.sender?.id, mentioned, identity.openId) !==
-              'muted'
-            )
-              accepted.push({ m, content, mentioned });
-            pageIds[m.message_id] = Number(m.create_time);
-          }
-          const display = new Map(data.items.map((m) => [m.message_id, m]));
-          const references = new Set(
-            accepted.flatMap(({ m }) =>
-              [m.parent_id, m.root_id].filter((key): key is string =>
-                Boolean(key && !display.has(key)),
-              ),
-            ),
-          );
-          for (const ref of references) {
-            const response = await read(
-              [
-                'api',
-                'GET',
-                '/open-apis/im/v1/messages/' + encodeURIComponent(ref),
-                '--params',
-                JSON.stringify({ with_sender_name: true }),
-              ],
-              true,
-            );
-            if (response === inaccessibleResource) continue;
-            for (const parent of detailPage.parse(response).data.items)
-              display.set(parent.message_id, parent);
-          }
-          const events = accepted.map(({ m, content, mentioned }) =>
-            messageEvent(owner, identity, room, m, display, content, mentioned),
-          );
-          await batch.accept(room.chat_id, events, pageIds, collectedAt);
-        }
-        // Thread lists don't accept time bounds. Descending pages have no new replies past this point.
-        if (kind === 'thread' && data.items.some((m) => Number(m.create_time) < since)) break;
-        token = next(data, token);
-      } while (token);
-      return true;
-    }
-    if (!(await scan('chat', room.chat_id))) return false;
-    for (const thread of threads) if (!(await scan('thread', thread))) return false;
+    if (!(await scanIncremental(room, recorded, 'chat', room.chat_id, since, threads)))
+      return false;
+    for (const thread of threads)
+      if (!(await scanIncremental(room, recorded, 'thread', thread, since))) return false;
     cursors[room.chat_id] = until;
-    for (const [id, at] of Object.entries(recorded)) if (at < until - 1000) delete recorded[id];
+    // Keep seen ids for every range that may be read again: the incremental
+    // overlap, the next discovery overlap, and an in-flight discovery window.
+    const bounds = [until - 1000];
+    if (room.chat_mode !== 'p2p') {
+      bounds.push(Math.max(connectedAt, (rootCursors[room.chat_id] ?? connectedAt) - 1000));
+      const discovery = discoveries[room.chat_id];
+      if (discovery) bounds.push(discovery.since);
+    }
+    const retainFrom = bounds.reduce((a, b) => Math.min(a, b));
+    for (const [id, at] of Object.entries(recorded)) if (at < retainFrom) delete recorded[id];
     await batch.save();
     return true;
   }
+
+  async function discoveryStep(
+    room: Room,
+    budget: { remaining: number },
+  ): Promise<'progress' | 'complete' | 'restricted' | 'paused'> {
+    const recorded = (seen[room.chat_id] ??= {});
+    let state = discoveries[room.chat_id];
+    if (!state) {
+      state = discoveries[room.chat_id] = {
+        since: Math.max(connectedAt, (rootCursors[room.chat_id] ?? connectedAt) - 1000),
+        until,
+        rootDone: false,
+        threads: [],
+      };
+    }
+    if (!state.thread && state.threads.length) {
+      state.thread = state.threads.shift()!;
+      delete state.threadToken;
+    }
+    if (state.thread) {
+      if (budget.remaining <= 0) return 'paused';
+      budget.remaining--;
+      const response = await read(
+        historyArgs({
+          container_id_type: 'thread',
+          container_id: state.thread,
+          with_sender_name: true,
+          sort_type: 'ByCreateTimeDesc',
+          page_size: 50,
+          ...(state.threadToken ? { page_token: state.threadToken } : {}),
+        }),
+        true,
+      );
+      if (response === inaccessibleResource) {
+        delete state.thread;
+        delete state.threadToken;
+        await batch.save();
+        return 'progress';
+      }
+      const { data } = historyPage.parse(response);
+      recordPeople(data.items, room);
+      const stopped = data.items.some((m) => Number(m.create_time) < state.since);
+      const token = stopped ? undefined : next(data, state.threadToken);
+      const detailRead = async (args: string[], individualResource: boolean) => {
+        if (budget.remaining <= 0) return budgetExhausted;
+        budget.remaining--;
+        return read(args, individualResource);
+      };
+      await processItems(room, recorded, data.items, state.since, state.until, detailRead);
+      if (token) state.threadToken = token;
+      else {
+        delete state.thread;
+        delete state.threadToken;
+      }
+      await batch.save();
+      return 'progress';
+    }
+    if (!state.rootDone) {
+      if (budget.remaining <= 0) return 'paused';
+      budget.remaining--;
+      const response = await read(
+        historyArgs({
+          container_id_type: 'chat',
+          container_id: room.chat_id,
+          with_sender_name: true,
+          end_time: String(state.until / 1000 + 1),
+          sort_type: 'ByCreateTimeDesc',
+          page_size: 50,
+          ...(state.rootToken ? { page_token: state.rootToken } : {}),
+        }),
+        true,
+      );
+      if (response === inaccessibleResource) {
+        delete discoveries[room.chat_id];
+        await batch.save();
+        return 'restricted';
+      }
+      const { data } = historyPage.parse(response);
+      recordPeople(data.items, room);
+      const known = new Set(state.threads);
+      for (const m of data.items)
+        if (m.thread_id && !known.has(m.thread_id)) {
+          known.add(m.thread_id);
+          state.threads.push(m.thread_id);
+        }
+      const token = next(data, state.rootToken);
+      if (token) state.rootToken = token;
+      else {
+        state.rootDone = true;
+        delete state.rootToken;
+      }
+      await batch.save();
+      return 'progress';
+    }
+    rootCursors[room.chat_id] = state.until;
+    delete discoveries[room.chat_id];
+    await batch.save();
+    return 'complete';
+  }
+
   let token: string | undefined;
   let restricted = 0;
+  const rooms: Room[] = [];
   do {
     const { data } = chatPage.parse(await read(chatListArgs(100, token)));
-    for (const room of data.chats) {
-      if (!(await collectChat(room)))
-        run.progress('im.chat_restricted', { restricted: ++restricted });
-    }
+    rooms.push(...data.chats);
     token = next(data, token);
   } while (token);
+  const restrictedChats = new Set<string>();
+  for (const room of rooms) {
+    if (!(await collectChat(room))) {
+      restrictedChats.add(room.chat_id);
+      run.progress('im.chat_restricted', { restricted: ++restricted });
+    }
+  }
+  const groupRooms = rooms
+    .filter((room) => room.chat_mode !== 'p2p' && !restrictedChats.has(room.chat_id))
+    .sort((a, b) => a.chat_id.localeCompare(b.chat_id));
+  if (groupRooms.length) {
+    const budget = { remaining: DISCOVERY_REQUEST_BUDGET };
+    const finished = new Set<string>();
+    let index = checkpoint.discoveryTurn % groupRooms.length;
+    let idle = 0;
+    while (budget.remaining > 0 && idle < groupRooms.length) {
+      const room = groupRooms[index]!;
+      index = (index + 1) % groupRooms.length;
+      if (finished.has(room.chat_id)) {
+        idle++;
+        continue;
+      }
+      const outcome = await discoveryStep(room, budget);
+      if (outcome === 'progress') idle = 0;
+      else {
+        if (outcome === 'complete' || outcome === 'restricted') finished.add(room.chat_id);
+        idle++;
+      }
+    }
+    checkpoint.discoveryTurn = index;
+    await batch.save();
+  }
   await batch.finish();
 }
