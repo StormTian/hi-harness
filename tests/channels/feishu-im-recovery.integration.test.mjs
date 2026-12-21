@@ -354,7 +354,7 @@ test('keeps unrelated group messages out of retry dedup maps', async (t) => {
   assert.ok(!seenIds.includes('om_latest'));
 });
 
-test('stops a looping chat list and still collects received chats', async (t) => {
+test('reports a looping chat list after collecting the listed chats', async (t) => {
   const h = await setupFeishuIm(t, { prefix: 'hh-feishu-recovery-' });
   const at = Date.now();
   await h.scenario({
@@ -364,15 +364,15 @@ test('stops a looping chat list and still collects received chats', async (t) =>
     chatListLoop: ['list-a', 'list-b'],
   });
   await delay(1100);
-  await h.sync();
+  await assert.rejects(h.sync(), /unavailable/);
   assert.equal(h.count(await h.records(), '小群新消息'), 1);
   assert.ok((await h.commands('+chat-list')).length <= 5);
 });
 
-test('stops at once when a chat list repeats the current page token', async (t) => {
+test('reports an incomplete chat list as soon as the current page token repeats', async (t) => {
   const h = await setupFeishuIm(t, { prefix: 'hh-feishu-recovery-' });
   await h.scenario({ rootPages: 1, at: Date.now(), chatListRepeatAt: 17 });
-  await h.sync();
+  await assert.rejects(h.sync(), /unavailable/);
   assert.equal((await h.commands('+chat-list')).length, 17);
 });
 

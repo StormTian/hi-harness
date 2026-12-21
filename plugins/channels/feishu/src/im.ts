@@ -850,6 +850,7 @@ export async function collectIm(
         rooms.push(room);
       }
     const pageNext = nextPage(data, token, listCycle);
+    if (pageNext.reset) listFailure = new ChannelError('unavailable');
     if (!pageNext.token) break;
     token = pageNext.token;
   }

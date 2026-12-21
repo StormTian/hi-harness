@@ -106,12 +106,12 @@ if (service === 'whoami') {
   if (scenario.dropReceipt) process.exit(1);
   ok({ message_id: service === 'im' ? 'om_release' : 'sent1' });
 } else if (service === 'im' && action === '+chat-list') {
-  if (scenario.failChatListPage) {
+  if (scenario.chatListFailure) {
     if (args.includes('--page-token')) fail('api', 'unavailable');
     ok({
       chats: [{ chat_id: 'oc_small', chat_mode: 'group', name: '小群' }],
       has_more: true,
-      page_token: 'list-page-2',
+      page_token: scenario.chatListFailure === 'missing token' ? undefined : 'list-page-2',
     });
   } else if (scenario.chatListLoop) {
     const loop = scenario.chatListLoop.map(String);
