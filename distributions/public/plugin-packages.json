@@ -43,6 +43,11 @@
       "manifest": "manifest"
     },
     {
+      "module": "@hi-harness/channel-mcp",
+      "export": "channelPlugin",
+      "manifest": "manifest"
+    },
+    {
       "module": "@hi-harness/channel-dingtalk",
       "export": "channelPlugin",
       "manifest": "manifest"
@@ -136,6 +141,14 @@
     },
     {
       "module": "@hi-harness/channel-feishu",
+      "export": "settingsPlugin",
+      "grants": ["http:register", "channels:manage"],
+      "defaults": {
+        "enabled": true
+      }
+    },
+    {
+      "module": "@hi-harness/channel-mcp",
       "export": "settingsPlugin",
       "grants": ["http:register", "channels:manage"],
       "defaults": {

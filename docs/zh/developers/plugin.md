@@ -286,6 +286,8 @@ async function create(api) {
 
 渠道插件把上游条目转成 `Event`，用渠道上下文发布事件并保存采集位置。同一来源条目应使用稳定的 `request_id`。回执包含 `eventId`，以及 `persisted` 或 `duplicate` 状态。确认事件已持久化后再推进采集位置；结果未知时保留原位置。
 
+如果内置渠道需要先配置再连接，可设置 `presentation.setupBeforeConnect`，创建带名称的未连接记录。实现 `managementHttp.resetsConnection`，让宿主串行处理管理请求，并识别会重置会话的保存和清除操作。处理这些操作时，先等待 `control.disconnect()` 完成，再修改凭据，通过 `control.connect()` 让宿主重新连接。长连接意外中断时调用 `context.reportDisconnected?.()`。示例见 `plugins/channels/mcp/src/deployment.ts`。
+
 Composio 渠道在首次连接时安装 CLI，支持 Windows x64，以及 macOS 和 Linux 的 arm64/x64。
 
 公版通过 Composio 连接 Gmail。例如，调用 `GET /v1/channel-applications?search=gmail` 搜索 Gmail 时，返回的 Gmail 应用中，`pluginId` 为 `composio`，`applicationId` 为 `gmail`。

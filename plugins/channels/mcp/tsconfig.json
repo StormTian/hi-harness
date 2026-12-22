@@ -1,0 +1,27 @@
+{
+  "extends": "../../../tsconfig.base.json",
+  "compilerOptions": {
+    "rootDir": "src",
+    "outDir": "dist",
+    "tsBuildInfoFile": "dist/.tsbuildinfo",
+    "types": ["node"]
+  },
+  "include": ["src/**/*.ts"],
+  "references": [
+    {
+      "path": "../../../packages/contracts"
+    },
+    {
+      "path": "../../../packages/credentials"
+    },
+    {
+      "path": "../../../packages/fs"
+    },
+    {
+      "path": "../../../packages/mcp-client"
+    },
+    {
+      "path": "../../../packages/plugin-sdk"
+    }
+  ]
+}

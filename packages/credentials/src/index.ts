@@ -1,6 +1,10 @@
 export type * from './api.js';
 export type * from './ports.js';
-export { createCredentialBroker } from './broker.js';
+export {
+  createCredentialBroker,
+  deleteStoredOAuthGrant,
+  cachedOAuthAccessToken,
+} from './broker.js';
 export { createKeychainSecretStore } from './keychain.js';
 export {
   createFileSecretStore,

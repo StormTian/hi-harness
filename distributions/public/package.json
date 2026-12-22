@@ -27,6 +27,7 @@
     "@hi-harness/decision-openai": "workspace:*",
     "@hi-harness/decision-gemini": "workspace:*",
     "@hi-harness/channel-feishu": "workspace:*",
+    "@hi-harness/channel-mcp": "workspace:*",
     "@hi-harness/channel-dingtalk": "workspace:*",
     "@hi-harness/channel-composio": "workspace:*",
     "@hi-harness/channel-webhook": "workspace:*",

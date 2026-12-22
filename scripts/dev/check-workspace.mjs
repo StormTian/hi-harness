@@ -45,6 +45,7 @@ const bundledAdapters = {
   'channels/composio': ['fs'],
   'channels/dingtalk': ['fs'],
   'channels/feishu': ['fs', 'credentials'],
+  'channels/mcp': ['fs', 'credentials', 'mcp-client'],
   'decisions/jev': ['jev-client'],
   'decisions/llm': ['prompts', 'model-usage'],
   'decisions/openai': ['openai-decisions-client'],

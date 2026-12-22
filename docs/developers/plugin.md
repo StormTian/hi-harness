@@ -284,6 +284,8 @@ Set the optional `pet.lookForward` to a zero-based index in the main atlas or to
 
 A channel plugin has a different boundary. It converts an upstream item into an `Event`, then uses the supplied channel context to publish it and save a checkpoint. Use a stable `request_id` for the same source item. An event receipt contains `eventId` and a status of `persisted` or `duplicate`. Advance the source checkpoint after durable acknowledgement. Preserve the source position if the result is unknown.
 
+For a bundled channel that needs settings before it can connect, set `presentation.setupBeforeConnect` to create a disconnected named record. Implement `managementHttp.resetsConnection` to serialize management requests and identify saves or clears that change the session. In those handlers, await `control.disconnect()` before changing credentials and `control.connect()` to restart through the host. Call `context.reportDisconnected?.()` when a persistent transport closes unexpectedly. See `plugins/channels/mcp/src/deployment.ts`.
+
 The Composio channel installs its CLI on first connection. It supports Windows x64, macOS arm64 and x64, and Linux arm64 and x64.
 
 The public distribution connects Gmail through Composio. For example, a search for Gmail in `GET /v1/channel-applications?search=gmail` returns the Gmail toolkit with `pluginId` set to `composio` and `applicationId` set to `gmail`.

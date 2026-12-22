@@ -1,0 +1,286 @@
+import assert from 'node:assert/strict';
+import { mkdtemp, rm } from 'node:fs/promises';
+import { createServer } from 'node:http';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { describe, it } from 'node:test';
+import { fileURLToPath } from 'node:url';
+import { ChannelError } from '@hi-harness/contracts';
+import { channelPlugin, manifest } from '../dist/index.js';
+
+const MOCK_STDIO_SCRIPT = fileURLToPath(
+  new URL('../../../../packages/mcp-client/tests/fixtures/mock-stdio-mcp.mjs', import.meta.url),
+);
+
+const context = {
+  scope: { tenantId: 't1', accountId: 'a1', agentId: 'pa1' },
+  principalId: 'user-1',
+};
+
+async function startMockRemoteMcp() {
+  const server = createServer(async (req, res) => {
+    if (req.method === 'DELETE') {
+      res.writeHead(204).end();
+      return;
+    }
+    if (req.headers.authorization !== 'Bearer remote-secret') {
+      res.writeHead(401).end();
+      return;
+    }
+    const chunks = [];
+    for await (const c of req) chunks.push(c);
+    const msg = JSON.parse(Buffer.concat(chunks).toString('utf8'));
+    if (msg.method === 'initialize') {
+      res.writeHead(200, { 'content-type': 'application/json', 'mcp-session-id': 'r-1' });
+      res.end(
+        JSON.stringify({
+          jsonrpc: '2.0',
+          id: msg.id,
+          result: {
+            protocolVersion: '2025-03-26',
+            capabilities: { tools: {} },
+            serverInfo: { name: 'remote-mcp', version: '1.0.0' },
+          },
+        }),
+      );
+      return;
+    }
+    if (msg.method === 'notifications/initialized') {
+      res.writeHead(202).end();
+      return;
+    }
+    if (msg.method === 'tools/list') {
+      res.writeHead(200, { 'content-type': 'application/json' });
+      res.end(
+        JSON.stringify({
+          jsonrpc: '2.0',
+          id: msg.id,
+          result: {
+            tools: [
+              {
+                name: 'get_project_item',
+                description: 'Fetch project item details.',
+                inputSchema: {
+                  type: 'object',
+                  properties: { id: { type: 'string' } },
+                  required: ['id'],
+                },
+                annotations: { readOnlyHint: true },
+              },
+              {
+                name: 'delete_project_item',
+                description: 'Delete a project item.',
+                inputSchema: {
+                  type: 'object',
+                  properties: { id: { type: 'string' } },
+                  required: ['id'],
+                },
+                annotations: { destructiveHint: true },
+              },
+            ],
+          },
+        }),
+      );
+      return;
+    }
+    if (msg.method === 'tools/call') {
+      res.writeHead(200, { 'content-type': 'application/json' });
+      res.end(
+        JSON.stringify({
+          jsonrpc: '2.0',
+          id: msg.id,
+          result: {
+            content: [
+              {
+                type: 'text',
+                text: JSON.stringify({ tool: msg.params.name, id: msg.params.arguments.id }),
+              },
+            ],
+          },
+        }),
+      );
+      return;
+    }
+    res.writeHead(404).end();
+  });
+  await new Promise((resolve, reject) => {
+    server.once('error', reject);
+    server.listen(0, '127.0.0.1', resolve);
+  });
+  return {
+    url: `http://127.0.0.1:${server.address().port}/mcp`,
+    close: () =>
+      new Promise((resolve) => {
+        server.closeAllConnections();
+        server.close(() => resolve());
+      }),
+  };
+}
+
+describe('@hi-harness/channel-mcp', () => {
+  it('supports Streamable HTTP configuration, secret masking, discovery, and write gating', async () => {
+    const dir = await mkdtemp(join(tmpdir(), 'hh-mcp-channel-'));
+    const remote = await startMockRemoteMcp();
+    const deployment = await channelPlugin.configure(undefined, {
+      baseDirectory: dir,
+      dataDirectory: dir,
+      request: context,
+    });
+    const controller = new AbortController();
+
+    try {
+      const apps = await deployment.applications(context, { search: 'mcp' });
+      assert.equal(apps.applications.length, 1);
+      assert.equal(apps.applications[0].applicationId, manifest.id);
+
+      const registration = deployment.bind(context, manifest.id, 'conn-remote');
+      const adapter = await registration.plugin.create({
+        request: context,
+        signal: controller.signal,
+        config: {},
+        publish: async () => ({ eventId: 'e1', status: 'persisted' }),
+        publishBatch: async () => [],
+        loadCheckpoint: async () => null,
+        saveCheckpoint: async () => {},
+      });
+
+      // A named record with no transport cannot be reported as ready.
+      await assert.rejects(
+        () =>
+          adapter.start({
+            connectionId: 'conn-remote',
+            pluginId: manifest.id,
+            state: 'connecting',
+          }),
+        { code: 'invalid_input' },
+      );
+      assert.deepEqual(await adapter.discover({ kind: 'tools' }), { items: [] });
+
+      // Test connection via managementHttp before saving.
+      const tested = await registration.managementHttp.handle({
+        context,
+        query: {},
+        body: {
+          action: 'test_connection',
+          config: {
+            transport: { type: 'streamable-http', url: remote.url },
+            auth: { mode: 'bearer' },
+            allowWriteTools: false,
+          },
+          secrets: { bearerToken: 'remote-secret' },
+        },
+      });
+      assert.equal(tested.status, 200);
+      assert.equal(tested.body.ok, true);
+      assert.equal(tested.body.toolCount, 2);
+
+      // Save config + secret; live adapter connects immediately and masks secrets.
+      const saved = await registration.managementHttp.handle({
+        context,
+        query: {},
+        body: {
+          action: 'save_config',
+          config: {
+            transport: { type: 'streamable-http', url: remote.url },
+            auth: { mode: 'bearer' },
+            allowWriteTools: false,
+          },
+          secrets: { bearerToken: 'remote-secret' },
+        },
+      });
+      assert.equal(saved.status, 200);
+      assert.equal(saved.body.connected, true);
+      assert.equal(saved.body.secrets.hasBearerToken, true);
+      assert.equal(JSON.stringify(saved.body).includes('remote-secret'), false);
+
+      // Discovery shows read tool only while allowWriteTools is false.
+      const discovered = await adapter.discover({ kind: 'tools' });
+      assert.deepEqual(
+        discovered.items.map((item) => item.id),
+        ['get_project_item'],
+      );
+
+      // Read execution succeeds; write execution is denied.
+      const readRes = await adapter.invokeTool('get_project_item', { id: 'item-9' });
+      assert.deepEqual(readRes, { tool: 'get_project_item', id: 'item-9' });
+
+      await assert.rejects(
+        () => adapter.invokeTool('delete_project_item', { id: 'item-9' }),
+        (error) => error instanceof ChannelError && error.code === 'insufficient_scope',
+      );
+
+      await adapter.stop('conn-remote');
+    } finally {
+      controller.abort();
+      await deployment.close();
+      await remote.close();
+      await rm(dir, { recursive: true, force: true });
+    }
+  });
+
+  it('supports local Stdio MCP servers with injected secret environment variables', async () => {
+    const dir = await mkdtemp(join(tmpdir(), 'hh-mcp-stdio-'));
+    const deployment = await channelPlugin.configure(undefined, {
+      baseDirectory: dir,
+      dataDirectory: dir,
+      request: context,
+    });
+    const controller = new AbortController();
+
+    try {
+      const registration = deployment.bind(context, manifest.id, 'conn-stdio');
+      await registration.managementHttp.handle({
+        context,
+        query: {},
+        body: {
+          action: 'save_config',
+          config: {
+            transport: {
+              type: 'stdio',
+              command: process.execPath,
+              args: [MOCK_STDIO_SCRIPT],
+              env: { MCP_PUBLIC_FLAG: 'enabled' },
+            },
+            auth: { mode: 'none' },
+            allowWriteTools: true,
+          },
+          secrets: { secretEnv: { MCP_SECRET_TOKEN: 'stdio-secret-42' } },
+        },
+      });
+
+      const adapter = await registration.plugin.create({
+        request: context,
+        signal: controller.signal,
+        config: {},
+        publish: async () => ({ eventId: 'e1', status: 'persisted' }),
+        publishBatch: async () => [],
+        loadCheckpoint: async () => null,
+        saveCheckpoint: async () => {},
+      });
+      await adapter.start({
+        connectionId: 'conn-stdio',
+        pluginId: manifest.id,
+        state: 'connecting',
+      });
+      const probe = await adapter.invokeTool('read_env_probe', {});
+      assert.deepEqual(probe, {
+        secretToken: 'stdio-secret-42',
+        publicFlag: 'enabled',
+        leakedHostVar: null,
+      });
+      await registration.managementHttp.handle({
+        context,
+        query: {},
+        body: { action: 'clear_secrets' },
+      });
+      await assert.rejects(() => adapter.invokeTool('read_env_probe', {}), {
+        code: 'not_connected',
+      });
+      await adapter.stop('conn-stdio');
+    } finally {
+      controller.abort();
+      await deployment.close();
+      await rm(dir, { recursive: true, force: true });
+    }
+  });
+});

@@ -755,6 +755,27 @@ export function createChannelHost(deps: ChannelHostDependencies): ChannelHost {
     entry.calls.add(work);
     return work;
   }
+  async function stopConnection(context: RequestContext, id: string, expectedPluginId?: string) {
+    const identity = key(context, id);
+    cancelConnectionRetry(identity);
+    const plugin = registrations.get(id)?.plugin;
+    if (!plugin || !permitted(context, id)) throw new ChannelError('invalid_input');
+    if (expectedPluginId !== undefined && plugin.manifest.id !== expectedPluginId)
+      throw new ChannelError('not_found');
+    const entry = active.get(key(context, id));
+    if (entry) {
+      entry.abort.abort();
+      await Promise.allSettled([...entry.calls]);
+      await entry.adapter.stop(id);
+      active.delete(key(context, id));
+    }
+    await save(context, {
+      connectionId: id,
+      pluginId: plugin.manifest.id,
+      applicationId: registrations.get(id)?.applicationId ?? plugin.manifest.id,
+      state: 'disconnected',
+    });
+  }
   const host: ChannelHost & {
     authorize(
       context: RequestContext,
@@ -935,7 +956,7 @@ export function createChannelHost(deps: ChannelHostDependencies): ChannelHost {
         throw new ChannelError('invalid_input');
       const initialIdentity = identity && channelIdentitySchema.parse(identity);
       const id = bind(context, pluginId, applicationId, randomUUID(), app.presentation);
-      if (initialIdentity) {
+      if (initialIdentity && !app.presentation.setupBeforeConnect) {
         try {
           return await host.connect(context, id, { initialIdentity });
         } catch (error) {
@@ -952,6 +973,7 @@ export function createChannelHost(deps: ChannelHostDependencies): ChannelHost {
           connectionId: id,
           pluginId,
           applicationId,
+          ...(initialIdentity ? { identity: initialIdentity } : {}),
           state: 'disconnected',
         };
         await save(context, connection);
@@ -1294,8 +1316,31 @@ export function createChannelHost(deps: ChannelHostDependencies): ChannelHost {
     async request(context, id, method, path, input) {
       if (!registrations.has(id) || !permitted(context, id)) throw new ChannelError('unauthorized');
       const management = registrations.get(id)?.managementHttp;
-      if (method === 'POST' && management?.path === path)
-        return management.handle({ ...input, context });
+      if (method === 'POST' && management?.path === path) {
+        const request = { ...input, context };
+        if (!management.resetsConnection) return management.handle(request);
+        const reset = management.resetsConnection(request);
+        if (reset) await cancelAuthorization(context, id);
+        return serial(context, id, async () => {
+          if (
+            closed ||
+            registrations.get(id)?.managementHttp !== management ||
+            !permitted(context, id)
+          )
+            throw new ChannelError('not_connected');
+          return management.handle(
+            request,
+            reset
+              ? {
+                  disconnect: () => stopConnection(context, id),
+                  connect: async () => {
+                    await host.connect(context, id, { alreadyLocked: true });
+                  },
+                }
+              : undefined,
+          );
+        });
+      }
       const entry = active.get(key(context, id));
       if (method === 'GET' && entry?.adapter.queryHttp) {
         requireActive(context, id);
@@ -1422,6 +1467,13 @@ export function createChannelHost(deps: ChannelHostDependencies): ChannelHost {
             config: deps.registry?.policy(plugin.manifest.id)?.config ?? {},
             request: context,
             signal,
+            reportDisconnected: () => {
+              if (signal.aborted) return;
+              abort.abort();
+              void serial(context, id, async () => {
+                if (active.get(identity)?.abort === abort) await stopConnection(context, id);
+              }).catch(() => log.warn('channel.disconnect.failed', { connectionId: id }));
+            },
             reportSyncStatus: (status, kind = 'background') => {
               if (registrations.get(id) !== registration) return;
               if (kind === 'poll') reportPoll(context, id, entry, status);
@@ -1559,27 +1611,7 @@ export function createChannelHost(deps: ChannelHostDependencies): ChannelHost {
       abortStarting();
       active.get(identity)?.abort.abort();
       await serial(context, id, async () => {
-        cancelConnectionRetry(identity);
-        const plugin = registrations.get(id)?.plugin;
-        if (!plugin || !permitted(context, id)) throw new ChannelError('invalid_input');
-        if (
-          options?.expectedPluginId !== undefined &&
-          plugin.manifest.id !== options.expectedPluginId
-        )
-          throw new ChannelError('not_found');
-        const entry = active.get(key(context, id));
-        if (entry) {
-          entry.abort.abort();
-          await Promise.allSettled([...entry.calls]);
-          await entry.adapter.stop(id);
-          active.delete(key(context, id));
-        }
-        await save(context, {
-          connectionId: id,
-          pluginId: plugin.manifest.id,
-          applicationId: registrations.get(id)?.applicationId ?? plugin.manifest.id,
-          state: 'disconnected',
-        });
+        await stopConnection(context, id, options?.expectedPluginId);
       });
     },
     list: async (context) => {

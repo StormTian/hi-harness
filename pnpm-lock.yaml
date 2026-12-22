@@ -543,6 +543,9 @@ importers:
       '@hi-harness/channel-macos-notifications':
         specifier: workspace:*
         version: link:../../plugins/channels/macos-notifications
+      '@hi-harness/channel-mcp':
+        specifier: workspace:*
+        version: link:../../plugins/channels/mcp
       '@hi-harness/channel-webhook':
         specifier: workspace:*
         version: link:../../plugins/channels/webhook
@@ -1110,6 +1113,25 @@ importers:
         specifier: 4.1.12
         version: 4.1.12
 
+  packages/mcp-client:
+    dependencies:
+      '@hi-harness/contracts':
+        specifier: workspace:*
+        version: link:../contracts
+      '@hi-harness/credentials':
+        specifier: workspace:*
+        version: link:../credentials
+      '@hi-harness/plugin-sdk':
+        specifier: workspace:*
+        version: link:../plugin-sdk
+      zod:
+        specifier: 4.1.12
+        version: 4.1.12
+    devDependencies:
+      '@types/node':
+        specifier: 22.20.5
+        version: 22.20.5
+
   packages/memory:
     dependencies:
       '@hi-harness/contracts':
@@ -1574,6 +1596,31 @@ importers:
       '@hi-harness/contracts':
         specifier: workspace:*
         version: link:../../../packages/contracts
+      '@hi-harness/plugin-sdk':
+        specifier: workspace:*
+        version: link:../../../packages/plugin-sdk
+      zod:
+        specifier: 4.1.12
+        version: 4.1.12
+    devDependencies:
+      '@types/node':
+        specifier: 22.20.5
+        version: 22.20.5
+
+  plugins/channels/mcp:
+    dependencies:
+      '@hi-harness/contracts':
+        specifier: workspace:*
+        version: link:../../../packages/contracts
+      '@hi-harness/credentials':
+        specifier: workspace:*
+        version: link:../../../packages/credentials
+      '@hi-harness/fs':
+        specifier: workspace:*
+        version: link:../../../packages/fs
+      '@hi-harness/mcp-client':
+        specifier: workspace:*
+        version: link:../../../packages/mcp-client
       '@hi-harness/plugin-sdk':
         specifier: workspace:*
         version: link:../../../packages/plugin-sdk

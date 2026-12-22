@@ -30,6 +30,11 @@ export interface ChannelAuthorization {
   revoke(context: RequestContext): Promise<void>;
 }
 
+export interface ChannelManagementControl {
+  disconnect(): Promise<void>;
+  connect(): Promise<void>;
+}
+
 export interface ChannelRegistration {
   applicationId?: string;
   connectionId: string;
@@ -46,7 +51,12 @@ export interface ChannelRegistration {
   /** A settings operation that can run before an adapter has connected. */
   managementHttp?: {
     path: string;
-    handle(request: PluginHttpRequest): Promise<PluginHttpResponse>;
+    /** Opt in to serialized settings and lifecycle changes for this connection. */
+    resetsConnection?(request: PluginHttpRequest): boolean;
+    handle(
+      request: PluginHttpRequest,
+      control?: ChannelManagementControl,
+    ): Promise<PluginHttpResponse>;
   };
   /** Worker-managed collectors. Routing and presentation only; scheduling belongs to the plugin. */
   syncGroups?: readonly {

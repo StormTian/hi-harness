@@ -14,6 +14,54 @@ type Flow = {
 };
 const hash = (value: string) => createHash('sha256').update(value).digest('hex');
 
+function oauthKey(context: RequestContext, provider: string, id: string) {
+  return hash(
+    JSON.stringify([
+      context.scope.tenantId,
+      context.scope.accountId,
+      context.scope.agentId,
+      context.principalId,
+      provider,
+      id,
+    ]),
+  );
+}
+
+async function readGrant(
+  secrets: CredentialDependencies['secrets'],
+  key: string,
+): Promise<OAuthTokens | null> {
+  const text = await secrets.read(key);
+  try {
+    return text === null ? null : (JSON.parse(text) as OAuthTokens);
+  } catch {
+    throw new ChannelError('unauthorized');
+  }
+}
+
+/** Read-only connection tests must not rotate refresh tokens or create authorization flows. */
+export async function cachedOAuthAccessToken(
+  secrets: CredentialDependencies['secrets'],
+  context: RequestContext,
+  provider: string,
+  connectionId: string,
+): Promise<string> {
+  const grant = await readGrant(secrets, oauthKey(context, provider, connectionId));
+  if (!grant || !grant.accessToken || !(grant.expiresAt > Date.now()))
+    throw new ChannelError('unauthorized');
+  return grant.accessToken;
+}
+
+/** Forget a persisted local grant after the owning broker has been closed, even when offline. */
+export async function deleteStoredOAuthGrant(
+  secrets: CredentialDependencies['secrets'],
+  context: RequestContext,
+  provider: string,
+  connectionId: string,
+): Promise<void> {
+  await secrets.delete(oauthKey(context, provider, connectionId));
+}
+
 export function createCredentialBroker(deps: CredentialDependencies): CredentialBroker {
   const providers = new Map(deps.providers.map((provider) => [provider.id, provider]));
   const flows = new Map<string, Flow>();
@@ -22,16 +70,7 @@ export function createCredentialBroker(deps: CredentialDependencies): Credential
   function secretKey(context: RequestContext, ref: CredentialRef) {
     if (ref.principalId !== context.principalId || !providers.has(ref.provider))
       throw new ChannelError('unauthorized');
-    return hash(
-      JSON.stringify([
-        context.scope.tenantId,
-        context.scope.accountId,
-        context.scope.agentId,
-        context.principalId,
-        ref.provider,
-        ref.id,
-      ]),
-    );
+    return oauthKey(context, ref.provider, ref.id);
   }
   function serial<T>(key: string, operation: () => Promise<T>) {
     if (closed) return Promise.reject(new ChannelError('unauthorized'));
@@ -44,14 +83,7 @@ export function createCredentialBroker(deps: CredentialDependencies): Credential
       .catch(() => {});
     return work;
   }
-  async function read(key: string): Promise<OAuthTokens | null> {
-    const text = await deps.secrets.read(key);
-    try {
-      return text === null ? null : (JSON.parse(text) as OAuthTokens);
-    } catch {
-      throw new ChannelError('unauthorized');
-    }
-  }
+  const read = (key: string) => readGrant(deps.secrets, key);
   function expire(flow: Flow) {
     if (flow.state !== 'pending') return;
     flow.state = 'expired';

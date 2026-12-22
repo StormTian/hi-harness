@@ -235,6 +235,8 @@ export interface ChannelPluginContext {
   request: RequestContext;
   signal: AbortSignal;
   /** Safe collection status. Poll reports belong to registered syncGroups; omitted kind is background. */
+  /** Notify the host when a long-lived transport closes unexpectedly. */
+  reportDisconnected?(): void;
   reportSyncStatus?(status: ChannelSyncStatus, kind?: 'poll' | 'background'): void;
   config: Readonly<Record<string, JsonValue>>;
   publish(event: Event): Promise<EventReceipt>;

@@ -33,3 +33,12 @@ After connecting, ask your assistant to find the project chat, check the latest 
 Open **Tool permissions** in the Feishu connection details. Enable document search, message sending, mail reading and sync, or email sending separately. If prompted, authorize the same work account in Feishu. Mail requires an active Feishu mailbox. New arrivals appear in Events from the time you enable sync. Search by keyword for older mail.
 
 Specify the recipient and content when asking the assistant to send a message or email. If delivery is uncertain, check the conversation or Sent folder before trying again. Turning off a switch affects only the current assistant.
+
+## Connect an MCP Server
+
+In **Settings → Connections → Discover**, choose **MCP Server** and give the connection a name. Open the **MCP server** tab to configure it. To edit or reconnect later, select the named entry in **My connections**.
+
+1. Choose Streamable HTTP (with Legacy SSE fallback on HTTP 405), Legacy SSE or Stdio. For Stdio, specify a trusted executable on the Runtime host that speaks MCP over standard input and output.
+2. For HTTP, choose no authentication, a Bearer token, secret headers or OAuth 2.1 PKCE. Use the dedicated secret fields. A blank field keeps the saved value only for the same target and authentication settings. Changing them clears previous credentials on save.
+3. Use **Test connection** to preview tools and **Save & connect** to apply settings. For OAuth, save first and click **Connect** to authorize in the browser.
+4. Writes and tools with ambiguous intent are disabled by default. Tool names and annotations cannot guarantee read-only access. Use limited server permissions. If a write result is unknown, verify it in the source before trying again.
