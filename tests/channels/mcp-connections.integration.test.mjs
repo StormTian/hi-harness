@@ -5,9 +5,17 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
 import { createChannelHost } from '../../packages/channel-host/dist/index.js';
+import { createEventService } from '../../packages/events/dist/index.js';
 import { createSourceToolService } from '../../packages/tools/dist/index.js';
 import { openSqliteStorage } from '../../plugins/storage/sqlite/dist/index.js';
 import { channelPlugin as mcpChannelPlugin } from '../../plugins/channels/mcp/dist/index.js';
+import {
+  channelPlugin as feishuProjectChannelPlugin,
+  diffSpaceSnapshots,
+  emptyCheckpoint,
+  normalizeWorkItemRecord,
+  parseFeishuProjectWebhook,
+} from '../../plugins/channels/feishu-project/dist/index.js';
 
 const context = {
   principalId: 'user-1',
@@ -155,7 +163,7 @@ async function startFixtureMcp() {
   };
 }
 
-test('ChannelHost and SourceToolService discover and execute tools through a named MCP connection', async (t) => {
+test('ChannelHost and SourceToolService discover and execute tools across generic MCP and Feishu Project channels', async (t) => {
   const root = await mkdtemp(join(tmpdir(), 'hh-mcp-host-'));
   const storage = await openSqliteStorage({ dataRoot: root });
   const fixture = await startFixtureMcp();
@@ -166,11 +174,16 @@ test('ChannelHost and SourceToolService discover and execute tools through a nam
     dataDirectory: root,
     request: context,
   });
+  const fpDeployment = await feishuProjectChannelPlugin.configure(undefined, {
+    baseDirectory: root,
+    dataDirectory: root,
+    request: context,
+  });
 
   const host = createChannelHost({
     storage,
-    channels: [],
-    deployments: [mcpDeployment],
+    channels: fpDeployment.registration ? [fpDeployment.registration] : [],
+    deployments: [mcpDeployment, fpDeployment],
     loadIngressKey: async () => crypto.randomUUID(),
     searchEvents: async () => ({ items: [] }),
     ingest: async (_ctx, event) => {
@@ -182,6 +195,7 @@ test('ChannelHost and SourceToolService discover and execute tools through a nam
   t.after(async () => {
     await host.close();
     await mcpDeployment.close();
+    await fpDeployment.close();
     await storage.close();
     await fixture.close();
     await rm(root, { recursive: true, force: true });
@@ -195,7 +209,7 @@ test('ChannelHost and SourceToolService discover and execute tools through a nam
     host,
   );
 
-  // Add a user-created generic MCP connection, configure it via managementHttp, and call via SourceToolService.
+  // 1. Add a user-created generic MCP connection, configure it via managementHttp, and call via SourceToolService.
   const addedMcp = await host.add(context, 'mcp', 'mcp', { name: 'Team MCP' });
   const mcpConnId = addedMcp.connectionId;
   assert.equal(addedMcp.state, 'disconnected');
@@ -272,6 +286,30 @@ test('ChannelHost and SourceToolService discover and execute tools through a nam
   assert.equal(mcpSave.status, 200);
   assert.equal(mcpSave.body.connected, true);
 
+  // 2. Configure Feishu Project connection before start via managementHttp, then connect.
+  const fpSave = await host.request(context, 'feishu-project', 'POST', '/manage', {
+    query: {},
+    body: {
+      action: 'save_config',
+      config: {
+        preset: 'remote-mcp',
+        transport: { type: 'streamable-http', url: fixture.url },
+        auth: { mode: 'bearer' },
+        userKey: 'uk-1',
+        defaultProjectKey: 'proj_core',
+        allowWriteTools: false,
+        syncEnabled: false,
+        watchedSpaces: [],
+      },
+      secrets: { bearerToken: 'host-test-token' },
+    },
+  });
+  assert.equal(fpSave.status, 200);
+  assert.equal(fpDeployment.registration.plugin.presentation.setupBeforeConnect, true);
+  const fpConnect = await host.connect(context, 'feishu-project');
+  assert.equal(fpConnect.state, 'connected');
+
+  // 3. Model discovers both connected accounts via connections_discover.
   const connsRes = await tools.invoke(context, {
     callId: 'c1',
     runId: 'r1',
@@ -281,59 +319,62 @@ test('ChannelHost and SourceToolService discover and execute tools through a nam
   assert.equal(connsRes.isError, false);
   const ids = connsRes.output.items.map((item) => item.connectionId);
   assert.ok(ids.includes(mcpConnId));
+  assert.ok(ids.includes('feishu-project'));
 
-  const toolsRes = await tools.invoke(context, {
-    callId: 'c2',
-    runId: 'r1',
-    name: 'connections_discover',
-    input: { kind: 'tools', connectionId: mcpConnId, query: 'work' },
-  });
-  assert.equal(toolsRes.isError, false);
-  assert.deepEqual(
-    toolsRes.output.map((t) => t.id),
-    ['search_work_items'],
-  );
+  for (const connectionId of [mcpConnId, 'feishu-project']) {
+    const toolsRes = await tools.invoke(context, {
+      callId: `c2-${connectionId}`,
+      runId: 'r1',
+      name: 'connections_discover',
+      input: { kind: 'tools', connectionId, query: 'work' },
+    });
+    assert.equal(toolsRes.isError, false);
+    assert.deepEqual(
+      toolsRes.output.map((t) => t.id),
+      ['search_work_items'],
+    );
 
-  const execRes = await tools.invoke(context, {
-    callId: 'c3',
-    runId: 'r1',
-    name: 'connections_execute',
-    input: {
-      connectionId: mcpConnId,
-      id: 'search_work_items',
-      arguments: { project_key: 'proj_core' },
-    },
-  });
-  assert.equal(execRes.isError, false);
-  assert.equal(execRes.output.items[0].work_item_id, 'wi-77');
+    const execRes = await tools.invoke(context, {
+      callId: `c3-${connectionId}`,
+      runId: 'r1',
+      name: 'connections_execute',
+      input: {
+        connectionId,
+        id: 'search_work_items',
+        arguments: { project_key: 'proj_core' },
+      },
+    });
+    assert.equal(execRes.isError, false);
+    assert.equal(execRes.output.items[0].work_item_id, 'wi-77');
 
-  // Write tool remains blocked by default.
-  const blockedRes = await tools.invoke(context, {
-    callId: 'c4',
-    runId: 'r1',
-    name: 'connections_execute',
-    input: {
-      connectionId: mcpConnId,
-      id: 'update_work_item',
-      arguments: { work_item_id: 'wi-77' },
-    },
-  });
-  assert.equal(blockedRes.isError, true);
-  assert.equal(blockedRes.output.error, 'insufficient_scope');
-  const failed = await tools.invoke(context, {
-    callId: 'c5',
-    runId: 'r1',
-    name: 'connections_execute',
-    input: {
-      connectionId: mcpConnId,
-      id: 'search_work_items',
-      arguments: { project_key: 'error' },
-    },
-  });
-  assert.equal(failed.isError, true);
-  assert.equal(failed.output.error, 'unavailable');
-  assert.ok(!JSON.stringify(failed).includes('fake-secret'));
-  for (const id of [mcpConnId]) {
+    // Write tool remains blocked by default.
+    const blockedRes = await tools.invoke(context, {
+      callId: `c4-${connectionId}`,
+      runId: 'r1',
+      name: 'connections_execute',
+      input: {
+        connectionId,
+        id: 'update_work_item',
+        arguments: { work_item_id: 'wi-77' },
+      },
+    });
+    assert.equal(blockedRes.isError, true);
+    assert.equal(blockedRes.output.error, 'insufficient_scope');
+    const failed = await tools.invoke(context, {
+      callId: `c5-${connectionId}`,
+      runId: 'r1',
+      name: 'connections_execute',
+      input: {
+        connectionId,
+        id: 'search_work_items',
+        arguments: { project_key: 'error' },
+      },
+    });
+    assert.equal(failed.isError, true);
+    assert.equal(failed.output.error, 'unavailable');
+    assert.ok(!JSON.stringify(failed).includes('fake-secret'));
+  }
+  for (const id of [mcpConnId, 'feishu-project']) {
     const request = (body) => host.request(context, id, 'POST', '/manage', { query: {}, body });
     const config = {
       transport: { type: 'streamable-http', url: fixture.url + '/changed' },
@@ -380,7 +421,7 @@ test('clearing a connection after restart removes its saved OAuth grant without 
     await fixture.close();
     await rm(root, { recursive: true, force: true });
   });
-  for (const plugin of [mcpChannelPlugin]) {
+  for (const plugin of [mcpChannelPlugin, feishuProjectChannelPlugin]) {
     const open = () =>
       plugin.configure(undefined, { baseDirectory: root, dataDirectory: root, request: context });
     const bind = (deployment) => deployment.bind(context, plugin.id, plugin.id);
@@ -416,4 +457,39 @@ test('clearing a connection after restart removes its saved OAuth grant without 
       await next.close();
     }
   }
+});
+
+test('EventService accepts one change across a webhook, polling and webhook retry, then a new revision', async (t) => {
+  const root = await mkdtemp(join(tmpdir(), 'hh-project-events-'));
+  const storage = await openSqliteStorage({ dataRoot: root });
+  t.after(async () => {
+    await storage.close();
+    await rm(root, { recursive: true, force: true });
+  });
+  const service = createEventService({ storage });
+  const record = {
+    project_key: 'space',
+    id: '123',
+    name: 'Work item',
+    status: 'Open',
+    updated_at: '2026-12-21T01:00:00Z',
+  };
+  const changed = { ...record, status: 'Done', updated_at: '2026-12-21T02:00:00Z' };
+  const baseline = diffSpaceSnapshots({
+    checkpoint: emptyCheckpoint(),
+    projectKey: 'space',
+    items: [normalizeWorkItemRecord(record, 'space')],
+  });
+  const poll = diffSpaceSnapshots({
+    checkpoint: baseline.nextCheckpoint,
+    projectKey: 'space',
+    items: [normalizeWorkItemRecord(changed, 'space')],
+  }).events[0];
+  const hook = parseFeishuProjectWebhook({ event_id: 'delivery', data: changed });
+  const next = parseFeishuProjectWebhook({ ...record, updated_at: '2026-12-21T03:00:00Z' });
+  const receipts = await service.ingestBatch(context, [hook, poll, hook, next]);
+  assert.deepEqual(
+    receipts.map((entry) => entry.status),
+    ['persisted', 'duplicate', 'duplicate', 'persisted'],
+  );
 });

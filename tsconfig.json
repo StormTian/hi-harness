@@ -128,6 +128,9 @@
       "path": "./plugins/channels/feishu"
     },
     {
+      "path": "./plugins/channels/feishu-project"
+    },
+    {
       "path": "./plugins/channels/macos-notifications"
     },
     {

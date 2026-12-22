@@ -540,6 +540,9 @@ importers:
       '@hi-harness/channel-feishu':
         specifier: workspace:*
         version: link:../../plugins/channels/feishu
+      '@hi-harness/channel-feishu-project':
+        specifier: workspace:*
+        version: link:../../plugins/channels/feishu-project
       '@hi-harness/channel-macos-notifications':
         specifier: workspace:*
         version: link:../../plugins/channels/macos-notifications
@@ -1580,6 +1583,31 @@ importers:
       '@hi-harness/fs':
         specifier: workspace:*
         version: link:../../../packages/fs
+      '@hi-harness/plugin-sdk':
+        specifier: workspace:*
+        version: link:../../../packages/plugin-sdk
+      zod:
+        specifier: 4.1.12
+        version: 4.1.12
+    devDependencies:
+      '@types/node':
+        specifier: 22.20.5
+        version: 22.20.5
+
+  plugins/channels/feishu-project:
+    dependencies:
+      '@hi-harness/contracts':
+        specifier: workspace:*
+        version: link:../../../packages/contracts
+      '@hi-harness/credentials':
+        specifier: workspace:*
+        version: link:../../../packages/credentials
+      '@hi-harness/fs':
+        specifier: workspace:*
+        version: link:../../../packages/fs
+      '@hi-harness/mcp-client':
+        specifier: workspace:*
+        version: link:../../../packages/mcp-client
       '@hi-harness/plugin-sdk':
         specifier: workspace:*
         version: link:../../../packages/plugin-sdk

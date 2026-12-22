@@ -71,7 +71,7 @@ export async function compactRuntime(resources, stage) {
   }
   await include(join(hh, 'channel-composio/catalog.json.gz'), join(app, 'catalog.json.gz'));
   await include(join(installed, 'rregex/lib/rregex.wasm'), join(dist, 'rregex.wasm'));
-  for (const channel of ['channel-dingtalk', 'channel-feishu']) {
+  for (const channel of ['channel-dingtalk', 'channel-feishu', 'channel-feishu-project']) {
     await include(
       join(hh, channel, 'dist/collection-worker.js'),
       channel + '-collection-worker',

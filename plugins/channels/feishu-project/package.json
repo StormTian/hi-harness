@@ -1,0 +1,65 @@
+{
+  "name": "@hi-harness/channel-feishu-project",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    }
+  },
+  "files": [
+    "dist"
+  ],
+  "scripts": {
+    "build": "tsc --build",
+    "typecheck": "tsc --build --pretty false",
+    "test": "node --test tests/*.test.mjs"
+  },
+  "dependencies": {
+    "@hi-harness/contracts": "workspace:*",
+    "@hi-harness/credentials": "workspace:*",
+    "@hi-harness/fs": "workspace:*",
+    "@hi-harness/mcp-client": "workspace:*",
+    "@hi-harness/plugin-sdk": "workspace:*",
+    "zod": "4.1.12"
+  },
+  "devDependencies": {
+    "@types/node": "22.20.5"
+  },
+  "hhPlugin": {
+    "ui": {
+      "ownerExport": "settingsPlugin",
+      "defaultLocale": "zh-CN",
+      "contractVersion": 1,
+      "entries": {
+        "desktop": "index.js"
+      },
+      "contributions": [
+        {
+          "id": "feishu-project-connection",
+          "kind": "slot",
+          "target": "connections.detail.feishu-project",
+          "mode": "append",
+          "label": "MCP 连接与同步",
+          "labels": {
+            "en": "MCP & sync"
+          },
+          "order": -1
+        },
+        {
+          "id": "feishu-project-watch",
+          "kind": "slot",
+          "target": "connections.detail.feishu-project",
+          "mode": "append",
+          "label": "关注空间与视图",
+          "labels": {
+            "en": "Watched spaces"
+          },
+          "order": 15
+        }
+      ]
+    }
+  }
+}
