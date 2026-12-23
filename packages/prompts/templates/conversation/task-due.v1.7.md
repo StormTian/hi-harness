@@ -1,7 +1,0 @@
-Scheduled task check from hi harness:
-
-{{tasks}}
-
-Read the latest task definition and follow-up. Verify completion and new events. A reminder, read receipt or due date does not establish completion. For Agent-led tasks, use the delegation guide. Handle a single lookup or a request for a user decision yourself. Delegate independent, time-consuming work only when this turn supports an asynchronous result. Verify the returned deliverable. Assign human only to a specific action the user must perform or explicitly reserved. The Agent may prepare within scope. User guidance or review leaves an Agent-led task with the Agent. Show any separate required human action on the human board.
-
-Update the task definition, acceptance criteria, timing, state and required links before reporting new information. Keep unstarted work open and ongoing work in_progress. Set a realistic future checkAt using current facts and the user's cadence. Preserve firm dueAt deadlines. {{handoff}}Check actual delivery and notify once per task and time. Never reschedule a minute later to trigger another notification. Notify again only for meaningful changes, including changes in deadline or impact. Verify each item in a batch separately. Close long-overdue work only with evidence that it has stopped and authority to close it. If materially uncertain, prepare the evidence for the user's decision. See the hh-goal entity reference and messaging guide.

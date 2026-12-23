@@ -4,7 +4,6 @@ import {
   ApplicationError,
   runtimeKinds,
   type RequestContext,
-  type RuntimePermission,
   type SidechatSummary,
   type ToolDefinition,
   type ToolService,
@@ -15,13 +14,7 @@ export interface SidechatDispatchDeps {
   historySources: ChatService['historySources'];
   createDraft: ChatService['createHistoryDraft'];
   rename(context: RequestContext, conversationId: string, name: string): Promise<void>;
-  mainPermission?(context: RequestContext): Promise<RuntimePermission | undefined>;
-  setPermission?(
-    context: RequestContext,
-    conversationId: string,
-    profileId: string,
-    permission: RuntimePermission,
-  ): Promise<unknown>;
+  mainConversation: ChatService['mainConversation'];
   getSnapshot?(
     context: RequestContext,
     conversationId: string,
@@ -44,6 +37,7 @@ export interface SidechatDispatchDeps {
   append(
     context: RequestContext,
     input: { conversationId: string; clientMessageId: string; text: string },
+    permission: import('@hi-harness/contracts').RuntimePermission | null,
   ): Promise<unknown>;
   sidechats(
     context: RequestContext,
@@ -140,21 +134,28 @@ export function createSidechatDispatchToolService(deps: SidechatDispatchDeps): T
         );
       }
 
-      const { conversationId } = await deps.createDraft(context, profile.profileId, randomUUID());
+      const { origin } = invocation;
+      if (
+        origin?.permission === undefined ||
+        origin.runId !== invocation.runId ||
+        origin.conversationId !== (await deps.mainConversation(context)).conversationId
+      )
+        throw new ApplicationError('unavailable', 'Dispatch requires a verified Main Chat run');
+      const { conversationId, permission } = await deps.createDraft(
+        context,
+        profile.profileId,
+        randomUUID(),
+        origin.permission,
+      );
+      if (permission !== (origin.permission ?? undefined) && permission !== 'ask')
+        throw new ApplicationError('unavailable', 'Worker permission was not confirmed');
       await deps.rename(context, conversationId, title);
-      // Inherit Main Chat's permission mode (ask / auto / full) on the dispatched worker.
-      let appliedPermission: RuntimePermission | undefined;
-      const mainPerm = await deps.mainPermission?.(context);
-      if (mainPerm && deps.setPermission) {
-        try {
-          await deps.setPermission(context, conversationId, profile.profileId, mainPerm);
-          appliedPermission = mainPerm;
-        } catch {
-          // Some harnesses (e.g. Pi) only support ask/full; keep profile default if unsupported.
-        }
-      }
       // Wait for durable queue acceptance. Execution continues independently of Main Chat.
-      await deps.append(context, { conversationId, clientMessageId: randomUUID(), text: prompt });
+      await deps.append(
+        context,
+        { conversationId, clientMessageId: randomUUID(), text: prompt },
+        permission ?? null,
+      );
       // Watch dispatched worker completion until terminal delivery to Main Chat is acknowledged.
       // Never drop long-running (>10m) workers; back off polling cadence gracefully while active.
       if (deps.getSnapshot && deps.notifyMainOnComplete) {
@@ -224,7 +225,8 @@ export function createSidechatDispatchToolService(deps: SidechatDispatchDeps): T
           harness: profile.kind,
           requestedHarness,
           actualHarness: profile.kind,
-          permission: appliedPermission ?? null,
+          permission: permission ?? null,
+          ...(permission && permission !== origin.permission ? { permissionFallback: 'ask' } : {}),
           status: 'running',
           message:
             profile.kind === requestedHarness

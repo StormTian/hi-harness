@@ -359,7 +359,37 @@ async function run(
     }
     case 'goals_edit': {
       const { patch, ...input } = data as GoalToolInput<'goals_edit'>;
+      let checkedReport: string | null | undefined;
+      if (patch.state === 'achieved') {
+        const goal = await operations.getGoal(context, input.goalId);
+        if (!goal) return fail('not_found');
+        if (goal.revision !== input.expectedRevision) return fail('conflict');
+        if (goal.state === 'active') {
+          const [latest] = (
+            await storage.goalProgress.list(scope, { type: 'goal', id: goal.goalId }, { limit: 1 })
+          ).items;
+          checkedReport = latest?.progressId ?? null;
+          if (latest) {
+            const entry = await storage.goalProgress.getById(
+              scope,
+              context.principalId,
+              latest.progressId,
+            );
+            if (!entry || entry.progress.subject.id !== goal.goalId || !entry.meta)
+              return fail(
+                'invalid_transition',
+                'Publish an update with verifiable metadata before completion.',
+              );
+            if (entry.meta.attachments?.length || entry.meta.cover) {
+              if (!options.verifyProgressMedia)
+                return fail('invalid_transition', 'Artifact verification is unavailable.');
+              await options.verifyProgressMedia(context, entry.meta);
+            }
+          }
+        }
+      }
       const edited = await operations.updateGoal(context, {
+        ...(checkedReport !== undefined && { checkedReport }),
         ...input,
         ...(patch.state === 'achieved' && { requireCompletionEvidence: true }),
         patch: withoutUndefined(patch),

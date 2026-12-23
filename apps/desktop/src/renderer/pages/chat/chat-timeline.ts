@@ -205,20 +205,63 @@ export function sidechatRunPresentation(
   rows: ReturnType<typeof chatTimeline>['rows'],
   runs: readonly ConversationRunSummary[] | undefined,
   currentRun: ConversationRunSummary | undefined,
+  pending?: {
+    submittedId?: string | undefined;
+    status?: ChatSnapshot['status'];
+    turnMessageId?: string | undefined;
+  },
 ) {
-  const sidechatRunRows = new Map<string, ChatMessage>();
+  const sidechatRunRows = new Map<ChatMessage, ConversationRunSummary>();
+  const anchors = new Map<string, ChatMessage>();
+  const replies = new Map<string, string[]>();
   if (runs) {
-    const runIds = new Set(runs.map((run) => run.runId));
+    const questions = new Map<string, string>();
+    for (const run of runs)
+      if (run.trigger.kind === 'human') questions.set(run.trigger.messageId, run.runId);
     for (const { message, showSource } of rows) {
-      const id = message.runId;
-      if (!id || !runIds.has(id) || message.origin === 'event' || message.card || showSource)
-        continue;
-      const current = sidechatRunRows.get(id);
-      if (!current || (current.role === 'user' && message.role === 'assistant'))
-        sidechatRunRows.set(id, message);
+      const id =
+        questions.get(message.id) ??
+        (message.clientMessageId && questions.get(message.clientMessageId)) ??
+        message.runId;
+      if (!id || message.origin === 'event' || message.card || showSource) continue;
+      if (message.role === 'assistant') {
+        const texts = replies.get(id) ?? [];
+        texts.push(message.text);
+        replies.set(id, texts);
+      }
+      // Keep the same anchor when a reply arrives. Older pages may only contain the reply.
+      if (!anchors.has(id) || questions.has(message.id)) anchors.set(id, message);
+    }
+    for (const run of runs) {
+      const anchor = anchors.get(run.runId);
+      if (anchor) sidechatRunRows.set(anchor, run);
     }
   }
-  const failedTools =
-    currentRun && !sidechatRunRows.has(currentRun.runId) ? currentRun.failedToolCalls : 0;
-  return { sidechatRunRows, failedTools };
+  // The snapshot may still describe the previous turn while send() is in flight.
+  let candidate: ChatMessage | undefined;
+  if (pending?.submittedId) {
+    candidate = rows.find(
+      ({ message }) => message.clientMessageId === pending.submittedId,
+    )?.message;
+  } else if (
+    pending?.status === 'queued' ||
+    pending?.status === 'starting' ||
+    pending?.status === 'running'
+  ) {
+    candidate = pending.turnMessageId
+      ? rows.find(({ message }) => message.id === pending.turnMessageId)?.message
+      : rows.at(-1)?.message;
+  }
+  const pendingMessage =
+    candidate?.role === 'user' &&
+    !candidate.steering &&
+    !candidate.card &&
+    candidate.origin !== 'event' &&
+    !sidechatRunRows.has(candidate) &&
+    (!candidate.runId || !anchors.has(candidate.runId))
+      ? candidate
+      : undefined;
+  const hasCurrentFeed = Boolean(pendingMessage || (currentRun && anchors.has(currentRun.runId)));
+  const failedTools = currentRun && !hasCurrentFeed ? currentRun.failedToolCalls : 0;
+  return { sidechatRunRows, pendingMessage, replies, hasCurrentFeed, failedTools };
 }

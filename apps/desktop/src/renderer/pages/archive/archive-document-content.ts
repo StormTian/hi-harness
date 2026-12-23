@@ -32,5 +32,9 @@ export function archiveDocumentContent(file: 'agent' | 'user', text: string, use
     .map((line) => line.trim())
     .find((line) => line && !/^#{1,6}\s/.test(line))
     ?.replace(/^(?:[-*+]|>)\s+/, '');
-  return { readable, summary, manual, managed, preferences };
+  const preview =
+    file === 'user' && preferences
+      ? summary?.replace(/^\*\*(.+?)\*\*：/, '$1：').replace(/（\[详情\]\(<[^>]*>\)）$/, '')
+      : summary;
+  return { readable, summary: preview, manual, managed, preferences };
 }

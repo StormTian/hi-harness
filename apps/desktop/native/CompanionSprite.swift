@@ -182,12 +182,22 @@ final class CompanionSpriteView: NSView {
         }
         guard window?.isVisible == true, window?.occlusionState.contains(.visible) == true,
               let deadline = pose.deadline else { return }
-        let timer = Timer(timeInterval: max(0.001, deadline - now), repeats: false) { [weak self] _ in
+        let delay = max(0.001, deadline - now)
+        let timer = Timer(timeInterval: delay, repeats: false) { [weak self] _ in
             self?.updatePlayback()
         }
-        timer.tolerance = 0.001
+        timer.tolerance = Self.timerTolerance(for: delay, state: playback.state)
         RunLoop.main.add(timer, forMode: .common)
         self.timer = timer
+    }
+    static func timerTolerance(for delay: TimeInterval, state: CompanionSpriteState) -> TimeInterval {
+        let clamped = max(0.001, delay)
+        switch state {
+        case .idle, .sleeping:
+            return min(0.1, max(0.015, clamped * 0.1))
+        default:
+            return min(0.01, clamped * 0.1)
+        }
     }
     func setResource(_ resource: PetResource) {
         guard self.resource.item.key != resource.item.key else { return }

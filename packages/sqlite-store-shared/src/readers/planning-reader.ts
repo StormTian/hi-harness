@@ -249,6 +249,7 @@ function parseProgressMetaSafe(
       if (source) {
         cover = {
           source,
+          ...(typeof c['sha256'] === 'string' ? { sha256: c['sha256'] } : {}),
           ...(typeof c['alt'] === 'string' && c['alt'] ? { alt: c['alt'] } : {}),
         };
       }
@@ -271,6 +272,7 @@ function parseProgressMetaSafe(
         }
         list.push({
           ref: a['ref'],
+          ...(typeof a['sha256'] === 'string' ? { sha256: a['sha256'] } : {}),
           name: a['name'],
           ...(typeof a['mediaType'] === 'string' && a['mediaType']
             ? { mediaType: a['mediaType'] }

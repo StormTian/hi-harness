@@ -618,15 +618,19 @@ function MemoryEntries() {
 }
 
 export function MemoryDetail({
+  initiallyEditing = false,
+  onBusyChange,
   entry,
   onClose,
   onChanged,
 }: {
+  initiallyEditing?: boolean;
+  onBusyChange?(busy: boolean): void;
   entry: MemoryEntry;
   onClose(): void;
   onChanged(entry: MemoryEntry, action: 'updated' | 'deleted'): void;
 }) {
-  const [editing, setEditing] = useState(false);
+  const [editing, setEditing] = useState(initiallyEditing);
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [deleting, setDeleting] = useState(false);
   const [error, setError] = useState('');
@@ -637,6 +641,7 @@ export function MemoryDetail({
   };
   const remove = async () => {
     setDeleting(true);
+    onBusyChange?.(true);
     setError('');
     try {
       await client.deleteMemoryEntry(entry.memoryId, entry.revision);
@@ -644,10 +649,12 @@ export function MemoryDetail({
     } catch (failure) {
       setError(failure instanceof Error ? failure.message : t('desktop.memory.deleteFailed'));
       setDeleting(false);
+      onBusyChange?.(false);
     }
   };
   const editButton = useRef<HTMLButtonElement>(null);
   function finishEdit() {
+    if (initiallyEditing) return onClose();
     setEditing(false);
     requestAnimationFrame(() => editButton.current?.focus({ preventScroll: true }));
   }
@@ -664,12 +671,17 @@ export function MemoryDetail({
           }}
           onClose={finishEdit}
           onSave={async ({ title, content }) => {
-            const updated = await client.updateMemoryEntry(entry.memoryId, entry.revision, {
-              title,
-              content,
-            });
-            finishEdit();
-            onChanged(updated, 'updated');
+            onBusyChange?.(true);
+            try {
+              const updated = await client.updateMemoryEntry(entry.memoryId, entry.revision, {
+                title,
+                content,
+              });
+              finishEdit();
+              onChanged(updated, 'updated');
+            } finally {
+              onBusyChange?.(false);
+            }
           }}
         />
       ) : (
@@ -901,7 +913,12 @@ function MemoryEdit({
         <div>
           <h2 tabIndex={-1}>{title}</h2>
         </div>
-        <IconButton icon="close" label={t('desktop.memory.close')} onClick={onClose} />
+        <IconButton
+          icon="close"
+          label={t('desktop.memory.close')}
+          disabled={busy}
+          onClick={onClose}
+        />
       </header>
       <div className="memory-dialog-body memory-edit-fields" data-type-editable={typeEditable}>
         <label>
@@ -909,6 +926,7 @@ function MemoryEdit({
           <Input
             variant="secondary"
             fullWidth
+            readOnly={busy}
             value={form.title}
             maxLength={300}
             aria-label={t('desktop.memory.titlePlaceholder')}
@@ -936,6 +954,7 @@ function MemoryEdit({
             variant="secondary"
             fullWidth
             ref={content}
+            readOnly={busy}
             value={form.content}
             maxLength={12000}
             rows={6}
@@ -946,7 +965,7 @@ function MemoryEdit({
         {error && <FeedbackToast tone="danger">{error}</FeedbackToast>}
       </div>
       <footer className="memory-dialog-footer">
-        <button type="button" className="pill" onClick={onClose}>
+        <button type="button" className="pill" disabled={busy} onClick={onClose}>
           {t('desktop.memory.cancel')}
         </button>
         <button

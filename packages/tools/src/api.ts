@@ -3,6 +3,7 @@ import type {
   JsonValue,
   ProgressAttachmentMeta,
   ProgressCoverMeta,
+  ProgressMetaV1,
   RequestContext,
   TaskOwner,
   ToolOrigin,
@@ -30,6 +31,8 @@ export interface GoalToolServiceOptions extends GoalMutationHooks {
     runId: string,
     keys: readonly string[],
   ): Promise<boolean>;
+  /** Recheck persisted local artifacts before the agent completes a goal. */
+  verifyProgressMedia?(context: RequestContext, meta: ProgressMetaV1): Promise<void>;
   /** Resolve and authorize progress attachments / cover bound strictly to the trusted run origin. */
   resolveProgressMedia?(
     context: RequestContext,

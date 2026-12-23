@@ -8,7 +8,7 @@ import { archiveDocumentContent } from './archive-document-content.js';
 import { client } from '../../host/chat-client.js';
 import { Icon, IconButton } from '../../ui/components.js';
 import { desktopAgentName, t } from '../../i18n/locale.js';
-import { MemoryLibraryDialog } from '../memory/memory-page.js';
+import { MemoryDialog, MemoryDetail, MemoryLibraryDialog } from '../memory/memory-page.js';
 import { MessageMarkdown } from '../chat/messages/message-markdown.js';
 import { useCompanionAppearance } from '../pets/pet-avatar.js';
 import { PetPreview } from '../pets/pet-preview.js';
@@ -413,6 +413,29 @@ function ArchiveDocumentEditor({
     'settings.memory.saveFailed' | 'settings.memory.saveConflict' | 'settings.memory.reloadFailed'
   >();
   const [busy, setBusy] = useState(false);
+  const [selection, setSelection] = useState<{
+    entry: Awaited<ReturnType<typeof client.memoryEntry>>;
+    trigger: HTMLButtonElement;
+    edit: boolean;
+  }>();
+  const [entryBusy, setEntryBusy] = useState(false);
+  function closeEntry() {
+    if (!entryBusy) setSelection(undefined);
+  }
+  const [entryError, setEntryError] = useState(false);
+  async function openEntry(memoryId: string, trigger: HTMLButtonElement, edit: boolean) {
+    setBusy(true);
+    setEntryError(false);
+    try {
+      const entry = await client.memoryEntry(memoryId);
+      if (!entry.review?.promoted) throw new Error('conflict');
+      setSelection({ entry, trigger, edit });
+    } catch {
+      setEntryError(true);
+    } finally {
+      setBusy(false);
+    }
+  }
   const editor = useRef<HTMLTextAreaElement>(null);
   const errorId = useId();
 
@@ -421,16 +444,18 @@ function ArchiveDocumentEditor({
   const canSave = !busy && !needsReload && dirty;
 
   const reloadLatest = async () => {
+    setEntryError(false);
     setBusy(true);
     try {
       const latest = await client.memory(file);
       const updated = archiveDocumentContent(file, latest.text, userMemoryTemplate);
       setDraft({
-        text: draft.text,
+        text: dirty ? draft.text : updated.manual,
         base: latest.text,
         original: updated.manual,
         managed: updated.managed,
-        replacesNewerText: updated.manual !== draft.original || Boolean(draft.replacesNewerText),
+        replacesNewerText:
+          dirty && (updated.manual !== draft.original || Boolean(draft.replacesNewerText)),
       });
       onDocumentChange(latest);
       setError(undefined);
@@ -443,94 +468,149 @@ function ArchiveDocumentEditor({
   };
 
   return (
-    <SettingsFormDialog
-      className="archive-editor-dialog"
-      title={t('desktop.chat.editArchiveDocument', { title })}
-      leadingAction={
-        <button
-          type="button"
-          className="pill archive-discuss"
-          disabled={busy || dirty}
-          onClick={() => {
-            onClose();
-            onDiscuss();
-          }}
-        >
-          <Icon name="chat" />
-          {t('desktop.chat.discussArchiveSection')}
-        </button>
-      }
-      busy={busy}
-      submitDisabled={!canSave}
-      submitLabel={t(
-        draft.replacesNewerText && dirty ? 'settings.memory.saveDraft' : 'settings.memory.save',
-      )}
-      onClose={onClose}
-      onSubmit={async () => {
-        if (!canSave) return;
-        setError(undefined);
-        setBusy(true);
-        try {
-          const updated = await client.saveMemory(
-            file,
-            draft.managed
-              ? [draft.text.trimEnd(), draft.managed].filter(Boolean).join('\n\n') + '\n'
-              : draft.text,
-            draft.base,
-          );
-          onDocumentChange(updated);
-          onClose();
-        } catch (cause) {
-          setError(
-            cause instanceof Error && cause.message === 'conflict'
-              ? 'settings.memory.saveConflict'
-              : 'settings.memory.saveFailed',
-          );
-        } finally {
-          setBusy(false);
+    <>
+      <SettingsFormDialog
+        className="archive-editor-dialog"
+        title={t('desktop.chat.editArchiveDocument', { title })}
+        leadingAction={
+          <button
+            type="button"
+            className="pill archive-discuss"
+            disabled={busy || dirty}
+            onClick={() => {
+              onClose();
+              onDiscuss();
+            }}
+          >
+            <Icon name="chat" />
+            {t('desktop.chat.discussArchiveSection')}
+          </button>
         }
-      }}
-    >
-      <label className="settings-form-field">
-        {file === 'user' && t('desktop.chat.editManualProfile')}
-        <TextArea
-          variant="secondary"
-          className="archive-edit-text"
-          rows={12}
-          aria-label={title}
-          aria-describedby={error ? errorId : undefined}
-          ref={editor}
-          maxLength={8000}
-          readOnly={busy}
-          value={draft.text}
-          onChange={(event) => {
-            setDraft({ ...draft, text: event.target.value });
-            if (error === 'settings.memory.saveFailed') setError(undefined);
-          }}
-        />
-      </label>
-      {preferences && (
-        <details className="archive-reading ui-disclosure">
-          <summary>{t('desktop.chat.archiveLearnedPreferences')}</summary>
-          <MessageMarkdown text={preferences} />
-        </details>
+        busy={busy}
+        submitDisabled={!canSave}
+        submitLabel={t(
+          draft.replacesNewerText && dirty ? 'settings.memory.saveDraft' : 'settings.memory.save',
+        )}
+        onClose={onClose}
+        onSubmit={async () => {
+          if (!canSave) return;
+          setError(undefined);
+          setBusy(true);
+          try {
+            const updated = await client.saveMemory(
+              file,
+              draft.managed
+                ? [draft.text.trimEnd(), draft.managed].filter(Boolean).join('\n\n') + '\n'
+                : draft.text,
+              draft.base,
+            );
+            onDocumentChange(updated);
+            onClose();
+          } catch (cause) {
+            setError(
+              cause instanceof Error && cause.message === 'conflict'
+                ? 'settings.memory.saveConflict'
+                : 'settings.memory.saveFailed',
+            );
+          } finally {
+            setBusy(false);
+          }
+        }}
+      >
+        {preferences && (
+          <section className="archive-preferences">
+            <SettingsFormLabel>{t('desktop.chat.archiveLearnedPreferences')}</SettingsFormLabel>
+            {doc.profileEntries?.length ? (
+              doc.profileEntries.map(({ memoryId, title, summary }) => (
+                <div key={memoryId} className="archive-preference">
+                  <button
+                    type="button"
+                    disabled={busy}
+                    onClick={(event) => void openEntry(memoryId, event.currentTarget, false)}
+                  >
+                    <strong>{title}</strong>
+                    <span>{summary}</span>
+                  </button>
+                  <button
+                    type="button"
+                    className="pill"
+                    disabled={busy}
+                    aria-label={t('desktop.memory.editAction') + ' ' + title}
+                    onClick={(event) => void openEntry(memoryId, event.currentTarget, true)}
+                  >
+                    {t('desktop.memory.editAction')}
+                  </button>
+                </div>
+              ))
+            ) : (
+              <MessageMarkdown text={preferences} />
+            )}
+            {(entryError || !doc.profileEntries?.length) && (
+              <div role="alert">
+                {t('settings.memory.unavailable')}
+                <button type="button" className="pill" disabled={busy} onClick={reloadLatest}>
+                  {t('settings.memory.reloadLatest')}
+                </button>
+              </div>
+            )}
+          </section>
+        )}
+        <label className="settings-form-field">
+          {file === 'user' && t('desktop.chat.editManualProfile')}
+          <TextArea
+            variant="secondary"
+            className="archive-edit-text"
+            rows={preferences ? 4 : 12}
+            placeholder={file === 'user' ? t('desktop.chat.manualProfileHint') : undefined}
+            aria-label={title}
+            aria-describedby={error ? errorId : undefined}
+            ref={editor}
+            maxLength={8000}
+            readOnly={busy}
+            value={draft.text}
+            onChange={(event) => {
+              setDraft({ ...draft, text: event.target.value });
+              if (error === 'settings.memory.saveFailed') setError(undefined);
+            }}
+          />
+        </label>
+        {doc.configuredSoul && (
+          <details className="archive-reading ui-disclosure">
+            <summary>{t('desktop.chat.configuredSoul')}</summary>
+            <MessageMarkdown text={doc.configuredSoul} />
+          </details>
+        )}
+        {error && (
+          <FeedbackToast tone="danger" id={errorId}>
+            {t(error)}
+          </FeedbackToast>
+        )}
+        {needsReload && (
+          <button type="button" className="pill" disabled={busy} onClick={reloadLatest}>
+            {t('settings.memory.reloadLatest')}
+          </button>
+        )}
+      </SettingsFormDialog>
+      {selection && (
+        <MemoryDialog
+          className="memory-dialog memory-entry-dialog"
+          label={selection.entry.title}
+          trigger={selection.trigger}
+          onClose={closeEntry}
+        >
+          <MemoryDetail
+            entry={selection.entry}
+            initiallyEditing={selection.edit}
+            onBusyChange={setEntryBusy}
+            onClose={closeEntry}
+            onChanged={() => {
+              setEntryBusy(false);
+              setSelection(undefined);
+              void reloadLatest();
+            }}
+          />
+        </MemoryDialog>
       )}
-      {doc.configuredSoul && (
-        <details className="archive-reading ui-disclosure">
-          <summary>{t('desktop.chat.configuredSoul')}</summary>
-          <MessageMarkdown text={doc.configuredSoul} />
-        </details>
-      )}
-      {error && (
-        <FeedbackToast tone="danger" id={errorId}>
-          {t(error)}
-        </FeedbackToast>
-      )}
-      {needsReload && (
-        <button type="button" className="pill" disabled={busy} onClick={reloadLatest}>
-          {t('settings.memory.reloadLatest')}
-        </button>
-      )}
-    </SettingsFormDialog>
+    </>
   );
 }

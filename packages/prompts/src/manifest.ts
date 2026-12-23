@@ -236,16 +236,9 @@ export const promptManifest = [
   },
   {
     id: 'conversation.task-due',
-    version: '1.7.0',
+    version: '1.9.0',
     status: 'draft',
-    templatePath: 'templates/conversation/task-due.v1.7.md',
-    variables: ['tasks', 'handoff'],
-  },
-  {
-    id: 'conversation.task-due',
-    version: '1.6.1',
-    status: 'draft',
-    templatePath: 'templates/conversation/task-due.v1.6.1.md',
+    templatePath: 'templates/conversation/task-due.v1.9.md',
     variables: ['tasks', 'handoff'],
   },
   {
@@ -567,11 +560,11 @@ export const promptManifest = [
     variables: [],
   },
   {
-    id: 'runtime.delegation-support',
-    version: '1.1.0',
+    id: 'runtime.delegation-guidance',
+    version: '1.0.0',
     status: 'draft',
-    templatePath: 'templates/runtime/delegation-support.v1.1.md',
-    variables: ['support'],
+    templatePath: 'templates/runtime/delegation-guidance.v1.md',
+    variables: ['runtime'],
   },
 
   {
@@ -1126,16 +1119,16 @@ export const promptManifest = [
   },
   {
     id: 'conversation.system',
-    version: '1.28.0',
+    version: '1.29.0',
     status: 'draft',
-    templatePath: 'templates/conversation/system.v1.28.0.md',
+    templatePath: 'templates/conversation/system.v1.29.0.md',
     variables: [],
   },
   {
     id: 'conversation.main-rules',
-    version: '1.23.0',
+    version: '1.24.0',
     status: 'draft',
-    templatePath: 'templates/conversation/main-rules.v1.23.md',
+    templatePath: 'templates/conversation/main-rules.v1.24.md',
     variables: [],
   },
 
@@ -1228,6 +1221,13 @@ export const promptManifest = [
     version: '1.3.0',
     status: 'draft',
     templatePath: 'templates/output/review.v1.3.md',
+    variables: ['evidence'],
+  },
+  {
+    id: 'output.review',
+    version: '1.6.0',
+    status: 'draft',
+    templatePath: 'templates/output/review.v1.6.md',
     variables: ['evidence'],
   },
   {

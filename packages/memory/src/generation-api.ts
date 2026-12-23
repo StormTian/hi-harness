@@ -242,6 +242,10 @@ export interface MemoryModel {
   }>;
 }
 export interface MemoryService {
+  profileEntries(
+    context: RequestContext,
+    profile: string,
+  ): Promise<Array<{ memoryId: string; title: string; summary: string }>>;
   flushProfileProjections(context: RequestContext, allowOrganization?: boolean): Promise<void>;
   /** Direct Main inputs, current personal checks and confirmed external observations. */
   recentFollowupSources(

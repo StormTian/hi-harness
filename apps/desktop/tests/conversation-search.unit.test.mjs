@@ -1,3 +1,7 @@
+import {
+  CHAT_ATTACHMENT_MAX_PER_MESSAGE,
+  attachmentMarkdown,
+} from '@hi-harness/contracts/chat-attachment';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
@@ -174,7 +178,17 @@ test('changing query from A to B ignores stale remote hits from query A before B
   assert.equal(fused[0].conversationId, 'beta-chat');
 });
 
-test('NewSidechatPage reuses clientConversationId and clientMessageId on unconfirmed retry', async () => {
+for (const mode of ['text', 'image', 'mixed', 'manual']) {
+  test(
+    'NewSidechatPage retries the same opening ' + mode + ' without manually renaming the draft',
+    () => checkOpeningRetry(mode),
+  );
+}
+async function checkOpeningRetry(mode) {
+  const explicitTitle = mode === 'manual' ? '新旁聊' : 'Explicit title';
+  const file = { kind: 'image', name: 'demo.png', path: '/demo/.hh-attachments/example/demo.png' };
+  let selection = [file];
+  const commands = [];
   const source = readFileSync(
     new URL('../src/renderer/pages/chat/new-sidechat-page.tsx', import.meta.url),
     'utf8',
@@ -210,6 +224,13 @@ test('NewSidechatPage reuses clientConversationId and clientMessageId on unconfi
   const jsx = (type, props) => ({ type, props: props ?? {} });
   const exp = {};
   new Function('require', 'exports', outputText)((id) => {
+    if (id === '@hi-harness/contracts/chat-attachment') return { CHAT_ATTACHMENT_MAX_PER_MESSAGE };
+    if (id.endsWith('attachments.js'))
+      return {
+        chooseChatFiles: async () => selection,
+        attachmentMarkdown,
+        AttachmentDrafts: 'AttachmentDrafts',
+      };
     if (id === 'react') return hooks;
     if (id === 'react/jsx-runtime') return { jsx, jsxs: jsx, Fragment: 'Fragment' };
     if (id.endsWith('locale.js')) return { t: (k) => k };
@@ -237,11 +258,14 @@ test('NewSidechatPage reuses clientConversationId and clientMessageId on unconfi
     const render = () => {
       cursor = 0;
       let textarea;
-      let form;
+      let form, picker, submit, alert;
       const walk = (node) => {
         if (!node || typeof node !== 'object') return;
         if (Array.isArray(node)) return node.forEach(walk);
         if (node.type === 'textarea') textarea = node.props;
+        if (node.props?.className?.includes('composer-add')) picker = node.props;
+        if (node.props?.role === 'alert') alert = node.props.children;
+        if (node.props?.type === 'submit') submit = node.props;
         if (node.type === 'form') form = node.props;
         walk(node.props?.children);
       };
@@ -250,9 +274,17 @@ test('NewSidechatPage reuses clientConversationId and clientMessageId on unconfi
           client: {
             async createHistoryDraft(profileId, clientConversationId) {
               drafts.push({ profileId, clientConversationId });
-              return { conversationId: 'conv-1', profileId, messages: [] };
+              const recovered = (mode === 'mixed' || mode === 'manual') && sends.length > 0;
+              return {
+                conversationId: 'conv-1',
+                profileId,
+                ...(recovered ? { title: explicitTitle } : {}),
+                messages: recovered ? [{ ...sends[0], role: 'user', id: 'persisted' }] : [],
+              };
             },
-            async manageSidechats() {},
+            async manageSidechats(command) {
+              commands.push(command.action);
+            },
             async send(conversationId, text, clientMessageId) {
               sends.push({ conversationId, text, clientMessageId });
               if (failFirstSend) {
@@ -271,12 +303,28 @@ test('NewSidechatPage reuses clientConversationId and clientMessageId on unconfi
           onOpenSettings() {},
         }),
       );
-      return { textarea, form };
+      return { textarea, form, picker, submit, alert };
     };
 
     const flush = () => new Promise((resolve) => setImmediate(resolve));
 
-    render().textarea.onChange({ target: { value: 'Investigate startup latency' } });
+    const text = mode === 'image' ? '' : 'Investigate startup latency';
+    if (text) render().textarea.onChange({ target: { value: text } });
+    if (mode !== 'text') {
+      assert.ok(render().picker);
+      render().picker.onClick();
+      await flush();
+    }
+    if (mode === 'image') {
+      selection = Array.from({ length: CHAT_ATTACHMENT_MAX_PER_MESSAGE }, (_, i) => ({
+        ...file,
+        path: file.path + i,
+      }));
+      render().picker.onClick();
+      await flush();
+      assert.equal(render().alert, 'desktop.attachments.limit');
+    }
+    assert.equal(render().submit.disabled, false);
     render().form.onSubmit({ preventDefault() {} });
     await flush();
     assert.equal(created.length, 0);
@@ -289,12 +337,26 @@ test('NewSidechatPage reuses clientConversationId and clientMessageId on unconfi
     assert.equal(created.length, 1);
     assert.equal(drafts.length, 2);
     assert.equal(sends.length, 2);
+    const expected = [text, mode === 'text' ? '' : attachmentMarkdown(file)]
+      .filter(Boolean)
+      .join('\n\n');
+    assert.deepEqual(
+      sends.map((s) => s.text),
+      [expected, expected],
+    );
+    assert.equal(created[0].messages.length, 1);
+    if (mode === 'mixed' || mode === 'manual') {
+      assert.equal(created[0].messages[0].id, 'persisted');
+      assert.equal(created[0].title, explicitTitle);
+    }
+    assert.equal(created[0].messages[0].text, expected);
+    assert.deepEqual(commands, []);
     assert.equal(drafts[1].clientConversationId, drafts[0].clientConversationId);
     assert.equal(sends[1].clientMessageId, sends[0].clientMessageId);
   } finally {
     globalThis.window = prevWindow;
   }
-});
+}
 
 test('ConversationSearchPalette pressing Enter after changing query A to B ignores stale A remote hits before B resolves', async () => {
   const source = readFileSync(

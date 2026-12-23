@@ -147,6 +147,49 @@ test('an event marker cannot hide tool failures when no summary renders', () => 
   assert.equal(markerOnly.sidechatRunRows.size, 0);
   assert.equal(markerOnly.failedTools, 1);
   const withAnswer = present([event, answer]);
-  assert.equal(withAnswer.sidechatRunRows.get(run.runId), answer);
+  assert.equal(withAnswer.sidechatRunRows.get(answer), run);
   assert.equal(withAnswer.failedTools, 0);
+});
+
+test('anchor work after the triggering user even before a reply or a run ID arrives on the message', () => {
+  const run = { ...mainRun, trigger: { kind: 'human', messageId: 'q' } } as const;
+  const question = message('q', { role: 'user' });
+  const steer = message('follow-up', { role: 'user', runId: run.runId });
+  const answer = message('answer', { runId: run.runId });
+  for (const messages of [[question], [question, steer, answer]]) {
+    const { rows } = chatTimeline(messages, [run], 'history');
+    const { sidechatRunRows } = sidechatRunPresentation(rows, [run], run);
+    assert.deepEqual([...sidechatRunRows], [[question, run]]);
+  }
+});
+
+test('a submitted or queued second turn owns a pending feed until its run arrives', () => {
+  const old = { ...mainRun, trigger: { kind: 'human', messageId: 'first' } } as const;
+  const first = message('first', { role: 'user' });
+  const next = message('second', { role: 'user', clientMessageId: 'local' });
+  const { rows } = chatTimeline(
+    [first, message('reply', { runId: old.runId }), next],
+    [old],
+    'history',
+  );
+  for (const pending of [
+    { submittedId: 'local' },
+    { status: 'queued', turnMessageId: next.id },
+    { status: 'starting' },
+  ] as const) {
+    const result = sidechatRunPresentation(rows, [old], old, pending);
+    assert.equal(result.pendingMessage, next);
+    assert.deepEqual([...result.sidechatRunRows], [[first, old]]);
+    assert.equal(result.hasCurrentFeed, true);
+  }
+  assert.equal(sidechatRunPresentation(rows, [old], old).pendingMessage, undefined);
+  const run = {
+    ...old,
+    runId: 'new',
+    status: 'starting',
+    trigger: { kind: 'human', messageId: next.id },
+  } as const;
+  const ready = sidechatRunPresentation(rows, [old, run], run, { submittedId: 'local' });
+  assert.equal(ready.pendingMessage, undefined);
+  assert.equal(ready.sidechatRunRows.get(next), run);
 });

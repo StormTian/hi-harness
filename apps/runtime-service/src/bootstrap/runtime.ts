@@ -5,10 +5,16 @@ import { createDesktopGoals } from './goals/desktop-goals.js';
 import { selectedHarnesses } from '@hi-harness/harness-adapter';
 import { createHarnessRuntime, runHarnessInference } from '@hi-harness/execution';
 import { renderDeviceEnvironment } from './device-environment.js';
+import { currentRuntimeName } from './current-runtime.js';
 import { observePreparation } from '@hi-harness/observability';
 import { createSubagentResults } from './conversations/subagent-results.js';
 import { createChatInlineImages } from './conversations/chat-inline-images.js';
-import { artifactItems, previewArtifactFile, resolveProgressMediaForOrigin } from './artifacts.js';
+import {
+  artifactItems,
+  previewArtifactFile,
+  resolveProgressMediaForOrigin,
+  verifyProgressMedia,
+} from './artifacts.js';
 import { createComputerUseAccess } from '@hi-harness/policy';
 import { createRuntimeSecretStore, prepareLocalCodexLogin } from '@hi-harness/credentials';
 import { randomBytes, generateKeyPairSync, createHash, randomUUID } from 'node:crypto';
@@ -623,6 +629,8 @@ export async function assembleRuntime(
               ? { goalId: conversation.goalId! }
               : { conversationId: conversation.conversationId };
           },
+          verifyProgressMedia: (request, meta) =>
+            verifyProgressMedia(request, meta, bundle.conversations),
           resolveProgressMedia: (request, origin, callId, mediaInput) =>
             resolveProgressMediaForOrigin(request, origin, callId, mediaInput, {
               conversations: bundle.conversations,
@@ -748,13 +756,10 @@ export async function assembleRuntime(
   });
   const sidechatDispatchTools = createSidechatDispatchToolService({
     historySources: (ctx) => bundle.chat.historySources(ctx),
-    createDraft: (ctx, profileId, clientConversationId) =>
-      bundle.chat.createHistoryDraft(ctx, profileId, clientConversationId),
+    createDraft: (...args) => bundle.chat.createHistoryDraft(...args),
+    mainConversation: (ctx) => bundle.chat.mainConversation(ctx),
     rename: (ctx, conversationId, name) =>
       bundle.chat.manageSidechats(ctx, { action: 'rename', conversationId, name }),
-    mainPermission: async (ctx) => (await bundle.conversations.main(ctx)).runtimePermission,
-    setPermission: (ctx, conversationId, profileId, permission) =>
-      bundle.chat.selectRuntime(ctx, conversationId, { profileId, permission }),
     getSnapshot: (ctx, conversationId) => bundle.chat.get(ctx, conversationId),
     notifyMainOnComplete: async (ctx, done) => {
       const main = await bundle.conversations.main(ctx);
@@ -769,7 +774,8 @@ export async function assembleRuntime(
         wake: 'now',
       });
     },
-    append: (ctx, input) => bundle.chat.append(ctx, input, 'receipt'),
+    append: (ctx, input, permission) =>
+      bundle.conversations.deliver(ctx, { ...input, wake: 'now', steer: false }, permission),
     sidechats: (ctx, page) => bundle.chat.sidechats(ctx, page),
   });
   const combined = combineToolServices(() => [
@@ -832,8 +838,8 @@ export async function assembleRuntime(
         .render({ id, version, variables: {}, requestOutputAvailable })
         .then((value) => value.text);
     const [system, main, goal, goals, artifacts] = await Promise.all([
-      render('conversation.system', '1.28.0'),
-      render('conversation.main-rules', '1.23.0'),
+      render('conversation.system', '1.29.0'),
+      render('conversation.main-rules', '1.24.0'),
       render('conversation.goal-rules', '1.22.0'),
       integration?.registry?.policy('hh-goals')?.enabled === false
         ? ''
@@ -1134,17 +1140,10 @@ export async function assembleRuntime(
             .join('\n\n');
         }
         const delegation = await createPromptService().render({
-          id: 'runtime.delegation-support',
-          version: '1.1.0',
+          id: 'runtime.delegation-guidance',
+          version: '1.0.0',
           variables: {
-            support:
-              profile?.kind === 'codex'
-                ? 'Codex persists subtask completion results, delivers them back to the owning conversation and wakes that conversation'
-                : runtimes
-                      .list(request)
-                      .some((item) => item.profileId === profileId && item.reportsChildSessions)
-                  ? 'OpenCode reports native subtask results to the owning conversation when the CLI advertises child session updates'
-                  : 'this runtime does not deliver native subtask results asynchronously, so do not end the parent turn expecting results to arrive automatically',
+            runtime: currentRuntimeName(profile?.kind),
           },
         });
         runtime.systemPrompt = [runtime.systemPrompt, delegation.text].filter(Boolean).join('\n');

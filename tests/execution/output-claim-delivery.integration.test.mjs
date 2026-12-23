@@ -1,3 +1,4 @@
+import { spawnSync } from 'node:child_process';
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { mkdtemp, rm } from 'node:fs/promises';
@@ -91,7 +92,7 @@ async function fixture(t) {
   const service = create();
   const request = (text, callId = 'call', source = origin) =>
     service.request(context, input(text), { origin: source, callId });
-  return { state, deps, service, create, request, storage };
+  return { state, deps, service, create, request, storage, directory };
 }
 
 test('desktop previews preserve complete emoji and leave the full conversation text intact', async (t) => {
@@ -136,6 +137,806 @@ test('legacy desktop previews cut through an emoji are safe in both attention an
   assert.equal((await f.service.get(context, r.requestId)).expression.conversation, text);
 });
 
+async function digestFixture(t) {
+  const f = await fixture(t);
+  f.state.decision = 'digest';
+  const messages = [];
+  f.deps.digest = {
+    main: async () => 'main',
+    async append(_ctx, conversationId, key, text) {
+      const receipt = {
+        messageId: 'digest-' + messages.length,
+        createdAt: f.state.time.toISOString(),
+      };
+      messages.push({ conversationId, key, text, receipt });
+      return receipt;
+    },
+  };
+  f.deps.reconcileConversation = async (_ctx, id, key) =>
+    messages.find((m) => m.conversationId === id && m.key === key)?.receipt ?? null;
+  const queue = async (text, latestUsefulAt) => {
+    const r = await f.service.request(
+      context,
+      { ...input(text), latestUsefulAt },
+      {
+        callId: text,
+        origin: { ...origin, conversationId: 'side-' + text },
+      },
+    );
+    return settled(f.service, r.requestId);
+  };
+  return { ...f, queue, messages };
+}
+
+test('digest resumes a partially settled batch without replaying or reviving dropped members', async (t) => {
+  const f = await digestFixture(t);
+  const a = await f.queue('one');
+  const b = await f.queue('two');
+  const changed = await f.queue('changed');
+  const expired = await f.queue('expired', new Date(2026, 10, 23, 17).toISOString());
+  assert.equal(a.status, 'deferred');
+  assert.equal(a.nextReviewAt, new Date(2026, 10, 23, 18).toISOString());
+  assert.equal(f.messages.length, 0);
+  assert.equal(f.state.delivered.length, 0);
+  const resolve = f.deps.resolve;
+  f.deps.resolve = async (...args) =>
+    args[1].content.text === 'changed'
+      ? { direct: false, valid: true, evidence: { revision: 2 } }
+      : resolve(...args);
+  const feedback = [];
+  let closing;
+  f.deps.feedback = async (_ctx, source, result) => {
+    if (result.status === 'written') {
+      feedback.push(source.conversationId);
+      closing ??= f.service.close();
+    }
+  };
+  f.state.time = new Date(a.nextReviewAt);
+  await [...f.state.scheduled.values()][0].callback();
+  await closing;
+  assert.deepEqual(f.state.errors, []);
+  assert.equal(feedback.length, 1);
+  assert.equal(f.messages.length, 1);
+  assert.equal(f.messages[0].conversationId, 'main');
+  assert.deepEqual(f.messages[0].text.split('\n').sort(), ['- one', '- two']);
+  f.state.valid = false;
+  const restarted = f.create();
+  await restarted.resume(context);
+  await settled(restarted, a.requestId);
+  for (const r of [a, b]) {
+    const row = await restarted.get(context, r.requestId);
+    assert.equal(row.status, 'written');
+    assert.equal(row.deliveries.length, 1);
+    assert.equal(row.deliveries[0].messageId, f.messages[0].receipt.messageId);
+    assert.equal(row.deliveries[0].deliveryId, f.messages[0].key);
+    assert.deepEqual(await restarted.claim(context, r.requestId, 'desktop_notification'), {});
+  }
+  assert.deepEqual(feedback.sort(), ['side-one', 'side-two']);
+  assert.equal((await restarted.get(context, changed.requestId)).status, 'cancelled');
+  assert.equal((await restarted.get(context, expired.requestId)).status, 'expired');
+  assert.equal(f.messages.length, 1);
+  assert.equal(f.state.reviews, 4);
+  assert.deepEqual(f.state.errors, []);
+});
+
+test('digest survives restart and concurrent timers across overnight quiet hours', async (t) => {
+  const f = await digestFixture(t);
+  await f.service.settings(context, { quietEnabled: true, quietStart: 17, quietEnd: 8 });
+  const a = await f.queue('one');
+  await f.queue('two');
+  await f.service.close();
+  const restarted = f.create();
+  await restarted.resume(context);
+  const fire = () => Promise.all([...f.state.scheduled.values()].map((x) => x.callback()));
+  f.state.time = new Date(a.nextReviewAt);
+  await fire();
+  assert.equal(f.messages.length, 0);
+  f.state.time = new Date(2026, 10, 24, 8);
+  assert.equal(
+    (await restarted.get(context, a.requestId)).nextReviewAt,
+    f.state.time.toISOString(),
+  );
+  await fire();
+  await fire();
+  assert.deepEqual(f.state.errors, []);
+  assert.equal(f.messages.length, 1);
+  assert.equal(f.state.delivered.length, 0);
+});
+
+test('digest reconciles an interrupted append and rechecks a batch that was never written', async (t) => {
+  for (const committed of [false, true]) {
+    const f = await digestFixture(t);
+    const a = await f.queue('pending');
+    const b = await f.queue('another');
+    const append = f.deps.digest.append;
+    const failure = new Error('connection lost');
+    f.deps.digest.append = async (...args) => {
+      if (committed) await append(...args);
+      throw failure;
+    };
+    f.state.time = new Date(a.nextReviewAt);
+    await [...f.state.scheduled.values()][0].callback();
+    assert.deepEqual(f.state.errors, [failure]);
+    await f.service.close();
+    f.deps.digest.append = append;
+    f.state.valid = false;
+    const restarted = f.create();
+    await restarted.resume(context);
+    await settled(restarted, a.requestId);
+    for (const r of [a, b]) {
+      const result = await restarted.get(context, r.requestId);
+      assert.equal(result.status, committed ? 'written' : 'cancelled');
+      if (committed) assert.equal(result.deliveries[0].messageId, f.messages[0].receipt.messageId);
+    }
+    assert.equal(f.messages.length, committed ? 1 : 0);
+  }
+});
+
+test('an empty digest never writes a message', async (t) => {
+  const f = await digestFixture(t);
+  const a = await f.queue('gone');
+  f.state.valid = false;
+  f.state.time = new Date(a.nextReviewAt);
+  await [...f.state.scheduled.values()][0].callback();
+  assert.equal((await f.service.get(context, a.requestId)).status, 'cancelled');
+  assert.deepEqual(f.messages, []);
+});
+
+function digestTimer(f, id) {
+  const entry = [...f.state.scheduled].find(([key]) => key.endsWith(':' + id));
+  assert.ok(entry, 'missing timer for ' + id);
+  f.state.scheduled.delete(entry[0]);
+  return entry[1].callback;
+}
+
+test('two output services racing a reserved digest share a single external write', async (t) => {
+  const f = await digestFixture(t);
+  const a = await f.queue('one');
+  const b = await f.queue('two');
+  const first = digestTimer(f, a.requestId);
+  const other = f.create();
+  await other.resume(context);
+  const second = digestTimer(f, b.requestId);
+  const append = f.deps.digest.append;
+  const calls = [];
+  f.deps.digest.append = async (...args) => {
+    calls.push(args[2]);
+    // The second service sees the reservation before the first append commits.
+    if (calls.length === 1) await second();
+    const existing = f.messages.find((m) => m.key === args[2]);
+    if (existing) {
+      assert.equal(existing.text, args[3]);
+      return existing.receipt;
+    }
+    return append(...args);
+  };
+  f.state.time = new Date(a.nextReviewAt);
+  await first();
+  assert.deepEqual(f.state.errors, []);
+  assert.equal(f.messages.length, 1);
+  assert.equal(new Set(calls).size, 1);
+  const written = f.state.feedback.filter((r) => r.status === 'written');
+  t.diagnostic(
+    'append calls=' +
+      calls.length +
+      ' committed=' +
+      f.messages.length +
+      ' written feedback=' +
+      written.length,
+  );
+  for (const r of [a, b]) {
+    const row = await other.get(context, r.requestId);
+    assert.equal(row.status, 'written');
+    assert.equal(row.deliveries[0].messageId, f.messages[0].receipt.messageId);
+  }
+});
+
+for (const committed of [false, true]) {
+  test(
+    'digest recovery with changed membership ' + (committed ? 'after commit' : 'before commit'),
+    async (t) => {
+      const { createConversationService } = await import(
+        '../../packages/conversations/dist/index.js'
+      );
+      const f = await digestFixture(t);
+      const conversations = createConversationService({
+        storage: f.storage,
+        runtimeProfileId: 'test',
+        execution: { async close() {} },
+      });
+      t.after(() => conversations.close());
+      const { conversationId } = await conversations.main(context);
+      f.deps.digest.main = async () => conversationId;
+      f.deps.reconcileConversation = (...args) => conversations.findExternalMessage(...args);
+      const x = await f.queue('X');
+      const y = await f.queue('Y');
+      const first = digestTimer(f, x.requestId);
+      const other = f.create();
+      await other.resume(context);
+      const second = digestTimer(f, y.requestId);
+      // Host B also registered X on resume. Fire that already queued callback last.
+      const stale = digestTimer(f, x.requestId);
+      const keys = [];
+      f.deps.digest.append = async (ctx, id, messageKey, text, beforeCommit) => {
+        keys.push(messageKey);
+        const write = () =>
+          conversations.appendExternalMessage(ctx, {
+            conversationId: id,
+            messageKey,
+            text,
+            sourceRef: 'output-digest:' + messageKey,
+            beforeCommit,
+          });
+        if (keys.length > 1) return write();
+        const receipt = committed ? await write() : undefined;
+        const resolve = f.deps.resolve;
+        f.deps.resolve = async (...args) =>
+          args[1].content.text === 'X' ? { valid: false } : resolve(...args);
+        await second();
+        return receipt ?? write();
+      };
+      f.state.time = new Date(x.nextReviewAt);
+      await first();
+      await stale();
+      const snapshot = async () => (await conversations.snapshot(context, conversationId)).messages;
+      const messages = await snapshot();
+      assert.deepEqual(
+        messages.flatMap((m) => m.text.split('\n')).sort(),
+        committed ? ['- X', '- Y'] : ['- Y'],
+      );
+      assert.equal(messages.length, 1);
+      assert.equal(new Set(keys).size, committed ? 1 : 2);
+      const original = await conversations.findExternalMessage(context, conversationId, keys[0]);
+      assert.equal(original?.messageId, committed ? messages[0].messageId : undefined);
+      assert.ok(
+        [...f.state.scheduled.values()].every((timer) => Date.parse(timer.at) > +f.state.time),
+      );
+      await f.service.close();
+      await other.close();
+      const restarted = f.create();
+      await restarted.resume(context);
+      const result = await settled(restarted, y.requestId);
+      assert.equal(result.status, 'written');
+      assert.equal(result.deliveries[0].messageId, messages[0].messageId);
+      assert.equal(
+        (await restarted.get(context, x.requestId)).status,
+        committed ? 'written' : 'cancelled',
+      );
+      assert.equal((await snapshot()).length, 1);
+      assert.equal(keys.length, committed ? 1 : 2);
+      assert.ok(
+        [...f.state.scheduled.values()].every((timer) => Date.parse(timer.at) > +f.state.time),
+      );
+      assert.deepEqual(f.state.errors, []);
+    },
+  );
+}
+
+test('a second Node process exits after settling one digest member while the writer is interrupted', async (t) => {
+  const f = await digestFixture(t);
+  const a = await f.queue('one');
+  const b = await f.queue('two');
+  const append = f.deps.digest.append;
+  let child;
+  let calls = 0;
+  f.deps.digest.append = async (...args) => {
+    calls++;
+    const receipt = await append(...args);
+    // Start an independent SQLite connection after the message commits but before append returns.
+    const payload = { directory: f.directory, context, key: args[2], receipt };
+    child = spawnSync(
+      process.execPath,
+      [
+        '--input-type=module',
+        '-e',
+        `
+      import {openSqliteStorage} from './plugins/storage/sqlite/dist/index.js';
+      import {createOutputService} from './packages/notifications/dist/index.js';
+      const {directory,context,key,receipt}=JSON.parse(process.argv[1]);
+      const storage=await openSqliteStorage({dataRoot:directory});
+      const service=createOutputService({
+        storage,now:()=>new Date(receipt.createdAt),
+        digest:{append:()=>process.exit(41)},
+        reconcileConversation:async (_,id,k)=>id==='main' && k===key ? receipt : null,
+        feedback:async (_,source,r)=>{if(r.status==='written') process.exit(42)},
+        schedule:()=>{},cancel:()=>{},changed:async()=>{},
+        onError:e=>{console.error(e);process.exit(43)}
+      });
+      await service.resume(context);
+    `,
+        JSON.stringify(payload),
+      ],
+      { cwd: new URL('../../', import.meta.url), stdio: 'inherit', timeout: 15000 },
+    );
+    throw new Error('interrupted writer');
+  };
+  f.state.time = new Date(a.nextReviewAt);
+  await digestTimer(f, a.requestId)();
+  await f.service.close();
+  assert.equal(child.status, 42, child.error?.message);
+  assert.deepEqual(
+    f.state.errors.map((e) => e.message),
+    ['interrupted writer'],
+  );
+  const restarted = f.create();
+  const rows = () => Promise.all([a, b].map((r) => restarted.get(context, r.requestId)));
+  assert.deepEqual((await rows()).map((r) => r.status).sort(), ['deferred', 'written']);
+  await restarted.resume(context);
+  await settled(restarted, a.requestId);
+  assert.equal(calls, 1);
+  assert.equal(f.messages.length, 1);
+  for (const r of await rows()) {
+    assert.equal(r.status, 'written');
+    assert.equal(r.deliveries[0].messageId, f.messages[0].receipt.messageId);
+    assert.equal(r.deliveries[0].deliveryId, f.messages[0].key);
+  }
+});
+
+for (const [count, withExpired, lastFirst] of [
+  [190, false, false],
+  [191, false, false],
+  [191, false, true],
+  [190, true, true],
+  [191, true, true],
+  [380, false, true],
+  [381, true, true],
+]) {
+  test(
+    'digest across pages: ' +
+      count +
+      ' valid, expired=' +
+      withExpired +
+      ', last ID first=' +
+      lastFirst,
+    async (t) => {
+      const f = await digestFixture(t);
+      const requests = [];
+      const expected = [];
+      for (let n = 0; n < count; n++) {
+        const text = String(n).padStart(count >= 380 ? 168 : 160, 'x');
+        expected.push(text);
+        requests.push(await f.queue(text));
+      }
+      const dropped =
+        withExpired && (await f.queue('expired', new Date(2026, 10, 23, 17).toISOString()));
+      f.state.time = new Date(requests[0].nextReviewAt);
+      const ids = requests.map((r) => r.requestId).sort();
+      if (lastFirst) ids.reverse();
+      await digestTimer(f, ids[0])();
+      assert.deepEqual(f.state.errors, []);
+      if (dropped)
+        assert.equal((await f.service.get(context, dropped.requestId)).status, 'expired');
+      const lines = f.messages.flatMap((m) => m.text.split('\n').map((line) => line.slice(2)));
+      const pending = [];
+      for (const id of ids) {
+        const r = await f.service.get(context, id);
+        if (r.status !== 'written') pending.push(id);
+        else {
+          const m = f.messages.find((m) => m.receipt.messageId === r.deliveries[0].messageId);
+          assert.ok(m.text.includes(r.expression.conversation));
+          assert.equal(r.writtenAt, m.receipt.createdAt);
+          assert.equal(r.deliveries[0].deliveryId, m.key);
+        }
+      }
+      t.diagnostic(
+        JSON.stringify({
+          count,
+          sizes: f.messages.map((m) => m.text.length),
+          lines: lines.length,
+          pending,
+        }),
+      );
+      assert.deepEqual(pending, []);
+      assert.equal(
+        f.messages.length,
+        Math.ceil(count / Math.floor(32001 / (expected[0].length + 3))),
+      );
+      assert.ok(f.messages.every((m) => m.text.length <= 32000));
+      assert.deepEqual(lines.sort(), expected.sort());
+    },
+  );
+}
+
+test('digest capacity includes list markers and newline, preserves long links and bounds oversized Unicode', async (t) => {
+  for (const extra of [0, 1]) {
+    const f = await digestFixture(t);
+    const link = '[details](https://example.test/' + 'x'.repeat(512) + ')';
+    const text = 'a'.repeat(32000 - 5 - link.length + extra);
+    const a = await f.queue(link);
+    await f.queue(text);
+    f.state.time = new Date(a.nextReviewAt);
+    await digestTimer(f, a.requestId)();
+    assert.deepEqual(f.state.errors, []);
+    assert.equal(f.messages.length, 1 + extra);
+    assert.ok(f.messages.every((m) => m.text.length <= 32000));
+    if (!extra) assert.equal(f.messages[0].text.length, 32000);
+    assert.deepEqual(
+      f.messages.flatMap((m) => m.text.split('\n')).sort(),
+      ['- ' + link, '- ' + text].sort(),
+    );
+  }
+  const f = await digestFixture(t);
+  const a = await f.queue('a'.repeat(31996) + '\u{1F642}'.repeat(8));
+  await f.queue('See [details](https://example.test/' + 'x'.repeat(32000) + ')');
+  f.state.time = new Date(a.nextReviewAt);
+  await digestTimer(f, a.requestId)();
+  assert.deepEqual(f.state.errors, []);
+  assert.ok(f.messages.every((m) => m.text.length <= 32000 && m.text.isWellFormed()));
+  assert.deepEqual(
+    f.messages.map((m) => m.text).sort(),
+    ['- See\u2026', '- ' + 'a'.repeat(31996) + '\u2026'].sort(),
+  );
+});
+
+test('digest keeps distinct main targets and tracks engagement for each written member', async (t) => {
+  const f = await digestFixture(t);
+  const e = engagementFixture(f);
+  f.state.decision = 'digest';
+  const a = await f.queue('first');
+  const b = await f.queue('second');
+  f.deps.digest.main = async () => 'other';
+  const c = await f.queue('third');
+  f.state.time = new Date(a.nextReviewAt);
+  await digestTimer(f, c.requestId)();
+  assert.deepEqual(f.state.errors, []);
+  assert.equal(f.messages.length, 2);
+  assert.equal(f.messages.find((m) => m.conversationId === 'other').text, '- third');
+  assert.equal(e.windows().length, 3);
+  e.later(1000);
+  f.service.observeUserMessage(context, 'main');
+  await settled(f.service, a.requestId);
+  await e.closeWindows();
+  await settled(f.service, a.requestId);
+  const reasons = new Map(e.outcomes().map(([id, reason]) => [id, reason]));
+  for (const r of [a, b]) assert.equal(reasons.get(r.requestId), 'conversation_message');
+  assert.equal(reasons.get(c.requestId), 'no_conversation_activity');
+});
+
+test('presence wakes an overdue digest, respects quiet hours and drops explicit replies without review', async (t) => {
+  const f = await digestFixture(t);
+  await f.service.settings(context, { quietEnabled: true, quietStart: 21, quietEnd: 8 });
+  const a = await f.queue('valid');
+  f.deps.answeredMention = async () => null;
+  const b = await settled(
+    f.service,
+    (
+      await f.service.request(
+        context,
+        { ...input('reply'), reason: 'mention_needs_reply' },
+        { origin, callId: 'reply' },
+      )
+    ).requestId,
+  );
+  const reviews = f.state.reviews;
+  f.deps.answeredMention = async (_ctx, _input, _origin, _signal, explicitOnly) =>
+    explicitOnly ? 'answer' : null;
+  async function wake(time, status) {
+    f.state.time = time;
+    f.service.observePresence(context, {
+      deviceId: 'mac',
+      observedAt: +time,
+      foreground: false,
+      active: true,
+    });
+    for (let n = 0; n < 200; n++) {
+      const row = await f.service.get(context, a.requestId);
+      if (row.status === status && (status === 'written' || row.deferReason === 'quiet_hours'))
+        return settled(f.service, a.requestId);
+      await new Promise((resolve) => setImmediate(resolve));
+    }
+    assert.fail('presence did not settle overdue digest');
+  }
+  const quiet = await wake(new Date(2026, 10, 23, 23), 'deferred');
+  assert.equal(quiet.nextReviewAt, new Date(2026, 10, 24, 8).toISOString());
+  assert.equal(f.messages.length, 0);
+  await wake(new Date(2026, 10, 24, 9), 'written');
+  assert.deepEqual(
+    f.messages.map((m) => m.text),
+    ['- valid'],
+  );
+  assert.equal((await f.service.get(context, b.requestId)).sourceReplyId, 'answer');
+  assert.equal(f.state.reviews, reviews);
+});
+
+test('independent batches reconcile an interrupted second append and retry an unavailable source', async (t) => {
+  const f = await digestFixture(t);
+  const rows = [];
+  for (const c of ['a', 'b', 'c']) rows.push(await f.queue(c.repeat(17000)));
+  const unavailable = await f.queue('unavailable');
+  const resolve = f.deps.resolve;
+  f.deps.resolve = async (...args) => {
+    if (args[1].content.text === 'unavailable') throw new Error('offline');
+    return resolve(...args);
+  };
+  const append = f.deps.digest.append;
+  let calls = 0;
+  f.deps.digest.append = async (...args) => {
+    const result = await append(...args);
+    if (++calls === 2) throw new Error('lost receipt');
+    return result;
+  };
+  f.state.time = new Date(rows[0].nextReviewAt);
+  await digestTimer(f, rows[0].requestId)();
+  assert.equal(calls, 3);
+  assert.deepEqual(f.state.errors.map((e) => e.message).sort(), ['lost receipt', 'offline']);
+  f.deps.resolve = resolve;
+  f.state.time = new Date(+f.state.time + 30000);
+  await digestTimer(f, unavailable.requestId)();
+  assert.equal(calls, 4);
+  assert.equal(new Set(f.messages.map((m) => m.key)).size, 4);
+  for (const row of [...rows, unavailable]) {
+    const r = await f.service.get(context, row.requestId);
+    assert.equal(r.status, 'written');
+    assert.equal(
+      f.messages.find((m) => m.receipt.messageId === r.deliveries[0].messageId).text,
+      '- ' + r.expression.conversation,
+    );
+  }
+});
+
+test('restart settles only the unfinished members of the second frozen batch', async (t) => {
+  const f = await digestFixture(t);
+  const dropped = await f.queue('old', new Date(2026, 10, 23, 17).toISOString());
+  const rows = [];
+  for (const c of ['a', 'b', 'c', 'd']) rows.push(await f.queue(c.repeat(12000)));
+  let closing;
+  let written = 0;
+  f.deps.feedback = async (_ctx, _source, result) => {
+    if (result.status === 'written' && ++written === 3) closing = f.service.close();
+  };
+  f.state.time = new Date(rows[0].nextReviewAt);
+  await digestTimer(f, rows[0].requestId)();
+  await closing;
+  assert.equal(written, 3);
+  assert.equal(f.messages.length, 2);
+  f.state.valid = false;
+  const restarted = f.create();
+  await restarted.resume(context);
+  await settled(restarted, rows[0].requestId);
+  assert.deepEqual(f.state.errors, []);
+  assert.equal(f.messages.length, 2);
+  assert.equal(written, 4);
+  assert.equal((await restarted.get(context, dropped.requestId)).status, 'expired');
+  for (const row of rows) {
+    const result = await restarted.get(context, row.requestId);
+    const matches = f.messages.filter((m) => m.text.includes(result.expression.conversation));
+    assert.equal(matches.length, 1);
+    assert.equal(result.deliveries[0].messageId, matches[0].receipt.messageId);
+    assert.equal(result.writtenAt, matches[0].receipt.createdAt);
+  }
+});
+
+test('restart restores digest engagement beyond the 100-row attention page', async (t) => {
+  const f = await digestFixture(t);
+  const e = engagementFixture(f);
+  f.state.decision = 'digest';
+  const rows = [];
+  for (let n = 0; n < 101; n++) rows.push(await f.queue('update ' + n));
+  f.state.time = new Date(rows[0].nextReviewAt);
+  await digestTimer(f, rows[0].requestId)();
+  await f.service.close();
+  const restarted = f.create();
+  await restarted.resume(context);
+  assert.equal(e.windows().length, rows.length);
+  e.later(1000);
+  restarted.observeUserMessage(context, 'main');
+  await settled(restarted, rows[0].requestId);
+  await e.closeWindows();
+  assert.deepEqual(
+    e
+      .outcomes()
+      .filter(([, reason]) => reason === 'conversation_message')
+      .map(([id]) => id)
+      .sort(),
+    rows.map((r) => r.requestId).sort(),
+  );
+});
+
+test('authorized external delivery, cards and human task proposals stay out of digests', async (t) => {
+  const f = await digestFixture(t);
+  const external = [];
+  f.service.register({
+    declaration: {
+      ...builtinOutputDeclarations[0],
+      channelId: 'out',
+      purposes: ['authorized_external'],
+    },
+    authorize: async () => true,
+    deliver: async (_ctx, value) => {
+      external.push(value);
+      return { state: 'accepted' };
+    },
+  });
+  const submit = async (callId, content) =>
+    settled(
+      f.service,
+      (await f.service.request(context, { content }, { origin, callId })).requestId,
+    );
+  const a = await f.queue('routine');
+  const direct = await submit('external', {
+    type: 'external',
+    channelId: 'out',
+    data: { text: 'external' },
+  });
+  assert.equal(direct.decision, 'direct');
+  assert.equal(external.length, 1);
+  const card = await submit('question', { type: 'questionnaire', data: {} });
+  assert.equal(card.status, 'suppressed');
+  const proposal = await submit('proposal', {
+    type: 'text',
+    purpose: 'human_task_proposal',
+    text: 'proposal',
+  });
+  assert.equal(proposal.status, 'written');
+  assert.equal(proposal.decision, 'inapp');
+  f.state.time = new Date(a.nextReviewAt);
+  await digestTimer(f, a.requestId)();
+  assert.deepEqual(
+    f.messages.map((m) => m.text),
+    ['- routine'],
+  );
+});
+
+test('runtime digest uses explicit live replies and main chat without another model call', async (t) => {
+  const { createUnifiedOutput } = await import(
+    '../../apps/runtime-service/dist/bootstrap/conversations/unified-output.js'
+  );
+  const f = await fixture(t);
+  t.mock.timers.enable({ apis: ['Date'], now: +f.state.time });
+  const question = { id: 'ask', text: 'When?', sender: 'team' };
+  const subsequent = [];
+  const writes = [];
+  const feedback = [];
+  let reviews = 0;
+  const event = {
+    request_id: 'ask',
+    body: 'When?',
+    timestamp: new Date().toISOString(),
+    client: { app: 'test.im', os: 'service', detail: { mention_message_ids: ['ask'] } },
+  };
+  await f.storage.transaction(
+    context,
+    async (tx) => {
+      await tx.put('events', { id: 'q', expectedRevision: null, value: { received: { event } } });
+    },
+    { stream: 'events' },
+  );
+  const service = createUnifiedOutput({
+    storage: f.storage,
+    scheduler: () => ({
+      clock: {
+        schedule: (_ctx, key, at, callback) => f.state.scheduled.set(key, { at, callback }),
+        cancel: (_ctx, key) => f.state.scheduled.delete(key),
+      },
+    }),
+    conversations: {
+      main: async () => ({
+        conversationId: 'main',
+        runtimeProfileId: 'test',
+        runtimeModel: { id: 'reviewer' },
+      }),
+      get: async () => ({ purpose: 'history' }),
+      outputMessages: async () => [],
+      notifyRunUpdated: async () => {},
+      deliver: async (_ctx, row) => feedback.push(row),
+      appendExternalMessage: async (_ctx, row) => {
+        writes.push(row);
+        return { messageId: 'summary', createdAt: new Date().toISOString() };
+      },
+    },
+    runtimes: {
+      nativeInferenceModels: async () => [],
+      complete: async (_ctx, _profile, call) => {
+        reviews++;
+        assert.match(call.prompt, /bounded conversation text/);
+        return JSON.stringify({ decision: 'digest', reason: 'routine' });
+      },
+    },
+    readOutputReplies: async () => ({ question, subsequent }),
+  });
+  t.after(() => service.close());
+  await service.settings(context, { quietEnabled: false });
+  const send = async (id, extra) =>
+    settled(
+      service,
+      (
+        await service.request(
+          context,
+          {
+            content: { type: 'text', text: id },
+            ...extra,
+          },
+          { origin: { ...origin, conversationId: 'side' }, callId: id },
+        )
+      ).requestId,
+    );
+  const ask = await send('question', {
+    reason: 'mention_needs_reply',
+    itemRef: { type: 'event', id: 'q' },
+  });
+  const news = await send('routine', { reason: 'update' });
+  assert.equal(ask.status, 'deferred');
+  assert.equal(news.status, 'deferred');
+  subsequent.push({ id: 'reply', self: true, replyTo: 'ask', text: 'Tomorrow', sender: 'alice' });
+  t.mock.timers.setTime(Date.parse(ask.nextReviewAt));
+  await digestTimer(f, ask.requestId)();
+  assert.equal(reviews, 2);
+  assert.equal((await service.get(context, ask.requestId)).sourceReplyId, 'reply');
+  assert.equal((await service.get(context, news.requestId)).deliveries[0].messageId, 'summary');
+  assert.deepEqual(
+    writes.map((w) => [w.conversationId, w.text]),
+    [['main', '- routine']],
+  );
+  assert.ok(feedback.some((r) => r.conversationId === 'side' && r.text.includes('summary')));
+});
+
+test('digest isolates principals sharing the same scope and clock', async (t) => {
+  const f = await digestFixture(t);
+  const bob = { ...context, principalId: 'bob' };
+  const a = await f.queue('alice only');
+  const b = await f.service.request(bob, input('bob only'), { origin, callId: 'bob' });
+  await settled(f.service, a.requestId);
+  const append = f.deps.digest.append;
+  const owners = [];
+  f.deps.digest.append = async (...args) => {
+    owners.push([args[0].principalId, args[3]]);
+    return append(...args);
+  };
+  f.state.time = new Date(a.nextReviewAt);
+  await Promise.all([a, b].map((r) => digestTimer(f, r.requestId)()));
+  assert.deepEqual(owners.sort(), [
+    ['alice', '- alice only'],
+    ['bob', '- bob only'],
+  ]);
+  assert.notEqual(
+    (await f.service.get(context, a.requestId)).deliveries[0].messageId,
+    (await f.service.get(bob, b.requestId)).deliveries[0].messageId,
+  );
+});
+
+test('digest cutoff and quiet-end restart leave direct and inapp delivery immediate', async (t) => {
+  const f = await digestFixture(t);
+  await f.service.settings(context, { quietEnabled: true, quietStart: 17, quietEnd: 8 });
+  f.state.time = new Date(2026, 10, 23, 17, 59, 59);
+  const a = await f.queue('today');
+  const stale = await f.queue('old');
+  const exp = await f.queue('expires', new Date(2026, 10, 24, 7).toISOString());
+  f.state.time = new Date(2026, 10, 23, 18);
+  await digestTimer(f, a.requestId)();
+  const tomorrow = new Date(2026, 10, 24, 18).toISOString();
+  assert.equal((await f.queue('exact')).nextReviewAt, tomorrow);
+  f.state.time = new Date(2026, 10, 23, 18, 0, 1);
+  assert.equal((await f.queue('later')).nextReviewAt, tomorrow);
+  const human = { ...origin, trigger: { kind: 'human', sourceId: 'u', summary: 'u' } };
+  const direct = await settled(f.service, (await f.request('direct', 'direct', human)).requestId);
+  f.state.decision = 'inapp';
+  const inapp = await f.queue('inapp');
+  for (const row of [direct, inapp]) {
+    assert.equal(row.status, 'written');
+    assert.equal(row.writtenAt, f.state.time.toISOString());
+  }
+  assert.deepEqual(
+    f.state.delivered.map((d) => d.value.content.text),
+    ['direct', 'inapp'],
+  );
+  assert.equal(f.messages.length, 0);
+  await f.service.close();
+  const resolve = f.deps.resolve;
+  f.deps.resolve = async (...args) =>
+    args[1].content.text === 'old'
+      ? { direct: false, valid: true, evidence: { revision: 2 } }
+      : resolve(...args);
+  f.state.time = new Date(2026, 10, 24, 8);
+  const restarted = f.create();
+  await restarted.resume(context);
+  await settled(restarted, a.requestId);
+  assert.deepEqual(
+    f.messages.map((m) => m.text),
+    ['- today'],
+  );
+  assert.equal((await restarted.get(context, exp.requestId)).status, 'expired');
+  assert.equal((await restarted.get(context, stale.requestId)).status, 'cancelled');
+});
 test('desktop claim is exclusive across clients and channels; accepted never downgrades to failed', async (t) => {
   const f = await fixture(t);
   const r = await settled(f.service, (await f.request()).requestId);
@@ -794,13 +1595,12 @@ test('independent actions use the original wording at write and claim, preserve 
   );
 });
 
-test('an unsupported duplicate cannot undo now for a later meeting link; concurrent digest cites a successful write', async (t) => {
+test('an unsupported duplicate cannot undo now for a later meeting link; concurrent inapp cites a successful write', async (t) => {
   const f = await fixture(t);
   let history;
   f.deps.review = async (_ctx, input) => {
     history = input.previous;
-    if (!history.length)
-      return { decision: 'digest', reason: 'useful', category: 'routine_update' };
+    if (!history.length) return { decision: 'inapp', reason: 'useful', category: 'routine_update' };
     return {
       decision: 'suppress',
       category: 'duplicate',
@@ -1224,4 +2024,107 @@ test('an unavailable scheduler does not hold up delivery; the window closes on t
   e.later(day);
   await f.create().resume(context);
   assert.deepEqual(e.outcomes(), [[r.requestId, 'no_conversation_activity', undefined, undefined]]);
+});
+
+test('digest review regression: quiet hours start during validation', async (t) => {
+  const f = await digestFixture(t);
+  const a = await f.queue('pending');
+  f.state.time = new Date(a.nextReviewAt);
+  const resolve = f.deps.resolve;
+  f.deps.resolve = async (...args) => {
+    f.deps.resolve = resolve;
+    await f.service.settings(context, { quietEnabled: true, quietStart: 18, quietEnd: 8 });
+    return resolve(...args);
+  };
+  await digestTimer(f, a.requestId)();
+  const end = new Date(2026, 10, 24, 8).toISOString();
+  assert.equal(f.messages.length, 0);
+  const row = await f.service.get(context, a.requestId);
+  assert.equal(row.nextReviewAt, end);
+  assert.equal(row.deferReason, 'quiet_hours');
+  assert.deepEqual(
+    [...f.state.scheduled.values()].map((x) => x.at),
+    [end],
+  );
+  const batches = await f.storage.transaction(context, (tx) =>
+    tx.list('output-digests', { limit: 1 }),
+  );
+  assert.equal(batches.items.length, 0);
+  f.state.time = new Date(end);
+  await digestTimer(f, a.requestId)();
+  assert.equal(f.messages.length, 1);
+  assert.equal((await f.service.get(context, a.requestId)).status, 'written');
+  assert.deepEqual(f.state.errors, []);
+});
+
+test('digest review regression: unrelated brackets before a later link', async (t) => {
+  for (const start of ['[NOTE] ', '[open\n', '[open\r\n']) {
+    const f = await digestFixture(t);
+    const text =
+      start + 'a'.repeat(32000) + (start === '[NOTE] ' ? ' [ref' : '') + '](https://example.com)';
+    const a = await f.queue(text);
+    f.state.time = new Date(a.nextReviewAt);
+    await digestTimer(f, a.requestId)();
+    assert.equal(f.messages[0].text.length, 32000);
+    assert.equal(f.messages[0].text, '- ' + text.slice(0, 31997) + '\u2026');
+  }
+});
+
+test('output reviewer expands a stored Main digest with readMessageIds', async (t) => {
+  const { createUnifiedOutput } = await import(
+    '../../apps/runtime-service/dist/bootstrap/conversations/unified-output.js'
+  );
+  const { createConversationService } = await import('../../packages/conversations/dist/index.js');
+  const f = await fixture(t);
+  const conversations = createConversationService({
+    storage: f.storage,
+    runtimeProfileId: 'test',
+    execution: { async close() {} },
+  });
+  const main = await conversations.main(context);
+  const digest = await conversations.appendExternalMessage(context, {
+    conversationId: main.conversationId,
+    messageKey: 'batch',
+    sourceRef: 'output-digest:batch',
+    text: '- orchard ' + 'a'.repeat(500) + ' expanded detail',
+  });
+  const prompts = [];
+  const service = createUnifiedOutput({
+    storage: f.storage,
+    scheduler: () => ({ clock: { schedule() {}, cancel() {} } }),
+    conversations: {
+      main: async () => ({ ...main, runtimeProfileId: 'test', runtimeModel: { id: 'reviewer' } }),
+      get: async () => ({ purpose: 'history' }),
+      outputMessages: (ctx, query) => conversations.outputMessages(ctx, query),
+      notifyRunUpdated: async () => {},
+      deliver: async () => {},
+    },
+    runtimes: {
+      nativeInferenceModels: async () => [],
+      complete: async (_ctx, _profile, call) => {
+        prompts.push(call.prompt);
+        return JSON.stringify(
+          prompts.length === 1
+            ? { readMessageIds: [digest.messageId] }
+            : { decision: 'digest', reason: 'routine' },
+        );
+      },
+    },
+  });
+  try {
+    await service.settings(context, { quietEnabled: false });
+    const row = await service.request(
+      context,
+      { content: { type: 'text', text: 'routine' }, reason: 'update' },
+      { origin: { ...origin, conversationId: 'side' }, callId: 'routine' },
+    );
+    await settled(service, row.requestId);
+    assert.equal(prompts.length, 2);
+    assert.equal(prompts[0].match(/orchard/g)?.length, 1);
+    assert.doesNotMatch(prompts[0], /expanded detail/);
+    assert.equal(prompts[1].match(/expanded detail/g)?.length, 1);
+  } finally {
+    await service.close();
+    await conversations.close();
+  }
 });

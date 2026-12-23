@@ -781,6 +781,85 @@ test('DSH switches model and reasoning effort in-session, discovers paginated hi
   }
 });
 
+for (const [supported, caption] of [
+  [true, 'Inspect screenshot'],
+  [true, ''],
+  [false, ''],
+]) {
+  test(
+    'side chat opening image: ' +
+      (supported ? 'supported' : 'unsupported') +
+      ' ' +
+      (caption ? 'with caption' : 'alone'),
+    async (t) => {
+      const root = await mkdtemp(join(tmpdir(), 'hh-opening-image-'));
+      const wire = join(root, 'opening.jsonl');
+      const previous = process.env.ACP_FIXTURE_IMAGE;
+      if (supported) process.env.ACP_FIXTURE_IMAGE = '1';
+      else delete process.env.ACP_FIXTURE_IMAGE;
+      t.after(() => {
+        if (previous === undefined) delete process.env.ACP_FIXTURE_IMAGE;
+        else process.env.ACP_FIXTURE_IMAGE = previous;
+      });
+      const profileId = 'host-dsh-image';
+      const client = await startClient(t, root, [
+        {
+          profileId,
+          kind: 'dsh',
+          cwd: root,
+          command: process.execPath,
+          commandArgs: [
+            peer,
+            'deepseek-harness-acp',
+            ...(supported ? [wire] : ['--disallowedTools', 'read_image']),
+          ],
+        },
+      ]);
+      const { conversationId } = await client.createHistoryDraft(profileId, 'opening-image');
+      const dir = join(await client.workspace(), '.hh-attachments', 'sample');
+      await mkdir(dir, { recursive: true });
+      const path = join(dir, 'demo.png');
+      const bytes = Buffer.from(
+        'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=',
+        'base64',
+      );
+      await writeFile(path, bytes);
+      const input = [caption, attachmentMarkdown({ path, name: 'demo.png', kind: 'image' })]
+        .filter(Boolean)
+        .join('\n\n');
+      await client.send(conversationId, input, 'first-image', { response: 'receipt' });
+      await t.waitFor(
+        async () => {
+          const snap = await client.get(conversationId);
+          if (!supported) {
+            assert.equal(snap.failureReason, 'image_input_unsupported');
+            return;
+          }
+          const reply = snap.messages.find((m) => m.role === 'assistant');
+          const [image] = JSON.parse(reply.text);
+          assert.equal(image.type, 'image');
+          assert.equal(image.mimeType, 'image/png');
+          assert.equal(image.bytes, bytes.toString('base64').length);
+        },
+        { timeout: 12000, interval: 60 },
+      );
+      if (supported) {
+        const prompts = (await readFile(wire, 'utf8'))
+          .trim()
+          .split('\n')
+          .flatMap((line) => JSON.parse(line));
+        const images = prompts.filter((block) => block.type === 'image');
+        assert.deepEqual(
+          images.map((block) => block.data),
+          [bytes.toString('base64')],
+        );
+      }
+      const { title } = await client.get(conversationId);
+      if (!caption) assert.equal(title, 'demo.png');
+      else assert.doesNotMatch(title, /\.hh-attachments/);
+    },
+  );
+}
 test('DSH rejects image attachments when read_image is disabled and inline imageInput is unavailable', async (t) => {
   const root = await mkdtemp(join(tmpdir(), 'hh-dsh-no-read-image-'));
   const profileId = 'host-dsh-restricted';

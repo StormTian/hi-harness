@@ -433,6 +433,7 @@ export async function createHarnessRuntime(
           ? {
               conversationId: input.context.owner.conversationId,
               runtimeKind: profile.kind,
+              permission: input.context.runtime?.permission ?? null,
               ...(input.context.backgroundTask
                 ? { backgroundTask: structuredClone(input.context.backgroundTask) }
                 : {}),

@@ -5,6 +5,8 @@ import type { RunTrigger } from './chat.js';
 import type { TaskOwner } from './task.js';
 /** Current product Run resolved by RuntimeHost, never supplied by model tool arguments. */
 export interface ToolOrigin {
+  /** Frozen by the host for this Run. Null keeps native policy, absence means unknown. */
+  permission?: import('./model.js').RuntimePermission | null;
   /** Host-selected skill source frozen with the managed Run; never model input. */
   additionalSkillWorkspace?: string;
   /** Bound by the host when dispatching a Goal session. */

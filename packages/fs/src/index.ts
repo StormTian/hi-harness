@@ -28,6 +28,7 @@ export {
   canonicalWorkspaceRoot,
   resolveWorkspaceFile,
   statWorkspaceFile,
+  fingerprintWorkspaceFile,
   readWorkspaceText,
   readWorkspaceBytes,
   readWorkspaceFileWithMeta,

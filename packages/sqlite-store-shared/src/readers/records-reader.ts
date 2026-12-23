@@ -177,9 +177,11 @@ function queryConversationRows(
         latest = true;
         limit = 1;
       }
-      if (query.eventDecision || query.excludeTranscriptOnly)
+      if (query.eventDecision || query.outputReview || query.excludeTranscriptOnly)
         add("json_extract(value,'$.transcriptOnly') IS NOT 1");
-      if (query.eventDecision) {
+      if (query.outputReview) {
+        add('(' + decision + " OR json_extract(value,'$.sourceRef') GLOB 'output-digest:*')");
+      } else if (query.eventDecision) {
         add(decision);
         if (query.conversationId && query.latest) index = 'records_chat_message_decision';
       }

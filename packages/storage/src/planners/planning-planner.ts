@@ -456,6 +456,11 @@ export function createPlanningPlanners(deps: PlanningPlannerDeps): PlannedPlanni
             await reader.listProgress(scope, { type: 'goal', id: current.goalId }, { limit: 1 })
           ).items;
           if (
+            input.checkedReport !== undefined &&
+            (latest?.progressId ?? null) !== input.checkedReport
+          )
+            return { status: 'conflict' };
+          if (
             !latest ||
             latest.kind !== 'update' ||
             latest.recordedAt < current.updatedAt ||

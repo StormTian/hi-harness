@@ -26,7 +26,54 @@ import {
 import type { StorageService, StorageTransaction, OutputIndexQuery } from '@hi-harness/storage';
 import { notificationText } from './notification-text.js';
 
+// appendExternalMessage validates JavaScript string length, including the list markers.
+const digestLimit = 32_000;
+function digestBody(text: string) {
+  const limit = digestLimit - 2;
+  if (text.length <= limit) return text;
+  // A single oversized item still owns one receipt. Never split a grapheme or a link.
+  const prefix = text.slice(0, limit - 1);
+  const link = prefix.lastIndexOf('[');
+  // A label must end on the same line, before any unrelated bracket.
+  const label = link < 0 ? undefined : /^\[[^\[\]\r\n]*\]\(/.exec(text.slice(link));
+  let end =
+    label && text.indexOf(')', link + label[0].length) >= prefix.length ? link : prefix.length;
+  if (end === prefix.length && /\S/.test(text[end]!)) {
+    // Search only the trailing token, without rescanning long runs of URL prefixes.
+    let token = prefix.length;
+    while (token > 0 && /\S/.test(prefix[token - 1]!)) token--;
+    const url = prefix.slice(token).search(/https?:\/\//i);
+    if (url >= 0) end = token + url;
+  }
+  const boundary = new Intl.Segmenter(undefined, { granularity: 'grapheme' })
+    .segment(text)
+    .containing(end);
+  return text.slice(0, boundary?.index ?? end).trimEnd() + '\u2026';
+}
+interface DigestBatch {
+  receipt?: { messageId: string; createdAt: string };
+  conversationId: string;
+  requestIds: string[];
+  text: string;
+}
+function waitingDigest(r: Record) {
+  return (
+    !r.direct &&
+    !r.mergedInto &&
+    r.status === 'deferred' &&
+    r.decision === 'digest' &&
+    r.input.content.type === 'text' &&
+    !r.input.content.purpose &&
+    !!r.digestTarget &&
+    !r.deliveries.length &&
+    !!r.nextReviewAt &&
+    !!r.expression
+  );
+}
 interface Record extends OutputResult {
+  digestKey?: string;
+  digestRevision?: number;
+  digestTarget?: string;
   callId: string;
   mergedVersion?: number;
   principalId: string;
@@ -66,6 +113,16 @@ export interface OutputFacts {
   obligationKey?: string;
 }
 export interface OutputDependencies {
+  digest?: {
+    main(context: RequestContext): Promise<string>;
+    append(
+      context: RequestContext,
+      conversationId: string,
+      messageKey: string,
+      text: string,
+      beforeCommit: (tx: StorageTransaction) => Promise<void>,
+    ): Promise<{ messageId: string; createdAt: string }>;
+  };
   independentActions?(
     context: RequestContext,
     actions: NonNullable<OutputInput['actions']>,
@@ -89,6 +146,7 @@ export interface OutputDependencies {
     input: OutputInput,
     origin: ToolOrigin,
     signal: AbortSignal,
+    explicitOnly?: boolean,
   ): Promise<string | null>;
   onOutputGate?: OutputGateObserver;
   reviewModels?: OutputService['reviewModels'];
@@ -171,6 +229,9 @@ const hash = (value: unknown) => createHash('sha256').update(JSON.stringify(valu
 const key = (context: RequestContext, id: string) => `${dataScopeKey(context.scope)}:output:${id}`;
 function result(record: Record): OutputResult {
   const {
+    digestKey: _digestKey,
+    digestRevision: _digestRevision,
+    digestTarget: _digestTarget,
     callId: _callId,
     principalId: _p,
     origin: _o,
@@ -207,6 +268,12 @@ function storedSettings(value?: Partial<OutputSettings>): OutputSettings {
   )
     settings.quietEnabled = false;
   return settings;
+}
+function digestTime(at: Date) {
+  const next = new Date(at);
+  next.setHours(18, 0, 0, 0);
+  if (next <= at) next.setDate(next.getDate() + 1);
+  return next.toISOString();
 }
 function nextWindow(now: Date, settings: OutputSettings): Date | undefined {
   if (!settings.quietEnabled) return;
@@ -353,7 +420,7 @@ export function createOutputService(deps: OutputDependencies): OutputService {
     return (
       !!p?.foreground &&
       p.active &&
-      (p.conversationId === r.origin.conversationId ||
+      (p.conversationId === (r.digestTarget ?? r.origin.conversationId) ||
         (r.input.itemRef?.type === 'task' && p.taskId === r.input.itemRef.id))
     );
   }
@@ -723,13 +790,13 @@ export function createOutputService(deps: OutputDependencies): OutputService {
       return row.value;
     });
   }
-  async function update(context: RequestContext, id: string, change: (r: Record) => void) {
+  async function update(context: RequestContext, id: string, change: (r: Record) => void | false) {
     return tx(context, async (t) => {
       const row = await t.get<Record>(collection, id);
       if (!row || row.value.principalId !== context.principalId)
         throw new ApplicationError('not_found', 'Output request not found');
       const r = row.value;
-      change(r);
+      if (change(r) === false) return r;
       r.version++;
       await t.put(collection, { id, expectedRevision: row.revision, value: r });
       return r;
@@ -833,9 +900,11 @@ export function createOutputService(deps: OutputDependencies): OutputService {
       }
     }
   }
-  async function finish(context: RequestContext, id: string, change: (r: Record) => void) {
+  async function finish(context: RequestContext, id: string, change: (r: Record) => void | false) {
+    let changed = false;
     const r = await update(context, id, (row) => {
-      change(row);
+      changed = change(row) !== false;
+      if (!changed) return false;
       if (
         ['expired', 'cancelled', 'failed', 'suppressed'].includes(row.status) &&
         row.deliveries.some((d) => d.channelId === 'conversation' && d.state === 'written')
@@ -857,6 +926,7 @@ export function createOutputService(deps: OutputDependencies): OutputService {
           ...(viewing(device(context, row), row) && { viewedAt: now().toISOString() }),
         };
     });
+    if (!changed) return r;
     await publish(context, r);
     // Analytics never blocks delivery; a window without a timer is closed on the next resume.
     if (r.engagement && !r.engagement.closed)
@@ -872,6 +942,22 @@ export function createOutputService(deps: OutputDependencies): OutputService {
     const job: Promise<void> = work.catch(deps.onError).finally(() => observing.delete(job));
     observing.add(job);
   }
+  // The attention index stops at 100 records. Keep the active digest members separately
+  // so a large batch can restore every analytics window without scanning output history.
+  type DigestWindow = { until: number; ids: string[] };
+  const digestWindows = 'output-digest-windows';
+  async function engagementIds(
+    t: StorageTransaction,
+    context: RequestContext,
+    includeExpired = false,
+  ) {
+    const ids = await t.outputIds(context.principalId, { kind: 'attention' });
+    const row = await t.get<DigestWindow[]>(digestWindows, hash(context.principalId));
+    if (!row) return ids;
+    const active = row.value.filter((w) => includeExpired || w.until > +now());
+    return [...new Set([...ids, ...active.flatMap((w) => w.ids)])];
+  }
+
   /** Engagement is analytics: it changes no version, delivery or receipt of the request. */
   async function engage(
     context: RequestContext,
@@ -882,7 +968,7 @@ export function createOutputService(deps: OutputDependencies): OutputService {
       const rows = (
         await t.getMany<Record>(
           collection,
-          ids === 'attention' ? await t.outputIds(context.principalId, { kind: 'attention' }) : ids,
+          ids === 'attention' ? await engagementIds(t, context, decide === expire) : ids,
         )
       ).filter((row) => row.value.engagement && !row.value.engagement.closed);
       const before = rows.map((row) => JSON.stringify(row.value.engagement));
@@ -970,7 +1056,7 @@ export function createOutputService(deps: OutputDependencies): OutputService {
     )
       return null;
     return boundedSourceCheck(r.requestId, (signal) =>
-      deps.answeredMention!(context, r.input, r.origin, signal),
+      deps.answeredMention!(context, r.input, r.origin, signal, !!r.digestTarget),
     );
   }
 
@@ -991,6 +1077,8 @@ export function createOutputService(deps: OutputDependencies): OutputService {
     )
       return { reply: null, outcomes: undefined, text: undefined, empty: false };
     if (!r.independentActions) {
+      if (r.digestTarget)
+        return { reply: null, outcomes: undefined, text: undefined, empty: false };
       if (
         !deps.independentActions ||
         !(await boundedSourceCheck(r.requestId, (signal) =>
@@ -1027,6 +1115,341 @@ export function createOutputService(deps: OutputDependencies): OutputService {
       +now(),
     );
   }
+  const digestJobs = new Map<string, Promise<void>>();
+  async function flushDigest(context: RequestContext, trigger: Record) {
+    const owner = hash([dataScopeKey(context.scope), context.principalId]);
+    const previous = digestJobs.get(owner);
+    const work = (async () => {
+      await previous;
+      if (closed) return;
+      const current = await read(context, trigger.requestId);
+      if (!waitingDigest(current) || Date.parse(current.nextReviewAt!) > +now()) return;
+      try {
+        await drainDigests(context, +now());
+      } catch (error) {
+        deps.onError(error);
+        schedule(context, { ...current, nextReviewAt: new Date(+now() + 30000).toISOString() });
+      }
+    })();
+    digestJobs.set(owner, work);
+    try {
+      await work;
+    } finally {
+      if (digestJobs.get(owner) === work) digestJobs.delete(owner);
+    }
+  }
+
+  // Walk each due ID once. A one-shot timer can belong to any page in the scan.
+  async function drainDigests(context: RequestContext, cutoff: number) {
+    if (!deps.digest || !deps.reconcileConversation) throw new Error('output_digest_unavailable');
+    const batches = 'output-digests';
+    const superseded = new Error('output_digest_superseded');
+    function matches(current: Record, member: Record) {
+      return (
+        waitingDigest(current) &&
+        current.version === member.version &&
+        current.digestKey === member.digestKey &&
+        current.digestRevision === member.digestRevision
+      );
+    }
+    async function settle(
+      batch: DigestBatch,
+      deliveryId: string,
+      receipt: { messageId: string; createdAt: string },
+    ) {
+      if (!batch.receipt) {
+        await tx(context, async (t) => {
+          const row = await t.get<DigestBatch>(batches, deliveryId);
+          if (!row) throw new Error('missing_output_digest');
+          if (row.value.receipt) return;
+          const id = hash(context.principalId);
+          const windows = await t.get<DigestWindow[]>(digestWindows, id);
+          const active = (windows?.value ?? []).filter((w) => w.until > +now());
+          active.push({
+            until: Date.parse(receipt.createdAt) + engagementWindow,
+            ids: batch.requestIds,
+          });
+          await t.put(digestWindows, {
+            id,
+            expectedRevision: windows?.revision ?? null,
+            value: active,
+          });
+          await t.put(batches, {
+            id: deliveryId,
+            expectedRevision: row.revision,
+            value: { ...row.value, receipt },
+          });
+        });
+      }
+      for (const id of batch.requestIds) {
+        if (closed) return;
+        await finish(context, id, (v) => {
+          // Compare and settle under the same transaction when two hosts reconcile together.
+          if (!waitingDigest(v) || v.digestKey !== deliveryId) return false;
+          v.status = 'written';
+          v.writtenAt = receipt.createdAt;
+          v.deliveries = [
+            {
+              channelId: 'conversation',
+              deliveryId,
+              state: 'written',
+              messageId: receipt.messageId,
+            },
+          ];
+          delete v.nextReviewAt;
+          delete v.deferReason;
+        });
+      }
+    }
+
+    const digest = deps.digest;
+    const reconcile = deps.reconcileConversation;
+    const settings = await service.settings(context);
+    function finishPending(member: Record, change: (v: Record) => void) {
+      return finish(context, member.requestId, (v) => {
+        if (!matches(v, member)) return false;
+        change(v);
+      });
+    }
+    async function postpone(rows: Record[], quiet: Date) {
+      for (const r of rows) {
+        const postponed = await finishPending(r, (v) => {
+          v.nextReviewAt = quiet.toISOString();
+          v.deferReason = 'quiet_hours';
+        });
+        if (waitingDigest(postponed)) schedule(context, postponed);
+      }
+    }
+    const quiet = nextWindow(now(), settings);
+    async function retry(rows: Record[], error: unknown) {
+      // A recovering host can stop after revocation. Keep a bounded fallback for pending rows.
+      if (error !== superseded) deps.onError(error);
+      const retryAt = new Date(+now() + 30_000).toISOString();
+      for (const row of rows) {
+        const latest = await read(context, row.requestId);
+        if (waitingDigest(latest)) {
+          schedule(
+            context,
+            latest.nextReviewAt! > retryAt ? latest : { ...latest, nextReviewAt: retryAt },
+          );
+        }
+      }
+    }
+
+    async function check(r: Record) {
+      if (quiet) {
+        await postpone([r], quiet);
+        return false;
+      }
+      if (r.input.latestUsefulAt && Date.parse(r.input.latestUsefulAt) <= +now()) {
+        await expireMember(r);
+        return false;
+      }
+      const facts = await deps.resolve(context, r.input, r.origin);
+      const item = r.input.itemRef;
+      const muted = item && settings.mutedItems.includes(item.type + ':' + item.id);
+      if (
+        !facts.valid ||
+        hash(facts.evidence) !== r.evidenceVersion ||
+        facts.obligationKey !== r.obligationKey ||
+        facts.sourceKey !== r.sourceKey ||
+        muted
+      ) {
+        await finishPending(r, (v) => {
+          v.status = muted ? 'suppressed' : 'cancelled';
+          v.reason = muted ? 'item_muted' : 'item_changed';
+          delete v.nextReviewAt;
+        });
+        return false;
+      }
+      const parts = await remainingActions(context, r, true);
+      if (parts.outcomes) r.actionOutcomes = parts.outcomes;
+      if (parts.reply) {
+        await finishPending(r, (v) => {
+          v.status = 'suppressed';
+          v.reason = 'source_reply_confirmed';
+          v.sourceReplyId = parts.reply!;
+          if (parts.outcomes) v.actionOutcomes = parts.outcomes;
+          delete v.nextReviewAt;
+        });
+        return false;
+      }
+      if (parts.empty) {
+        await expireMember(r);
+        return false;
+      }
+      setBody(r, parts.text ?? r.expression!.conversation);
+      return true;
+    }
+
+    function setBody(r: Record, text: string) {
+      const conversation = digestBody(text);
+      r.expression = {
+        version: r.expression!.version,
+        conversation,
+        preview: conversation.slice(0, 160),
+      };
+    }
+    async function expireMember(r: Record) {
+      await finishPending(r, (v) => {
+        v.status = 'expired';
+        v.reason = 'expired';
+        if (r.actionOutcomes) v.actionOutcomes = r.actionOutcomes;
+        delete v.nextReviewAt;
+      });
+    }
+    async function send(rows: Record[]) {
+      if (closed || !rows.length) return;
+      const members: Record[] = [];
+      // Earlier rows may have crossed an action deadline while later sources were read.
+      for (const r of rows) {
+        const parts =
+          r.input.actions && r.actionOutcomes
+            ? projectActions(r.input.actions, r.actionOutcomes, +now())
+            : undefined;
+        if (parts) r.actionOutcomes = parts.outcomes;
+        if (
+          parts?.empty ||
+          (r.input.latestUsefulAt && Date.parse(r.input.latestUsefulAt) <= +now())
+        ) {
+          await expireMember(r);
+          continue;
+        }
+        if (parts) setBody(r, parts.text);
+        members.push(r);
+      }
+      if (!members.length || closed) return;
+      const conversationId = members[0]!.digestTarget!;
+      const batch: DigestBatch = {
+        conversationId,
+        requestIds: members.map((r) => r.requestId),
+        text: members.map((r) => '- ' + r.expression!.conversation).join('\n'),
+      };
+      const deliveryId = hash(['digest', context.principalId, batch]);
+      // Reserve every member atomically before crossing the conversation write boundary.
+      const reservation = await tx(context, async (t) => {
+        const preferences = storedSettings(
+          (await t.get<OutputSettings>('output-settings', context.principalId))?.value,
+        );
+        const openAt = nextWindow(now(), preferences);
+        if (openAt) return { delayed: openAt };
+        const previous = await t.get<DigestBatch>(batches, deliveryId);
+        if (previous?.value.receipt) throw superseded;
+        const { revision } = await t.put(batches, {
+          id: deliveryId,
+          expectedRevision: previous?.revision ?? null,
+          value: batch,
+        });
+        for (const r of members) {
+          const row = await t.get<Record>(collection, r.requestId);
+          if (!row || !matches(row.value, r)) throw new Error('output_digest_changed');
+          const value = row.value;
+          value.digestKey = deliveryId;
+          value.digestRevision = revision;
+          if (r.actionOutcomes) value.actionOutcomes = r.actionOutcomes;
+          value.expression = r.expression!;
+          await t.put(collection, { id: r.requestId, expectedRevision: row.revision, value });
+        }
+        return { revision };
+      });
+      if (closed) return;
+      if (reservation.delayed) return postpone(members, reservation.delayed);
+      const receipt = await digest.append(
+        context,
+        conversationId,
+        deliveryId,
+        batch.text,
+        async (t) => {
+          // Compete with recovery on the same row in the message transaction.
+          const current = await t.get<DigestBatch>(batches, deliveryId);
+          if (!current || current.revision !== reservation.revision) throw superseded;
+          await t.put(batches, {
+            id: deliveryId,
+            expectedRevision: current.revision,
+            value: current.value,
+          });
+        },
+      );
+      await settle(batch, deliveryId, receipt);
+    }
+
+    async function flush(rows: Record[]) {
+      try {
+        await send(rows);
+      } catch (error) {
+        await retry(rows, error);
+      }
+    }
+    async function recover(key: string) {
+      // Revoke any in-flight append before looking for its receipt. If the append
+      // won the transaction race, reconciliation below will see its committed message.
+      const { batch, members } = await tx(context, async (t) => {
+        const row = await t.get<DigestBatch>(batches, key);
+        if (!row) throw new Error('missing_output_digest');
+        const batch = row.value;
+        if (batch.receipt) return { batch, members: [] };
+        await t.put(batches, { id: key, expectedRevision: row.revision, value: batch });
+        // Snapshot here so a concurrent re-reservation cannot be cancelled by stale checks.
+        const members = await t.getMany<Record>(collection, batch.requestIds);
+        return { batch, members };
+      });
+      const found = batch.receipt ?? (await reconcile(context, batch.conversationId, key));
+      if (found) return settle(batch, key, found);
+      const remaining: Record[] = [];
+      for (const { value: member } of members) {
+        if (
+          member.principalId !== context.principalId ||
+          !waitingDigest(member) ||
+          member.digestKey !== key
+        )
+          continue;
+        try {
+          if (await check(member)) remaining.push(member);
+        } catch (error) {
+          await retry([member], error);
+        }
+      }
+      await flush(remaining);
+    }
+
+    const recovered = new Set<string>();
+    const pending = new Map<string, { rows: Record[]; length: number }>();
+    let after = '';
+    while (!closed) {
+      const page = await tx(context, (t) => indexed(t, context, { kind: 'resume', after }));
+      if (!page.length) break;
+      after = page.at(-1)!.requestId;
+      for (const r of page) {
+        if (closed) return;
+        if (!waitingDigest(r) || Date.parse(r.nextReviewAt!) > cutoff) continue;
+        try {
+          if (r.digestKey) {
+            if (!recovered.has(r.digestKey)) {
+              recovered.add(r.digestKey);
+              await recover(r.digestKey);
+            }
+            continue;
+          }
+          if (!(await check(r))) continue;
+          const target = r.digestTarget!;
+          const group = pending.get(target) ?? { rows: [], length: 0 };
+          const size = 2 + r.expression!.conversation.length;
+          if (group.length + 1 + size > digestLimit && group.rows.length) {
+            await flush(group.rows);
+            group.rows = [];
+            group.length = 0;
+          }
+          group.length += size + (group.rows.length ? 1 : 0);
+          group.rows.push(r);
+          pending.set(target, group);
+        } catch (error) {
+          await retry([r], error);
+        }
+      }
+    }
+    for (const group of pending.values()) await flush(group.rows);
+  }
+
   async function process(
     context: RequestContext,
     id: string,
@@ -1036,6 +1459,11 @@ export function createOutputService(deps: OutputDependencies): OutputService {
     let r = await read(context, id);
     if (r.mergedInto || !['accepted', 'deferred'].includes(r.status)) {
       await publish(context, r);
+      return;
+    }
+    if (waitingDigest(r)) {
+      if (Date.parse(r.nextReviewAt!) > +now()) schedule(context, r);
+      else await flushDigest(context, r);
       return;
     }
     const interrupted = r.deliveries.find(
@@ -1341,6 +1769,27 @@ export function createOutputService(deps: OutputDependencies): OutputService {
         return;
       }
     }
+    if (
+      !r.direct &&
+      !wasWritten &&
+      r.decision === 'digest' &&
+      r.input.content.type === 'text' &&
+      !r.input.content.purpose
+    ) {
+      if (!deps.digest) throw new Error('output_digest_unavailable');
+      const target = await deps.digest.main(context);
+      const text = parts?.text ?? r.input.content.text;
+      const waiting = await finish(context, id, (v) => {
+        v.expression = { version: v.version + 1, conversation: text, preview: text.slice(0, 160) };
+        if (parts?.outcomes) v.actionOutcomes = parts.outcomes;
+        v.status = 'deferred';
+        v.digestTarget = target;
+        v.nextReviewAt = digestTime(now());
+        delete v.reservedAt;
+      });
+      schedule(context, waiting);
+      return;
+    }
     const here = alreadyViewing || viewing(device(context, r), r);
     const deliveryId = hash([id, channelId]);
     r = await update(context, id, (v) => {
@@ -1536,7 +1985,10 @@ export function createOutputService(deps: OutputDependencies): OutputService {
         engage(context, 'attention', (open) => {
           const at = now().toISOString();
           for (const r of open)
-            if (r.origin.conversationId === conversationId && r.engagement.until > at)
+            if (
+              (r.digestTarget ?? r.origin.conversationId) === conversationId &&
+              r.engagement.until > at
+            )
               r.engagement.messagedAt ??= at;
         }),
       );
@@ -1807,6 +2259,7 @@ export function createOutputService(deps: OutputDependencies): OutputService {
       const items = [];
       const descriptions = new Map<string, Awaited<ReturnType<typeof deps.describe>>>();
       for (const r of records.reverse()) {
+        if (r.decision === 'digest' && r.digestKey) continue;
         const messageId = r.deliveries.find((d) => d.messageId)?.messageId;
         if (!messageId) continue;
         const description =
@@ -2070,7 +2523,10 @@ export function createOutputService(deps: OutputDependencies): OutputService {
         }
       }
       await engage(context, 'attention', expire);
-      for (const r of await tx(context, (t) => indexed(t, context, { kind: 'attention' })))
+      const windows = await tx(context, async (t) =>
+        t.getMany<Record>(collection, await engagementIds(t, context)),
+      );
+      for (const { value: r } of windows)
         if (r.engagement && !r.engagement.closed) watchEngagement(context, r);
     },
     isIdle: () => jobs.size === 0 && claiming.size === 0 && observing.size === 0,

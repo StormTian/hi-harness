@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 import test from 'node:test';
+import { setTimeout as delay } from 'node:timers/promises';
 import { createServer } from 'node:http';
 import { mkdir, mkdtemp, readFile, rm, stat, writeFile } from 'node:fs/promises';
 import { delimiter, dirname, join } from 'node:path';
@@ -10,9 +11,11 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import { distributionRoot } from '../../scripts/dev/distribution.mjs';
 import {
   createHarnessInstallations,
+  dshDesktopCommands,
   probeHarness,
   probeHarnessVersion,
 } from '../../apps/runtime-service/dist/install/harness-tools.js';
+import { createDshSetupManager } from '../../apps/runtime-service/dist/install/dsh-setup.js';
 import {
   applyGeminiAuthEnvironment,
   createGeminiSetupManager,
@@ -61,8 +64,8 @@ test('Pi discovery requires the packaged Extension and RPC peer to select a mode
   );
 });
 
-function acpPeer(name, version, trace, agentVersion = '1.0.0') {
-  return cliFixture(`
+function acpPeerSource(name, version, trace, agentVersion = '1.0.0') {
+  return `
     if (process.argv.includes('--version')) {
       console.log(${JSON.stringify(version)});
     } else if (process.argv.includes('acp')) {
@@ -76,7 +79,11 @@ function acpPeer(name, version, trace, agentVersion = '1.0.0') {
         }}));
       });
     } else process.exit(1);
-  `);
+  `;
+}
+
+function acpPeer(name, version, trace, agentVersion = '1.0.0') {
+  return cliFixture(acpPeerSource(name, version, trace, agentVersion));
 }
 
 test('dsh install reuses a verified prerelease and shares its probe across concurrent requests', async (t) => {
@@ -110,6 +117,120 @@ test('dsh install reuses a verified prerelease and shares its probe across concu
   await manager.install('dsh');
   assert.notEqual(manager.progress()[0].attemptId, attempt.attemptId);
 });
+
+test('DeepSeek Harness desktop launchers cover the default and registered install locations', () => {
+  const localAppData = join('Users', 'fixture', 'AppData', 'Local');
+  assert.deepEqual(dshDesktopCommands(localAppData), [
+    join(localAppData, 'Programs/DeepSeek Harness/resources/runtime/cli/bin/dsh.cmd'),
+    join(localAppData, 'deepseek-harness/bin/dsh.cmd'),
+  ]);
+  assert.deepEqual(dshDesktopCommands(localAppData, ['D:/Apps/DeepSeek Harness']), [
+    join(localAppData, 'Programs/DeepSeek Harness/resources/runtime/cli/bin/dsh.cmd'),
+    join(localAppData, 'deepseek-harness/bin/dsh.cmd'),
+    join('D:/Apps/DeepSeek Harness', 'resources/runtime/cli/bin/dsh.cmd'),
+  ]);
+  assert.deepEqual(
+    dshDesktopCommands(localAppData, [join(localAppData, 'Programs/DeepSeek Harness')]),
+    [
+      join(localAppData, 'Programs/DeepSeek Harness/resources/runtime/cli/bin/dsh.cmd'),
+      join(localAppData, 'deepseek-harness/bin/dsh.cmd'),
+    ],
+  );
+});
+
+test(
+  'Windows dsh discovery uses the DeepSeek Harness desktop dsh.cmd launcher',
+  { skip: process.platform !== 'win32' },
+  async (t) => {
+    const dir = await temporary(t);
+    const localAppData = join(dir, 'LocalAppData');
+    const bin = join(
+      localAppData,
+      'Programs',
+      'DeepSeek Harness',
+      'resources',
+      'runtime',
+      'cli',
+      'bin',
+    );
+    await mkdir(bin, { recursive: true });
+    const trace = join(dir, 'calls');
+    const peer = join(dir, 'dsh-peer.cjs');
+    await writeFile(peer, acpPeerSource('deepseek-harness-acp', '0.3.0-rc.4', trace));
+    const launcher = join(bin, 'dsh.cmd');
+    await writeFile(launcher, `@echo off\r\n"${process.execPath}" "${peer}" %*\r\n`);
+    const previous = process.env.LOCALAPPDATA;
+    process.env.LOCALAPPDATA = localAppData;
+    t.after(() => {
+      if (previous === undefined) delete process.env.LOCALAPPDATA;
+      else process.env.LOCALAPPDATA = previous;
+    });
+    usePath(t, dir);
+
+    const manager = createHarnessInstallations(dir, dir);
+    const found = await manager.discover('dsh', true);
+    assert.equal(found?.command, launcher);
+    assert.deepEqual(found?.args, []);
+    assert.equal(found?.version, '0.3.0-rc.4');
+    assert.equal(await readFile(trace, 'utf8'), 'initialize\n');
+  },
+);
+
+test(
+  'Windows dsh configure cancellation stops the cmd.exe shim and its long-lived CLI child',
+  { skip: process.platform !== 'win32' },
+  async (t) => {
+    const dir = await temporary(t);
+    const pidFile = join(dir, 'pids.json');
+    const cli = join(dir, 'dsh-cli.cjs');
+    await writeFile(
+      cli,
+      `require('node:fs').writeFileSync(${JSON.stringify(pidFile)}, JSON.stringify({ pid: process.pid, shell: process.ppid })); setInterval(() => {}, 1000);\n`,
+    );
+    const launcher = join(dir, 'dsh.cmd');
+    await writeFile(launcher, `@echo off\r\n"${process.execPath}" "${cli}" %*\r\n`);
+    const previousDshHome = process.env.DSH_HOME;
+    const previousDeepSeekKey = process.env.DEEPSEEK_API_KEY;
+    process.env.DSH_HOME = join(dir, 'dsh-home');
+    delete process.env.DEEPSEEK_API_KEY;
+    t.after(() => {
+      if (previousDshHome === undefined) delete process.env.DSH_HOME;
+      else process.env.DSH_HOME = previousDshHome;
+      if (previousDeepSeekKey === undefined) delete process.env.DEEPSEEK_API_KEY;
+      else process.env.DEEPSEEK_API_KEY = previousDeepSeekKey;
+    });
+    const manager = createDshSetupManager({
+      discover: async () => ({ command: launcher, args: [], version: '0.3.0-rc.4' }),
+      localRuntime: true,
+    });
+    t.after(() => manager.dispose());
+
+    const started = await manager.startDshConfigure(true);
+    assert.equal(started.status, 'started');
+    let pids;
+    for (let i = 0; i < 150 && !pids; i++) {
+      const text = await readFile(pidFile, 'utf8').catch(() => '');
+      if (text) pids = JSON.parse(text);
+      else await delay(100);
+    }
+    assert.ok(pids?.pid && pids?.shell, 'the fixture child did not start');
+
+    assert.equal((await manager.cancelDshConfigure(true)).status, 'cancelled');
+    for (const pid of [pids.pid, pids.shell]) {
+      let alive = true;
+      for (let i = 0; i < 50 && alive; i++) {
+        try {
+          process.kill(pid, 0);
+          await delay(100);
+        } catch (error) {
+          if (error.code !== 'ESRCH') throw error;
+          alive = false;
+        }
+      }
+      assert.equal(alive, false, `process ${pid} is still running after cancel`);
+    }
+  },
+);
 
 function usePath(t, ...directories) {
   const previous = process.env.PATH;

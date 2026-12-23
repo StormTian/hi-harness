@@ -15,7 +15,8 @@ function visible(m: MessageView, query: OutputMessageQuery) {
       (m.role === 'user' && !m.origin) ||
       !!m.cardResponse ||
       !!m.sourceRef?.startsWith('speak:') ||
-      !!m.sourceRef?.startsWith('goal:'))
+      !!m.sourceRef?.startsWith('goal:') ||
+      !!m.sourceRef?.startsWith('output-digest:'))
   );
 }
 function runId(m: MessageView) {
@@ -64,7 +65,7 @@ export async function rowOutputMessages(
     const recent = await state.messages({
       conversationId,
       latest: true,
-      eventDecision: true,
+      outputReview: true,
       limit: 13,
     });
     const selected = recent.filter((m) => visible(m, query)).slice(-12);

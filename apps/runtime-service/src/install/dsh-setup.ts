@@ -10,6 +10,7 @@ import {
 } from '@hi-harness/fs';
 import { createHarness } from '@hi-harness/harness-adapter';
 import { localHarnessEnvironment } from '../launch/environment.js';
+import { killWindowsProcessTree, windowsShimCommand } from './environment.js';
 
 type DiscoveredEntry = { command: string; args: string[]; version: string };
 
@@ -85,19 +86,24 @@ async function hasDshModels(entry: DiscoveredEntry, env: NodeJS.ProcessEnv): Pro
   });
 }
 
-function terminateChild(child: ChildProcess): Promise<void> {
+function terminateChild(child: ChildProcess, shell = false): Promise<void> {
   if (child.exitCode !== null || child.signalCode !== null) return Promise.resolve();
-  return new Promise<void>((resolve) => {
-    const done = () => {
-      clearTimeout(force);
-      resolve();
-    };
-    child.once('close', done);
+  const closed = new Promise<void>((resolve) => child.once('close', () => resolve()));
+  let killed: Promise<void>;
+  if (shell) {
+    killed = killWindowsProcessTree(child);
+  } else {
     child.kill();
-    const force = setTimeout(() => {
-      if (child.exitCode === null && child.signalCode === null) child.kill('SIGKILL');
-    }, 1000);
-    force.unref();
+    killed = Promise.resolve();
+  }
+  const force = setTimeout(() => {
+    if (child.exitCode !== null || child.signalCode !== null) return;
+    if (shell) void killWindowsProcessTree(child);
+    else child.kill('SIGKILL');
+  }, 1000);
+  force.unref();
+  return Promise.all([closed, killed]).then(() => {
+    clearTimeout(force);
   });
 }
 
@@ -105,7 +111,7 @@ export function createDshSetupManager(options: {
   discover(kind: 'dsh'): Promise<DiscoveredEntry | undefined>;
   localRuntime: boolean;
 }) {
-  let activeDshConfig: { child: ChildProcess } | undefined;
+  let activeDshConfig: { child: ChildProcess; shell: boolean } | undefined;
 
   async function status(kind: 'dsh', canManage: boolean): Promise<NativeCliSetupStatus> {
     const host = hostname();
@@ -149,13 +155,15 @@ export function createDshSetupManager(options: {
     const entry = await options.discover('dsh');
     if (!entry) throw new Error('harness_cli_missing');
     const env = await localHarnessEnvironment(process.env);
-    const child = spawn(entry.command, [...entry.args, '--profile', 'web'], {
+    const shim = windowsShimCommand(entry.command);
+    const child = spawn(shim.command, [...entry.args, '--profile', 'web'], {
       cwd: homedir(),
       env: { ...env, DSH_TELEMETRY_DISABLED: '1' },
       stdio: ['ignore', 'ignore', 'ignore'],
       windowsHide: true,
+      ...(shim.shell ? { shell: true } : {}),
     });
-    const record = { child };
+    const record = { child, shell: shim.shell };
     activeDshConfig = record;
     const clear = () => {
       if (activeDshConfig === record) activeDshConfig = undefined;
@@ -181,14 +189,14 @@ export function createDshSetupManager(options: {
   async function cancelDshConfigure(canManage: boolean): Promise<NativeCliActionResult> {
     const current = activeDshConfig;
     activeDshConfig = undefined;
-    if (current) await terminateChild(current.child);
+    if (current) await terminateChild(current.child, current.shell);
     return { status: 'cancelled', setup: await status('dsh', canManage) };
   }
 
   async function dispose(): Promise<void> {
     const tasks: Promise<void>[] = [];
     if (activeDshConfig) {
-      tasks.push(terminateChild(activeDshConfig.child));
+      tasks.push(terminateChild(activeDshConfig.child, activeDshConfig.shell));
       activeDshConfig = undefined;
     }
     await Promise.all(tasks);
