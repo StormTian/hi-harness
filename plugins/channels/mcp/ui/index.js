@@ -229,13 +229,14 @@ export function mount(host, context) {
   root.append(panel);
 
   let savedConfig = {};
+  // The baseline from the last load or save. It survives edits because only the
+  // final target decides whether the host keeps the stored credentials.
   let savedSecretHeaderNames = [];
   function targetChanged() {
     for (const field of [bearerInput, headersInput, envInput]) {
       field.value = '';
       field.placeholder = '';
     }
-    savedSecretHeaderNames = [];
     writeCheck.checked = false;
     writeSwitch?.update();
     if (savedConfig.configured) status.textContent = t('newTarget');
@@ -328,6 +329,11 @@ export function mount(host, context) {
         : previous.url === transport.url && previous.type === transport.type)
     )
       transport = previous;
+    // The host keeps the stored credentials while the final target and
+    // authentication mode still identify the saved connection, so an edit that
+    // was reverted keeps the saved names as the baseline of the required list.
+    // Only a save that still uses header authentication sends that list.
+    const keepsSavedHeaderNames = transport === previous && savedConfig.auth?.mode === 'headers';
     const secretHeaders = parseKeyValueLines(headersInput.value);
     const secretEnv = parseKeyValueLines(envInput.value);
     // An empty value deletes a saved header, so it must leave the required list too.
@@ -335,7 +341,10 @@ export function mount(host, context) {
       Object.keys(secretHeaders).filter((name) => secretHeaders[name] === ''),
     );
     const headerNames = [
-      ...new Set([...savedSecretHeaderNames, ...Object.keys(secretHeaders)]),
+      ...new Set([
+        ...(keepsSavedHeaderNames ? savedSecretHeaderNames : []),
+        ...Object.keys(secretHeaders),
+      ]),
     ].filter((name) => !deletedHeaders.has(name));
 
     let auth = { mode: 'none' };
