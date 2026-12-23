@@ -701,6 +701,32 @@ it('rejects a page that declares more rows than the reported total', async () =>
   assert.deepEqual(result.items, []);
 });
 
+/** Issues a replacement grant without contacting a real authorization server. */
+async function startMockOAuthTokenServer() {
+  const server = createServer((req, res) => {
+    res.writeHead(200, { 'content-type': 'application/json' });
+    res.end(
+      JSON.stringify({
+        access_token: 'fp-access-2',
+        refresh_token: 'fp-refresh-2',
+        expires_in: 3600,
+      }),
+    );
+  });
+  await new Promise((resolve, reject) => {
+    server.once('error', reject);
+    server.listen(0, '127.0.0.1', resolve);
+  });
+  return {
+    base: `http://127.0.0.1:${server.address().port}`,
+    close: () =>
+      new Promise((resolve) => {
+        server.closeAllConnections();
+        server.close(() => resolve());
+      }),
+  };
+}
+
 async function withManagement(handle) {
   const dir = await mkdtemp(join(tmpdir(), 'hh-fp-manage-'));
   const deployment = await channelPlugin.configure(undefined, {
@@ -710,7 +736,10 @@ async function withManagement(handle) {
   });
   try {
     const registration = deployment.bind(context, manifest.id, manifest.id);
-    await handle((body) => registration.managementHttp.handle({ context, query: {}, body }));
+    await handle(
+      (body) => registration.managementHttp.handle({ context, query: {}, body }),
+      registration,
+    );
   } finally {
     await deployment.close();
     await rm(dir, { recursive: true, force: true });
@@ -826,6 +855,100 @@ it('starts a quiet baseline when the authorization scope changes', async () => {
     assert.equal(rescoped.events.length, 0);
     assert.equal(rescoped.baselineEstablished, true);
   });
+});
+
+it('keeps the saved scope when a reauthorization is cancelled', async () => {
+  await withManagement(async (manage, registration) => {
+    const space = { projectKey: 'proj_a', onlyMine: true };
+    const filterFor = (scopeId) =>
+      watchSpaceFilter({ ...connectionConfig, authScopeId: scopeId }, space);
+    const saved = await manage({
+      action: 'save_config',
+      config: {
+        ...connectionConfig,
+        auth: {
+          mode: 'oauth',
+          authorizeUrl: 'https://auth.example.com/authorize',
+          tokenUrl: 'https://auth.example.com/token',
+        },
+      },
+    });
+    const scopeA = saved.body.authScopeId;
+    assert.equal(typeof scopeA, 'string');
+
+    // The user starts a reauthorization and abandons it before the grant changes.
+    const controller = new AbortController();
+    const flow = await registration.authorization.begin(context, controller.signal);
+    assert.equal(await registration.authorization.status(context, flow.flowId), 'pending');
+    controller.abort();
+    assert.equal(await registration.authorization.status(context, flow.flowId), 'expired');
+
+    // The broker kept the existing grant, so the reconnect keeps the saved baseline.
+    const reconnected = await manage({ action: 'get_config' });
+    assert.equal(reconnected.body.authScopeId, scopeA);
+    assert.equal(filterFor(reconnected.body.authScopeId), filterFor(scopeA));
+
+    const item = (status) => [
+      normalizeWorkItemRecord(
+        { project_key: 'proj_a', work_item_id: 'w1', name: 'Item', status },
+        'proj_a',
+      ),
+    ];
+    const baseline = diffSpaceSnapshots({
+      checkpoint: emptyCheckpoint(),
+      projectKey: 'proj_a',
+      filter: filterFor(scopeA),
+      items: item('Open'),
+    });
+    const incremental = diffSpaceSnapshots({
+      checkpoint: baseline.nextCheckpoint,
+      projectKey: 'proj_a',
+      filter: filterFor(reconnected.body.authScopeId),
+      items: item('Done'),
+    });
+    assert.equal(incremental.events.length, 1);
+    assert.equal(incremental.baselineEstablished, false);
+  });
+});
+
+it('rotates the scope once when a reauthorization commits a new grant', async () => {
+  const tokens = await startMockOAuthTokenServer();
+  try {
+    await withManagement(async (manage, registration) => {
+      const saved = await manage({
+        action: 'save_config',
+        config: {
+          ...connectionConfig,
+          auth: {
+            mode: 'oauth',
+            authorizeUrl: `${tokens.base}/authorize`,
+            tokenUrl: `${tokens.base}/token`,
+          },
+        },
+      });
+      const scopeA = saved.body.authScopeId;
+
+      const flow = await registration.authorization.begin(context, new AbortController().signal);
+      const authorizeUrl = new URL(flow.authorizationUrl);
+      const callback = new URL(authorizeUrl.searchParams.get('redirect_uri'));
+      callback.searchParams.set('code', 'code-1');
+      callback.searchParams.set('state', authorizeUrl.searchParams.get('state'));
+      const response = await fetch(callback);
+      assert.equal(response.status, 200);
+
+      // The replacement grant is committed, so the next poll starts a quiet baseline.
+      assert.equal(await registration.authorization.status(context, flow.flowId), 'ready');
+      const replaced = await manage({ action: 'get_config' });
+      assert.notEqual(replaced.body.authScopeId, scopeA);
+
+      // A finished flow keeps reporting ready, so it must not rotate a second time.
+      await registration.authorization.status(context, flow.flowId);
+      const stable = await manage({ action: 'get_config' });
+      assert.equal(stable.body.authScopeId, replaced.body.authScopeId);
+    });
+  } finally {
+    await tokens.close();
+  }
 });
 
 it('reports an owner reassignment that only changes stable owner keys', () => {

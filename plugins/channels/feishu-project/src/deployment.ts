@@ -222,6 +222,8 @@ export const channelPlugin: ChannelPluginFactory = {
     const states = new Map<string, LiveState>();
     const oauth = createMcpAuthorizationStore(store.secretsBackend);
     const manageQueues = new Map<string, Promise<void>>();
+    /** Flows whose committed grant already rotated the authorization scope. */
+    const rotatedFlows = new Set<string>();
 
     /** Serializes management writes so a stale form cannot overwrite a newer save. */
     async function withConnectionLock<T>(key: string, task: () => Promise<T>): Promise<T> {
@@ -652,12 +654,6 @@ export const channelPlugin: ChannelPluginFactory = {
       async begin(context, signal) {
         const config = await store.loadConfig(context);
         if (!config || config.auth.mode !== 'oauth') throw new ChannelError('unsupported');
-        // A new authorization can grant a different scope, so the next poll must
-        // establish a quiet baseline instead of diffing against the previous scope.
-        await withConnectionLock(stateKey(context), async () => {
-          const current = await store.loadConfig(context);
-          if (current) await store.saveConfig(context, { ...current, authScopeId: randomUUID() });
-        });
         const secrets = await store.loadSecrets(context);
         const broker = await oauth.resolve(
           stateKey(context),
@@ -673,7 +669,21 @@ export const channelPlugin: ChannelPluginFactory = {
         );
       },
       async status(context, flowId) {
-        return oauth.status(stateKey(context), flowId);
+        const status = await oauth.status(stateKey(context), flowId);
+        // A replacement grant can carry a different scope, so the next poll must
+        // establish a quiet baseline instead of diffing against the previous
+        // scope. Only a committed grant rotates the identity: a cancelled,
+        // expired or failed authorization keeps the existing grant, and its
+        // checkpoints must survive the reconnect.
+        if (status === 'ready') {
+          await withConnectionLock(stateKey(context), async () => {
+            if (rotatedFlows.has(flowId)) return;
+            const current = await store.loadConfig(context);
+            if (current) await store.saveConfig(context, { ...current, authScopeId: randomUUID() });
+            rotatedFlows.add(flowId);
+          });
+        }
+        return status;
       },
       async revoke(context) {
         await oauth.revoke(stateKey(context), context, 'feishu-project', connectionId);
