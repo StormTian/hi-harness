@@ -861,10 +861,7 @@ it('reports an owner reassignment that only changes stable owner keys', () => {
 
 it('gives a repeated unversioned transition a new occurrence ID that survives a replay', () => {
   const item = (status) =>
-    normalizeWorkItemRecord(
-      { project_key: 'p1', work_item_id: 'w1', name: 'Issue', status },
-      'p1',
-    );
+    normalizeWorkItemRecord({ project_key: 'p1', work_item_id: 'w1', name: 'Issue', status }, 'p1');
   const baseline = diffSpaceSnapshots({
     checkpoint: emptyCheckpoint(),
     projectKey: 'p1',
