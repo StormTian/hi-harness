@@ -27,6 +27,7 @@ import {
   describeTransportTarget,
   mcpConnectionConfigSchema,
   mcpSecretsPatchSchema,
+  mergeSecretBundle,
   toJsonView,
   type McpConnectionConfig,
   type McpStoredSecrets,
@@ -268,28 +269,24 @@ export const channelPlugin: ChannelPluginFactory = {
 
       if (action.action === 'save_config') {
         const previous = await store.loadConfig(context, connectionId);
-        const reconnect = Boolean(control || instances.has(key));
-        if (control) await control.disconnect();
-        else {
-          await disconnectInstance(key);
-        }
+        const stored = await store.loadSecrets(context, connectionId);
         const changedClientSecret =
           action.config.auth.mode === 'oauth' &&
           action.secrets?.oauthClientSecret !== undefined &&
-          action.secrets.oauthClientSecret !==
-            (await store.loadSecrets(context, connectionId)).oauthClientSecret;
-        if (!sameMcpTarget(previous, action.config) || changedClientSecret) {
-          await oauth.revoke(key, context, `mcp:${connectionId}`, connectionId);
-          await store.clearSecrets(context, connectionId);
-        } else await oauth.reset(key);
-        const secrets = action.secrets
-          ? await store.mergeSecrets(context, connectionId, action.secrets)
-          : await store.loadSecrets(context, connectionId);
+          action.secrets.oauthClientSecret !== stored.oauthClientSecret;
+        const resetsCredentials = !sameMcpTarget(previous, action.config) || changedClientSecret;
+        // Validate the bundle this save would leave behind before disconnecting,
+        // revoking or persisting anything, so a rejected edit leaves the saved
+        // config, the stored credentials and the live connection untouched.
+        const prospective = mergeSecretBundle(
+          resetsCredentials ? {} : stored,
+          action.secrets ?? {},
+        );
         // A required header without a stored value would fail every later request,
         // so reject the edit instead of saving a connection that cannot reconnect.
         if (action.config.auth.mode === 'headers') {
           const missing = action.config.auth.secretHeaderNames.filter(
-            (name) => !secrets.secretHeaders?.[name],
+            (name) => !prospective.secretHeaders?.[name],
           );
           if (missing.length > 0) {
             throw new ChannelError(
@@ -299,6 +296,19 @@ export const channelPlugin: ChannelPluginFactory = {
             );
           }
         }
+        const reconnect = Boolean(control || instances.has(key));
+        if (control) await control.disconnect();
+        else {
+          await disconnectInstance(key);
+        }
+        if (resetsCredentials) {
+          await oauth.revoke(key, context, `mcp:${connectionId}`, connectionId);
+          await store.clearSecrets(context, connectionId);
+        } else await oauth.reset(key);
+        await store.saveConfig(context, connectionId, action.config);
+        const secrets = action.secrets
+          ? await store.mergeSecrets(context, connectionId, action.secrets)
+          : await store.loadSecrets(context, connectionId);
         await store.saveConfig(context, connectionId, action.config);
         let connected = false;
         let serverInfo: McpServerInfo | undefined;

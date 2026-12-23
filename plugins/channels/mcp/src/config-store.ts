@@ -88,6 +88,45 @@ function safeIdHash(connectionId: string): string {
   return createHash('sha256').update(connectionId).digest('hex');
 }
 
+/** Applies a patch to a stored bundle without touching the secret store. */
+export function mergeSecretBundle(
+  current: McpStoredSecrets,
+  patch: McpSecretsPatch,
+): McpStoredSecrets {
+  const next: McpStoredSecrets = {
+    ...current,
+    ...(patch.bearerToken !== undefined
+      ? patch.bearerToken === ''
+        ? { bearerToken: undefined }
+        : { bearerToken: patch.bearerToken }
+      : {}),
+    ...(patch.oauthClientSecret !== undefined
+      ? patch.oauthClientSecret === ''
+        ? { oauthClientSecret: undefined }
+        : { oauthClientSecret: patch.oauthClientSecret }
+      : {}),
+  };
+  if (patch.secretHeaders !== undefined) {
+    const merged = { ...(current.secretHeaders ?? {}) };
+    for (const [key, value] of Object.entries(patch.secretHeaders)) {
+      if (value === '') delete merged[key];
+      else merged[key] = value;
+    }
+    next.secretHeaders = Object.keys(merged).length > 0 ? merged : undefined;
+  }
+  if (patch.secretEnv !== undefined) {
+    const merged = { ...(current.secretEnv ?? {}) };
+    for (const [key, value] of Object.entries(patch.secretEnv)) {
+      if (value === '') delete merged[key];
+      else merged[key] = value;
+    }
+    next.secretEnv = Object.keys(merged).length > 0 ? merged : undefined;
+  }
+  return storedSecretsSchema.parse(
+    Object.fromEntries(Object.entries(next).filter(([, value]) => value !== undefined)),
+  );
+}
+
 export function createMcpConfigStore(dataDirectory: string, namespace = 'mcp') {
   const root = join(dataDirectory, 'channels', namespace);
   const baseSecrets = createRuntimeSecretStore(join(root, 'secrets.json'));
@@ -145,39 +184,7 @@ export function createMcpConfigStore(dataDirectory: string, namespace = 'mcp') {
       connectionId: string,
       patch: McpSecretsPatch,
     ): Promise<McpStoredSecrets> {
-      const current = await this.loadSecrets(context, connectionId);
-      const next: McpStoredSecrets = {
-        ...current,
-        ...(patch.bearerToken !== undefined
-          ? patch.bearerToken === ''
-            ? { bearerToken: undefined }
-            : { bearerToken: patch.bearerToken }
-          : {}),
-        ...(patch.oauthClientSecret !== undefined
-          ? patch.oauthClientSecret === ''
-            ? { oauthClientSecret: undefined }
-            : { oauthClientSecret: patch.oauthClientSecret }
-          : {}),
-      };
-      if (patch.secretHeaders !== undefined) {
-        const merged = { ...(current.secretHeaders ?? {}) };
-        for (const [key, value] of Object.entries(patch.secretHeaders)) {
-          if (value === '') delete merged[key];
-          else merged[key] = value;
-        }
-        next.secretHeaders = Object.keys(merged).length > 0 ? merged : undefined;
-      }
-      if (patch.secretEnv !== undefined) {
-        const merged = { ...(current.secretEnv ?? {}) };
-        for (const [key, value] of Object.entries(patch.secretEnv)) {
-          if (value === '') delete merged[key];
-          else merged[key] = value;
-        }
-        next.secretEnv = Object.keys(merged).length > 0 ? merged : undefined;
-      }
-      const cleaned = storedSecretsSchema.parse(
-        Object.fromEntries(Object.entries(next).filter(([, value]) => value !== undefined)),
-      );
+      const cleaned = mergeSecretBundle(await this.loadSecrets(context, connectionId), patch);
       await scopedSecrets(context, connectionId).write('bundle', JSON.stringify(cleaned));
       return cleaned;
     },
