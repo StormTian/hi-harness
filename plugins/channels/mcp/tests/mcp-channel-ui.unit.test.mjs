@@ -86,6 +86,14 @@ function button(document, text) {
   return found;
 }
 
+function writeCheckbox(document) {
+  const found = document.created.find(
+    (node) => node.tagName === 'INPUT' && node.type === 'checkbox',
+  );
+  if (!found) throw new Error('No write access checkbox');
+  return found;
+}
+
 const URL_LABEL = 'Server URL';
 const HEADERS_LABEL = 'Secret headers (Key=Value per line; KEY= deletes a saved one)';
 const AUTH_LABEL = 'Authentication';
@@ -252,6 +260,88 @@ describe('@hi-harness/channel-mcp settings panel', () => {
       const body = await panel.save();
       assert.deepEqual(body.config.auth.secretHeaderNames, []);
       assert.equal(body.secrets, undefined);
+    } finally {
+      panel.close();
+    }
+  });
+
+  it('keeps the saved write access when an endpoint edit is reverted', async () => {
+    const panel = await openPanel({ ...SAVED, allowWriteTools: true });
+    try {
+      const url = fieldInput(panel.document, URL_LABEL);
+      url.value = 'https://other.example.com/mcp';
+      url.dispatch('input');
+      url.value = SAVED.transport.url;
+      url.dispatch('input');
+
+      const body = await panel.save();
+      assert.equal(body.config.allowWriteTools, true);
+      // The switch shows what the host kept.
+      assert.equal(writeCheckbox(panel.document).checked, true);
+    } finally {
+      panel.close();
+    }
+  });
+
+  it('keeps an explicit write access change after a reverted endpoint edit', async () => {
+    const panel = await openPanel({ ...SAVED, allowWriteTools: true });
+    try {
+      const url = fieldInput(panel.document, URL_LABEL);
+      url.value = 'https://other.example.com/mcp';
+      url.dispatch('input');
+      url.value = SAVED.transport.url;
+      url.dispatch('input');
+      const toggle = writeCheckbox(panel.document);
+      toggle.checked = false;
+      toggle.dispatch('change');
+
+      const body = await panel.save();
+      assert.equal(body.config.allowWriteTools, false);
+    } finally {
+      panel.close();
+    }
+  });
+
+  it('clears the write access when the endpoint really changes', async () => {
+    const panel = await openPanel({ ...SAVED, allowWriteTools: true });
+    try {
+      const url = fieldInput(panel.document, URL_LABEL);
+      url.value = 'https://other.example.com/mcp';
+      url.dispatch('input');
+
+      const body = await panel.save();
+      assert.equal(body.config.allowWriteTools, false);
+    } finally {
+      panel.close();
+    }
+  });
+
+  it('keeps the saved write access when an authentication change is reverted', async () => {
+    const panel = await openPanel({ ...SAVED, allowWriteTools: true });
+    try {
+      const auth = fieldInput(panel.document, AUTH_LABEL);
+      auth.value = 'bearer';
+      auth.dispatch('change');
+      auth.value = 'headers';
+      auth.dispatch('change');
+
+      const body = await panel.save();
+      assert.equal(body.config.allowWriteTools, true);
+    } finally {
+      panel.close();
+    }
+  });
+
+  it('clears the write access when the authentication mode really changes', async () => {
+    const panel = await openPanel({ ...SAVED, allowWriteTools: true });
+    try {
+      const auth = fieldInput(panel.document, AUTH_LABEL);
+      auth.value = 'bearer';
+      auth.dispatch('change');
+
+      const body = await panel.save();
+      assert.equal(body.config.auth.mode, 'bearer');
+      assert.equal(body.config.allowWriteTools, false);
     } finally {
       panel.close();
     }

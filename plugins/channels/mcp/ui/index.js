@@ -232,6 +232,12 @@ export function mount(host, context) {
   // The baseline from the last load or save. It survives edits because only the
   // final target decides whether the host keeps the stored credentials.
   let savedSecretHeaderNames = [];
+  // The switch state the user last chose, or the saved one. A target edit clears
+  // the switch without changing this, so a reverted edit restores it.
+  let writeChoice = false;
+  writeCheck.addEventListener('change', () => {
+    writeChoice = writeCheck.checked;
+  });
   function targetChanged() {
     for (const field of [bearerInput, headersInput, envInput]) {
       field.value = '';
@@ -371,11 +377,18 @@ export function mount(host, context) {
       secrets.secretHeaders = secretHeaders;
     if (type === 'stdio' && Object.keys(secretEnv).length) secrets.secretEnv = secretEnv;
 
+    // A reverted edit must not drop the saved write access, so the last choice
+    // decides while the final target and authentication mode still identify the
+    // saved connection, which is the host's sameMcpTarget rule. A real change
+    // keeps the cleared switch and asks for a new decision.
+    const keepsSavedTarget =
+      transport === previous && auth.mode === (savedConfig.auth?.mode ?? 'none');
+
     return {
       config: {
         transport,
         auth,
-        allowWriteTools: writeCheck.checked,
+        allowWriteTools: keepsSavedTarget ? writeChoice : writeCheck.checked,
         ...(savedConfig.requestTimeoutMs ? { requestTimeoutMs: savedConfig.requestTimeoutMs } : {}),
       },
       ...(Object.keys(secrets).length ? { secrets } : {}),
@@ -410,6 +423,7 @@ export function mount(host, context) {
         data.auth?.secretHeaderNames ?? data.secrets?.secretHeaderNames ?? [];
       if (data.secrets?.hasBearerToken) bearerInput.placeholder = t('savedSecret');
       writeCheck.checked = Boolean(data.allowWriteTools);
+      writeChoice = writeCheck.checked;
       syncVisibility();
       status.textContent = '';
       if (data.connected) {
@@ -448,13 +462,21 @@ export function mount(host, context) {
   saveBtn.onclick = async () => {
     setBusy(true);
     try {
-      const res = await post({ action: 'save_config', ...buildPayload() });
+      const payload = buildPayload();
+      const res = await post({ action: 'save_config', ...payload });
       if (context.signal.aborted) return;
       bearerInput.value = '';
       headersInput.value = '';
       envInput.value = '';
       savedConfig = res;
       savedSecretHeaderNames = res.auth?.secretHeaderNames ?? res.secrets?.secretHeaderNames ?? [];
+      // The saved value is authoritative, so the switch shows what the host kept.
+      writeCheck.checked =
+        typeof res.allowWriteTools === 'boolean'
+          ? res.allowWriteTools
+          : payload.config.allowWriteTools;
+      writeChoice = writeCheck.checked;
+      writeSwitch?.update();
       if (res.connected) {
         const listed = await post({ action: 'list_tools' });
         if (!context.signal.aborted) {
