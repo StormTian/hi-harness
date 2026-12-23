@@ -267,7 +267,7 @@ type SubmittedMessage = {
   clientMessageId: string;
   message: ChatMessage;
   pendingTurn?: boolean;
-  status?: MessageKey | { pluginProgress: MessageKey } | { pluginError: MessageKey };
+  status?: MessageKey | { pluginProgress: MessageKey } | { pluginError: MessageKey } | undefined;
 };
 const active = (
   chat?: ChatSnapshot,
