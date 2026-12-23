@@ -173,13 +173,31 @@ export async function* queryRows(
   }
 }
 
+/** One owner as the record states it: a display label, a stable key, or both. */
+export interface OwnerIdentity {
+  readonly label?: string;
+  readonly key?: string;
+}
+
+/** The label the record shows for one owner entry, if it shows any. */
+function ownerLabel(entry: JsonValue, item: RecordValue): string | undefined {
+  const raw =
+    typeof entry === 'string'
+      ? entry
+      : (item.name ?? item.name_cn ?? item.user_key ?? item.email ?? item.id);
+  if (typeof raw !== 'string' && typeof raw !== 'number') return undefined;
+  const text = String(raw).trim();
+  return text || undefined;
+}
+
 /**
- * Stable owner identities for one raw record. Filtering and snapshot comparison
- * must agree on them: a record that only carries `owner_keys` has to be compared
- * by identity, because its display labels can be absent. A null entry marks an
- * owner that cannot be verified.
+ * Owners of one raw record with their labels and identities paired. Filtering
+ * and snapshot comparison must agree on them: a record that only carries
+ * `owner_keys` has to be compared by identity, because its display labels can
+ * be absent, while an entry without a key can only be compared by its label.
+ * Returns nothing when the record states no owner at all.
  */
-export function ownerKeys(record: RecordValue): (string | null)[] {
+export function ownerIdentities(record: RecordValue): OwnerIdentity[] {
   const raw =
     record.owner_keys ??
     record.owner_key ??
@@ -188,12 +206,29 @@ export function ownerKeys(record: RecordValue): (string | null)[] {
     record.assignees ??
     record.owner ??
     record.assignee;
+  if (raw == null) return [];
   const list = Array.isArray(raw) ? raw : [raw];
   return list.map((entry) => {
     const item = object(entry);
     const key = typeof entry === 'string' ? entry : (item.user_key ?? item.userKey ?? item.id);
-    return key == null ? null : String(key);
+    const label = ownerLabel(entry, item);
+    return {
+      ...(label ? { label } : {}),
+      ...(key == null ? {} : { key: String(key) }),
+    };
   });
+}
+
+/**
+ * Stable owner identities for one raw record. Filtering and snapshot comparison
+ * must agree on them: a record that only carries `owner_keys` has to be compared
+ * by identity, because its display labels can be absent. A null entry marks an
+ * owner that cannot be verified.
+ */
+export function ownerKeys(record: RecordValue): (string | null)[] {
+  const identities = ownerIdentities(record);
+  // A record that states no owner still cannot be verified against a filter.
+  return identities.length ? identities.map((identity) => identity.key ?? null) : [null];
 }
 
 export function matchesOwner(record: RecordValue, userKey: string, filtered: boolean) {

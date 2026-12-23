@@ -2,7 +2,7 @@ import { ChannelError, type Event, type JsonValue } from '@hi-harness/contracts'
 import {
   matchesOwner,
   object,
-  ownerKeys,
+  ownerIdentities,
   planQuery,
   queryRows,
   QueryError,
@@ -133,9 +133,14 @@ export function normalizeWorkItemRecord(
       : undefined);
 
   // Filtering reads the same identities, so a reassignment that only changes
-  // `owner_keys` must still be visible in the snapshot.
+  // `owner_keys` must still be visible in the snapshot. The paired identities
+  // keep the label next to its key, so a renamed display label can be told
+  // apart from an owner the record cannot identify.
+  const identities = ownerIdentities(object(record));
   const stableOwnerKeys = [
-    ...new Set(ownerKeys(object(record)).filter((key): key is string => key !== null)),
+    ...new Set(
+      identities.flatMap((identity) => (identity.key === undefined ? [] : [identity.key])),
+    ),
   ].sort();
 
   const base = {
@@ -147,6 +152,7 @@ export function normalizeWorkItemRecord(
     ...(currentNode ? { currentNode } : {}),
     owners: extractOwners(record),
     ...(stableOwnerKeys.length ? { ownerKeys: stableOwnerKeys } : {}),
+    ...(identities.length ? { ownerIdentities: identities } : {}),
     ...(priority ? { priority } : {}),
     ...(dueDate ? { dueDate } : {}),
     ...(updatedAt ? { updatedAt } : {}),

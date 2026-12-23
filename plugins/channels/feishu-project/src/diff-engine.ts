@@ -1,5 +1,6 @@
 import { createHash } from 'node:crypto';
 import type { Event, JsonValue } from '@hi-harness/contracts';
+import type { OwnerIdentity } from './sync-query.js';
 
 export interface WorkItemSnapshot {
   readonly projectKey: string;
@@ -11,6 +12,12 @@ export interface WorkItemSnapshot {
   readonly owners: readonly string[];
   /** Stable owner identities. Labels stay in `owners` for display. */
   readonly ownerKeys?: readonly string[];
+  /**
+   * The same owners with label and identity paired, so a keyed owner can be
+   * decided by its key alone. An entry without a key is an owner the record
+   * cannot identify, so its label still decides a change.
+   */
+  readonly ownerIdentities?: readonly OwnerIdentity[];
   readonly priority?: string;
   readonly dueDate?: string;
   readonly updatedAt?: string;
@@ -100,16 +107,30 @@ function displayOwners(item: WorkItemSnapshot): string {
 
 /**
  * A reassignment can show up in the identities or only in the labels, because
- * an owner without a stable key is still an owner. Identities only decide when
- * both sides carry them, so a checkpoint written before they existed still
- * compares labels.
+ * an owner without a stable key is still an owner. Once both sides carry the
+ * paired identities, a keyed owner is decided by its key alone, so renaming a
+ * display label is not a reassignment, while an unkeyed owner is still compared
+ * by label. A checkpoint written before the pairing existed falls back to
+ * comparing identities and then labels.
  */
 function ownersChanged(previous: WorkItemSnapshot, current: WorkItemSnapshot): boolean {
+  const previousIdentities = previous.ownerIdentities;
+  const currentIdentities = current.ownerIdentities;
+  if (previousIdentities && currentIdentities)
+    return !sameOwnerIdentities(previousIdentities, currentIdentities);
   const previousKeys = previous.ownerKeys ?? [];
   const currentKeys = current.ownerKeys ?? [];
   if (previousKeys.length && currentKeys.length && !sameOwners(previousKeys, currentKeys))
     return true;
   return !sameOwners(previous.owners, current.owners);
+}
+
+function sameOwnerIdentities(a: readonly OwnerIdentity[], b: readonly OwnerIdentity[]): boolean {
+  const keyed = (list: readonly OwnerIdentity[]) =>
+    list.flatMap((owner) => (owner.key === undefined ? [] : [owner.key])).sort();
+  const unkeyed = (list: readonly OwnerIdentity[]) =>
+    list.flatMap((owner) => (owner.key === undefined ? [owner.label ?? ''] : [])).sort();
+  return sameOwners(keyed(a), keyed(b)) && sameOwners(unkeyed(a), unkeyed(b));
 }
 
 function detectChanges(

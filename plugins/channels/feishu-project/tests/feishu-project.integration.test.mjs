@@ -859,6 +859,77 @@ it('reports an owner reassignment that only changes stable owner keys', () => {
   assert.equal(reordered.events.length, 0);
 });
 
+it('decides a keyed owner by its key and an unkeyed owner by its label', () => {
+  const item = (owners) =>
+    normalizeWorkItemRecord({ project_key: 'p1', work_item_id: 'w1', name: 'Issue', owners }, 'p1');
+  const baseline = diffSpaceSnapshots({
+    checkpoint: emptyCheckpoint(),
+    projectKey: 'p1',
+    items: [item([{ name: 'Bob', user_key: 'uk-bob' }])],
+  });
+  assert.equal(baseline.events.length, 0);
+
+  // The identity decides a keyed owner, so renaming its display label is not a
+  // reassignment. The snapshot still changed, so it is reported as an update.
+  const renamed = diffSpaceSnapshots({
+    checkpoint: baseline.nextCheckpoint,
+    projectKey: 'p1',
+    items: [item([{ name: 'Robert', user_key: 'uk-bob' }])],
+  });
+  assert.equal(renamed.events.length, 1);
+  assert.deepEqual(renamed.events[0].body.changes, ['updated']);
+
+  // An owner the record cannot identify is still an owner, so adding one is a
+  // reassignment even though every known identity stayed the same.
+  const unkeyed = diffSpaceSnapshots({
+    checkpoint: renamed.nextCheckpoint,
+    projectKey: 'p1',
+    items: [item([{ name: 'Robert', user_key: 'uk-bob' }, { name: 'Alice' }])],
+  });
+  assert.equal(unkeyed.events.length, 1);
+  assert.deepEqual(unkeyed.events[0].body.changes, ['owner_changed']);
+
+  // A different identity is a reassignment even when the label stays the same.
+  const replaced = diffSpaceSnapshots({
+    checkpoint: unkeyed.nextCheckpoint,
+    projectKey: 'p1',
+    items: [item([{ name: 'Robert', user_key: 'uk-rob' }, { name: 'Alice' }])],
+  });
+  assert.equal(replaced.events.length, 1);
+  assert.deepEqual(replaced.events[0].body.changes, ['owner_changed']);
+});
+
+it('still compares a checkpoint written before owner identities were paired', () => {
+  const item = (owners) =>
+    normalizeWorkItemRecord({ project_key: 'p1', work_item_id: 'w1', name: 'Issue', owners }, 'p1');
+  const stored = item([{ name: 'Bob', user_key: 'uk-bob' }]);
+  // An earlier version stored labels and keys without pairing them.
+  const legacy = { ...stored, ownerIdentities: undefined };
+  const checkpoint = {
+    version: 1,
+    initializedSpaces: { p1: true },
+    snapshots: { 'p1:w1': legacy },
+    generations: {},
+  };
+
+  assert.equal(
+    diffSpaceSnapshots({
+      checkpoint,
+      projectKey: 'p1',
+      items: [item([{ name: 'Bob', user_key: 'uk-bob' }])],
+    }).events.length,
+    0,
+  );
+  assert.deepEqual(
+    diffSpaceSnapshots({
+      checkpoint,
+      projectKey: 'p1',
+      items: [item([{ name: 'Bob', user_key: 'uk-rob' }])],
+    }).events[0].body.changes,
+    ['owner_changed'],
+  );
+});
+
 it('gives a repeated unversioned transition a new occurrence ID that survives a replay', () => {
   const item = (status) =>
     normalizeWorkItemRecord({ project_key: 'p1', work_item_id: 'w1', name: 'Issue', status }, 'p1');
