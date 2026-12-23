@@ -282,10 +282,24 @@ export const channelPlugin: ChannelPluginFactory = {
           await oauth.revoke(key, context, `mcp:${connectionId}`, connectionId);
           await store.clearSecrets(context, connectionId);
         } else await oauth.reset(key);
-        await store.saveConfig(context, connectionId, action.config);
         const secrets = action.secrets
           ? await store.mergeSecrets(context, connectionId, action.secrets)
           : await store.loadSecrets(context, connectionId);
+        // A required header without a stored value would fail every later request,
+        // so reject the edit instead of saving a connection that cannot reconnect.
+        if (action.config.auth.mode === 'headers') {
+          const missing = action.config.auth.secretHeaderNames.filter(
+            (name) => !secrets.secretHeaders?.[name],
+          );
+          if (missing.length > 0) {
+            throw new ChannelError(
+              'invalid_input',
+              undefined,
+              `Missing secret header values: ${missing.join(', ')}`,
+            );
+          }
+        }
+        await store.saveConfig(context, connectionId, action.config);
         let connected = false;
         let serverInfo: McpServerInfo | undefined;
         let connectError: string | undefined;

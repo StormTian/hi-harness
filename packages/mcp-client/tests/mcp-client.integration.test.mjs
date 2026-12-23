@@ -9,6 +9,7 @@ import {
   createMcpOAuthProvider,
   createMcpToolCatalog,
   discoverMcpOAuthEndpoints,
+  mapHttpStatusToChannelError,
   sanitizeToolMessage,
 } from '../dist/index.js';
 
@@ -370,6 +371,7 @@ describe('@hi-harness/mcp-client', () => {
         res.writeHead(200, { 'content-type': 'application/json' });
         res.end(
           JSON.stringify({
+            issuer: srv.url,
             authorization_endpoint: `${srv.url}/oauth/authorize`,
             token_endpoint: `${srv.url}/oauth/token`,
           }),
@@ -521,4 +523,221 @@ it('rechecks tool access when the server invalidates a pending listing', async (
   );
   assert.deepEqual(await catalog.discover({ kind: 'tools' }), { items: [] });
   await assert.rejects(catalog.execute('get_item', {}), { code: 'insufficient_scope' });
+});
+
+it('reports unknown_outcome for a dispatched write that fails with HTTP 500 and never resends it', async () => {
+  assert.equal(mapHttpStatusToChannelError(500, true).code, 'unknown_outcome');
+  assert.equal(mapHttpStatusToChannelError(503, true).code, 'unknown_outcome');
+  assert.equal(mapHttpStatusToChannelError(500, false).code, 'unavailable');
+  assert.equal(mapHttpStatusToChannelError(429, true).code, 'unavailable');
+
+  const sent = [];
+  const client = createMcpClient({
+    transport: { type: 'streamable-http', url: 'https://example.invalid/mcp' },
+    async fetch(_url, options) {
+      const msg = JSON.parse(options.body);
+      if (msg.method === 'initialize') {
+        return Response.json({
+          jsonrpc: '2.0',
+          id: msg.id,
+          result: { protocolVersion: '2025-03-26' },
+        });
+      }
+      if (msg.method === 'notifications/initialized') return new Response(null, { status: 202 });
+      if (msg.method === 'tools/list') {
+        return Response.json({
+          jsonrpc: '2.0',
+          id: msg.id,
+          result: {
+            tools: [
+              {
+                name: 'update_work_item',
+                description: 'Update a work item.',
+                inputSchema: { type: 'object', properties: {} },
+              },
+              {
+                name: 'get_work_item',
+                description: 'Read a work item.',
+                inputSchema: { type: 'object', properties: {} },
+                annotations: { readOnlyHint: true },
+              },
+            ],
+          },
+        });
+      }
+      if (msg.method === 'tools/call') {
+        // The server commits the mutation and then fails while building the response.
+        sent.push(msg.params.name);
+        return new Response(null, { status: 500 });
+      }
+      return new Response(null, { status: 400 });
+    },
+  });
+  const catalog = createMcpToolCatalog(client);
+
+  try {
+    await client.connect();
+    await assert.rejects(
+      () => catalog.execute('update_work_item', { workItemId: 'wi-1' }),
+      (error) => error instanceof ChannelError && error.code === 'unknown_outcome',
+    );
+    assert.deepEqual(sent, ['update_work_item']);
+
+    // A read keeps the retryable mapping.
+    await assert.rejects(
+      () => catalog.execute('get_work_item', { id: 'wi-1' }),
+      (error) => error instanceof ChannelError && error.code === 'unavailable',
+    );
+    assert.deepEqual(sent, ['update_work_item', 'get_work_item']);
+  } finally {
+    await client.close();
+  }
+});
+
+it('keeps path-scoped OAuth issuers and refuses metadata that declares another issuer', async () => {
+  const metadata = {
+    '/.well-known/oauth-authorization-server/tenant-a': {
+      issuer: 'https://as.example.com/tenant-a',
+      authorization_endpoint: 'https://as.example.com/tenant-a/authorize',
+      token_endpoint: 'https://as.example.com/tenant-a/token',
+    },
+    '/.well-known/oauth-authorization-server/tenant-b': {
+      issuer: 'https://as.example.com/tenant-b',
+      authorization_endpoint: 'https://as.example.com/tenant-b/authorize',
+      token_endpoint: 'https://as.example.com/tenant-b/token',
+    },
+  };
+  const requested = [];
+  const fetchImpl = async (url) => {
+    const path = new URL(url).pathname;
+    requested.push(path);
+    if (path === '/.well-known/oauth-protected-resource') {
+      return Response.json({
+        authorization_servers: [
+          'https://as.example.com/tenant-a',
+          'https://as.example.com/tenant-b',
+        ],
+      });
+    }
+    const document = metadata[path];
+    return document ? Response.json(document) : new Response(null, { status: 404 });
+  };
+
+  const endpoints = await discoverMcpOAuthEndpoints(
+    'https://mcp.example.com/mcp',
+    AbortSignal.timeout(5_000),
+    fetchImpl,
+  );
+  assert.equal(endpoints.authorizeUrl, 'https://as.example.com/tenant-a/authorize');
+  assert.equal(endpoints.tokenUrl, 'https://as.example.com/tenant-a/token');
+  assert.deepEqual(requested, [
+    '/.well-known/oauth-protected-resource',
+    '/.well-known/oauth-authorization-server/tenant-a',
+  ]);
+
+  // An origin-only issuer keeps the plain well-known path.
+  const originRequested = [];
+  const originIssuer = async (url) => {
+    const path = new URL(url).pathname;
+    originRequested.push(path);
+    if (path === '/.well-known/oauth-protected-resource') {
+      return Response.json({ authorization_servers: ['https://as.example.com'] });
+    }
+    if (path === '/.well-known/oauth-authorization-server') {
+      return Response.json({
+        issuer: 'https://as.example.com',
+        authorization_endpoint: 'https://as.example.com/authorize',
+        token_endpoint: 'https://as.example.com/token',
+      });
+    }
+    return new Response(null, { status: 404 });
+  };
+  const originEndpoints = await discoverMcpOAuthEndpoints(
+    'https://mcp.example.com/mcp',
+    AbortSignal.timeout(5_000),
+    originIssuer,
+  );
+  assert.equal(originEndpoints.authorizeUrl, 'https://as.example.com/authorize');
+  assert.deepEqual(originRequested, [
+    '/.well-known/oauth-protected-resource',
+    '/.well-known/oauth-authorization-server',
+  ]);
+
+  // The second issuer on the same host is reached through its own path.
+  const tenantB = async (url) => {
+    const path = new URL(url).pathname;
+    if (path === '/.well-known/oauth-protected-resource') {
+      return Response.json({ authorization_servers: ['https://as.example.com/tenant-b'] });
+    }
+    const document = metadata[path];
+    return document ? Response.json(document) : new Response(null, { status: 404 });
+  };
+  const second = await discoverMcpOAuthEndpoints(
+    'https://mcp.example.com/mcp',
+    AbortSignal.timeout(5_000),
+    tenantB,
+  );
+  assert.equal(second.authorizeUrl, 'https://as.example.com/tenant-b/authorize');
+
+  // A terminating slash on the issuer still addresses the tenant path.
+  const trailing = async (url) => {
+    const path = new URL(url).pathname;
+    if (path === '/.well-known/oauth-protected-resource') {
+      return Response.json({ authorization_servers: ['https://as.example.com/tenant-a/'] });
+    }
+    const document = metadata[path];
+    return document ? Response.json(document) : new Response(null, { status: 404 });
+  };
+  const trailingEndpoints = await discoverMcpOAuthEndpoints(
+    'https://mcp.example.com/mcp',
+    AbortSignal.timeout(5_000),
+    trailing,
+  );
+  assert.equal(trailingEndpoints.authorizeUrl, 'https://as.example.com/tenant-a/authorize');
+
+  // Tenant metadata served under the requested path must still declare that issuer.
+  const mismatched = async (url) => {
+    const path = new URL(url).pathname;
+    if (path === '/.well-known/oauth-protected-resource') {
+      return Response.json({ authorization_servers: ['https://as.example.com/tenant-a'] });
+    }
+    if (path === '/.well-known/oauth-authorization-server/tenant-a') {
+      return Response.json(metadata['/.well-known/oauth-authorization-server/tenant-b']);
+    }
+    return new Response(null, { status: 404 });
+  };
+  await assert.rejects(
+    () =>
+      discoverMcpOAuthEndpoints(
+        'https://mcp.example.com/mcp',
+        AbortSignal.timeout(5_000),
+        mismatched,
+      ),
+    (error) => error instanceof ChannelError && error.code === 'unavailable',
+  );
+
+  // An origin-level document is not a substitute for a path-scoped issuer.
+  const originOnly = async (url) => {
+    const path = new URL(url).pathname;
+    if (path === '/.well-known/oauth-protected-resource') {
+      return Response.json({ authorization_servers: ['https://as.example.com/tenant-a'] });
+    }
+    if (path === '/.well-known/oauth-authorization-server') {
+      return Response.json({
+        issuer: 'https://as.example.com',
+        authorization_endpoint: 'https://as.example.com/authorize',
+        token_endpoint: 'https://as.example.com/token',
+      });
+    }
+    return new Response(null, { status: 404 });
+  };
+  await assert.rejects(
+    () =>
+      discoverMcpOAuthEndpoints(
+        'https://mcp.example.com/mcp',
+        AbortSignal.timeout(5_000),
+        originOnly,
+      ),
+    (error) => error instanceof ChannelError && error.code === 'unavailable',
+  );
 });

@@ -13,6 +13,7 @@ const protectedResourceSchema = z.object({
 });
 
 const authServerMetadataSchema = z.object({
+  issuer: z.string().url(),
   authorization_endpoint: z.string().url(),
   token_endpoint: z.string().url(),
   registration_endpoint: z.string().url().optional(),
@@ -37,6 +38,34 @@ function validateOAuthUrl(raw: string): string {
   return parsed.toString();
 }
 
+function trimTrailingSlash(path: string): string {
+  return path.length > 1 && path.endsWith('/') ? path.slice(0, -1) : path;
+}
+
+/**
+ * RFC 8414 §3.1: the well-known segment goes between the host and the issuer path,
+ * and any terminating slash is removed first. A path-scoped issuer therefore keeps
+ * its tenant segment instead of collapsing to the origin.
+ */
+function authorizationServerMetadataUrl(issuer: string): string {
+  const parsed = new URL(issuer);
+  if (parsed.search || parsed.hash) throw new ChannelError('unavailable');
+  const path = parsed.pathname === '/' ? '' : trimTrailingSlash(parsed.pathname);
+  return `${parsed.origin}/.well-known/oauth-authorization-server${path}`;
+}
+
+/** RFC 8414 §3.3: metadata may only be used when it declares the requested issuer. */
+function matchesRequestedIssuer(requested: string, returned: string): boolean {
+  const expected = new URL(requested);
+  const actual = new URL(returned);
+  return (
+    expected.origin === actual.origin &&
+    trimTrailingSlash(expected.pathname) === trimTrailingSlash(actual.pathname) &&
+    !actual.search &&
+    !actual.hash
+  );
+}
+
 /**
  * Discovers MCP OAuth 2.1 endpoints via RFC 9728 (protected resource metadata)
  * and RFC 8414 (authorization server metadata), falling back to origin well-known metadata.
@@ -47,7 +76,7 @@ export async function discoverMcpOAuthEndpoints(
   fetchImpl: typeof globalThis.fetch = globalThis.fetch,
 ): Promise<McpOAuthEndpoints> {
   const origin = new URL(serverUrl).origin;
-  let authServerOrigin = origin;
+  let authServerIssuer = origin;
 
   try {
     const resourceRes = await fetchImpl(`${origin}/.well-known/oauth-protected-resource`, {
@@ -58,7 +87,8 @@ export async function discoverMcpOAuthEndpoints(
     if (resourceRes.ok) {
       const parsed = protectedResourceSchema.safeParse(await resourceRes.json());
       if (parsed.success) {
-        authServerOrigin = new URL(validateOAuthUrl(parsed.data.authorization_servers[0]!)).origin;
+        // Keep the issuer path: a path-scoped issuer addresses its own metadata.
+        authServerIssuer = validateOAuthUrl(parsed.data.authorization_servers[0]!);
       }
     }
   } catch {
@@ -67,7 +97,7 @@ export async function discoverMcpOAuthEndpoints(
 
   let metadataRes: Response;
   try {
-    metadataRes = await fetchImpl(`${authServerOrigin}/.well-known/oauth-authorization-server`, {
+    metadataRes = await fetchImpl(authorizationServerMetadataUrl(authServerIssuer), {
       method: 'GET',
       headers: { Accept: 'application/json' },
       signal,
@@ -78,6 +108,9 @@ export async function discoverMcpOAuthEndpoints(
   if (!metadataRes.ok) throw new ChannelError('unavailable');
   const parsed = authServerMetadataSchema.safeParse(await metadataRes.json());
   if (!parsed.success) throw new ChannelError('unavailable');
+  if (!matchesRequestedIssuer(authServerIssuer, parsed.data.issuer)) {
+    throw new ChannelError('unavailable');
+  }
 
   return {
     authorizeUrl: validateOAuthUrl(parsed.data.authorization_endpoint),

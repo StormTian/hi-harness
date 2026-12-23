@@ -16,8 +16,8 @@ const messages = {
   authOauth: ['OAuth 2.1 (PKCE)', 'OAuth 2.1 (PKCE)'],
   bearerToken: ['Bearer Token（留空保持已保存值）', 'Bearer token (leave blank to keep saved)'],
   secretHeaders: [
-    '密钥请求头（每行 Key=Value，留空行跳过）',
-    'Secret headers (Key=Value per line)',
+    '密钥请求头（每行 Key=Value；填 KEY= 删除已保存项）',
+    'Secret headers (Key=Value per line; KEY= deletes a saved one)',
   ],
   secretEnv: [
     '环境变量密钥（每行 KEY=VALUE，留空保持已保存值）',
@@ -330,7 +330,13 @@ export function mount(host, context) {
       transport = previous;
     const secretHeaders = parseKeyValueLines(headersInput.value);
     const secretEnv = parseKeyValueLines(envInput.value);
-    const headerNames = [...new Set([...savedSecretHeaderNames, ...Object.keys(secretHeaders)])];
+    // An empty value deletes a saved header, so it must leave the required list too.
+    const deletedHeaders = new Set(
+      Object.keys(secretHeaders).filter((name) => secretHeaders[name] === ''),
+    );
+    const headerNames = [
+      ...new Set([...savedSecretHeaderNames, ...Object.keys(secretHeaders)]),
+    ].filter((name) => !deletedHeaders.has(name));
 
     let auth = { mode: 'none' };
     if (type !== 'stdio') {

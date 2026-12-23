@@ -12,4 +12,4 @@ Generic Model Context Protocol (MCP) connector for hi harness.
 
 ## Connection lifecycle
 
-A new named connection starts disconnected. Saving an endpoint connects through the host. For OAuth, save first and select **Connect** to authorize. Test requests can reuse saved credentials only for the same transport and authentication configuration. Clearing credentials stops the session, including any Stdio process, and removes its local OAuth grant.
+A new named connection starts disconnected. Saving an endpoint connects through the host. For OAuth, save first and select **Connect** to authorize. Test requests can reuse saved credentials only for the same transport and authentication configuration. Editing secret headers on the same endpoint keeps the values that were not touched; enter `NAME=` to delete one. Changing the endpoint or the authentication mode still resets the stored credentials. Clearing credentials stops the session, including any Stdio process, and removes its local OAuth grant.

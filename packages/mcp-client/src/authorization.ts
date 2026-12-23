@@ -18,12 +18,20 @@ interface Target {
 
 /** Only settings unrelated to authentication or routing can reuse the saved credentials. */
 export function sameMcpTarget(saved: Target | null, next: Target): boolean {
-  return (
-    !!saved &&
-    saved.userKey === next.userKey &&
-    isDeepStrictEqual(saved.transport, next.transport) &&
-    isDeepStrictEqual(saved.auth, next.auth)
-  );
+  if (!saved || saved.userKey !== next.userKey) return false;
+  if (!isDeepStrictEqual(saved.transport, next.transport)) return false;
+  return sameAuthIdentity(saved.auth, next.auth);
+}
+
+/**
+ * Header names select which stored secrets are sent; they do not identify the
+ * server. Adding or removing one is a per-name patch, so it must not discard the
+ * credentials that were not touched.
+ */
+function sameAuthIdentity(saved: McpAuthConfig, next: McpAuthConfig): boolean {
+  if (saved.mode !== next.mode) return false;
+  if (saved.mode === 'headers' && next.mode === 'headers') return true;
+  return isDeepStrictEqual(saved, next);
 }
 
 export function createMcpAuthorizationStore(secrets: SecretStore) {

@@ -34,7 +34,10 @@ export function mapHttpStatusToChannelError(
   if (status === 403) return new ChannelError('insufficient_scope');
   if (status === 404) return new ChannelError('not_found');
   if (status === 400 || status === 422) return new ChannelError('invalid_input');
-  if (writeOperation && (status === 408 || status === 502 || status === 503 || status === 504)) {
+  // A dispatched write can already have committed on the server, and a server-side
+  // failure while building the response hides that outcome. Report it for
+  // reconciliation instead of letting the caller retry blindly.
+  if (writeOperation && (status === 408 || status >= 500)) {
     return new ChannelError('unknown_outcome');
   }
   return new ChannelError('unavailable');

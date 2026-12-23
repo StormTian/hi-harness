@@ -283,4 +283,87 @@ describe('@hi-harness/channel-mcp', () => {
       await rm(dir, { recursive: true, force: true });
     }
   });
+
+  it('keeps unrelated credentials when editing secret headers on the same target', async () => {
+    const dir = await mkdtemp(join(tmpdir(), 'hh-mcp-headers-'));
+    const deployment = await channelPlugin.configure(undefined, {
+      baseDirectory: dir,
+      dataDirectory: dir,
+      request: context,
+    });
+    const registration = deployment.bind(context, manifest.id, 'conn-headers');
+    const manage = (body) => registration.managementHttp.handle({ context, query: {}, body });
+    const transport = { type: 'streamable-http', url: 'https://mcp.example.com/mcp' };
+
+    try {
+      const first = await manage({
+        action: 'save_config',
+        config: {
+          transport,
+          auth: { mode: 'headers', secretHeaderNames: ['X-Token', 'X-Org'] },
+          allowWriteTools: false,
+        },
+        secrets: { secretHeaders: { 'X-Token': 'token-1', 'X-Org': 'org-1' } },
+      });
+      assert.equal(first.status, 200);
+      assert.deepEqual(first.body.secrets.secretHeaderNames, ['X-Org', 'X-Token']);
+
+      // Adding a header on the same endpoint must not discard the stored ones.
+      const added = await manage({
+        action: 'save_config',
+        config: {
+          transport,
+          auth: { mode: 'headers', secretHeaderNames: ['X-Token', 'X-Org', 'X-Extra'] },
+          allowWriteTools: false,
+        },
+        secrets: { secretHeaders: { 'X-Extra': 'extra-1' } },
+      });
+      assert.deepEqual(added.body.secrets.secretHeaderNames, ['X-Extra', 'X-Org', 'X-Token']);
+
+      // An empty value deletes that header and drops it from the required list.
+      const removed = await manage({
+        action: 'save_config',
+        config: {
+          transport,
+          auth: { mode: 'headers', secretHeaderNames: ['X-Token', 'X-Extra'] },
+          allowWriteTools: false,
+        },
+        secrets: { secretHeaders: { 'X-Org': '' } },
+      });
+      assert.deepEqual(removed.body.secrets.secretHeaderNames, ['X-Extra', 'X-Token']);
+      assert.deepEqual(removed.body.auth.secretHeaderNames, ['X-Token', 'X-Extra']);
+
+      // A required header without a stored value is rejected instead of saved.
+      await assert.rejects(
+        () =>
+          manage({
+            action: 'save_config',
+            config: {
+              transport,
+              auth: { mode: 'headers', secretHeaderNames: ['X-Token', 'X-Missing'] },
+              allowWriteTools: false,
+            },
+          }),
+        (error) => error instanceof ChannelError && error.code === 'invalid_input',
+      );
+      const unchanged = await manage({ action: 'get_config' });
+      assert.deepEqual(unchanged.body.auth.secretHeaderNames, ['X-Token', 'X-Extra']);
+      assert.deepEqual(unchanged.body.secrets.secretHeaderNames, ['X-Extra', 'X-Token']);
+
+      // Changing the endpoint still resets the stored credentials.
+      const moved = await manage({
+        action: 'save_config',
+        config: {
+          transport: { type: 'streamable-http', url: 'https://other.example.com/mcp' },
+          auth: { mode: 'headers', secretHeaderNames: ['X-Token'] },
+          allowWriteTools: false,
+        },
+        secrets: { secretHeaders: { 'X-Token': 'token-2' } },
+      });
+      assert.deepEqual(moved.body.secrets.secretHeaderNames, ['X-Token']);
+    } finally {
+      await deployment.close();
+      await rm(dir, { recursive: true, force: true });
+    }
+  });
 });
