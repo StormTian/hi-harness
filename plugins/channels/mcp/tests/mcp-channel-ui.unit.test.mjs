@@ -274,6 +274,8 @@ describe('@hi-harness/channel-mcp settings panel', () => {
       url.value = SAVED.transport.url;
       url.dispatch('input');
 
+      // The switch already shows what Save will submit.
+      assert.equal(writeCheckbox(panel.document).checked, true);
       const body = await panel.save();
       assert.equal(body.config.allowWriteTools, true);
       // The switch shows what the host kept.
@@ -295,8 +297,29 @@ describe('@hi-harness/channel-mcp settings panel', () => {
       toggle.checked = false;
       toggle.dispatch('change');
 
+      assert.equal(toggle.checked, false);
       const body = await panel.save();
       assert.equal(body.config.allowWriteTools, false);
+    } finally {
+      panel.close();
+    }
+  });
+
+  it('shows an explicit choice made during a real change once the edit is reverted', async () => {
+    const panel = await openPanel({ ...SAVED, allowWriteTools: false });
+    try {
+      const url = fieldInput(panel.document, URL_LABEL);
+      url.value = 'https://other.example.com/mcp';
+      url.dispatch('input');
+      const toggle = writeCheckbox(panel.document);
+      toggle.checked = true;
+      toggle.dispatch('change');
+      url.value = SAVED.transport.url;
+      url.dispatch('input');
+
+      assert.equal(toggle.checked, true);
+      const body = await panel.save();
+      assert.equal(body.config.allowWriteTools, true);
     } finally {
       panel.close();
     }
@@ -309,6 +332,7 @@ describe('@hi-harness/channel-mcp settings panel', () => {
       url.value = 'https://other.example.com/mcp';
       url.dispatch('input');
 
+      assert.equal(writeCheckbox(panel.document).checked, false);
       const body = await panel.save();
       assert.equal(body.config.allowWriteTools, false);
     } finally {
@@ -325,6 +349,7 @@ describe('@hi-harness/channel-mcp settings panel', () => {
       auth.value = 'headers';
       auth.dispatch('change');
 
+      assert.equal(writeCheckbox(panel.document).checked, true);
       const body = await panel.save();
       assert.equal(body.config.allowWriteTools, true);
     } finally {
@@ -339,6 +364,7 @@ describe('@hi-harness/channel-mcp settings panel', () => {
       auth.value = 'bearer';
       auth.dispatch('change');
 
+      assert.equal(writeCheckbox(panel.document).checked, false);
       const body = await panel.save();
       assert.equal(body.config.auth.mode, 'bearer');
       assert.equal(body.config.allowWriteTools, false);

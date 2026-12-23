@@ -238,13 +238,67 @@ export function mount(host, context) {
   writeCheck.addEventListener('change', () => {
     writeChoice = writeCheck.checked;
   });
+
+  function currentTransport() {
+    const type = transportSelect.value;
+    if (type !== 'stdio')
+      return {
+        type,
+        url: urlInput.value.trim(),
+      };
+    return {
+      type: 'stdio',
+      command: cmdInput.value.trim(),
+      args: argsInput.value
+        .split(/\r?\n/)
+        .map((line) => line.trim())
+        .filter(Boolean),
+      ...(cwdInput.value.trim() ? { cwd: cwdInput.value.trim() } : {}),
+    };
+  }
+
+  function currentAuthMode() {
+    return transportSelect.value === 'stdio' ? 'none' : authSelect.value;
+  }
+
+  /** Whether the fields still describe the saved routing. */
+  function sameSavedTransport() {
+    const previous = savedConfig.transport;
+    if (!previous) return false;
+    const transport = currentTransport();
+    return transport.type === 'stdio'
+      ? previous.type === 'stdio' &&
+          previous.command === transport.command &&
+          JSON.stringify(previous.args ?? []) === JSON.stringify(transport.args) &&
+          previous.cwd === transport.cwd
+      : previous.url === transport.url && previous.type === transport.type;
+  }
+
+  /**
+   * The host keeps the stored credentials while the final target and
+   * authentication mode still identify the saved connection, which is its
+   * sameMcpTarget rule.
+   */
+  function identifiesSavedConnection() {
+    return sameSavedTransport() && currentAuthMode() === (savedConfig.auth?.mode ?? 'none');
+  }
+
+  /**
+   * The switch shows what Save submits: the remembered choice while the fields
+   * still identify the saved connection, and a cleared switch for a real change
+   * that asks for a new decision.
+   */
+  function syncWriteAccess() {
+    writeCheck.checked = identifiesSavedConnection() ? writeChoice : false;
+    writeSwitch?.update();
+  }
+
   function targetChanged() {
     for (const field of [bearerInput, headersInput, envInput]) {
       field.value = '';
       field.placeholder = '';
     }
-    writeCheck.checked = false;
-    writeSwitch?.update();
+    syncWriteAccess();
     if (savedConfig.configured) status.textContent = t('newTarget');
     syncVisibility();
   }
@@ -308,38 +362,15 @@ export function mount(host, context) {
 
   function buildPayload() {
     const type = transportSelect.value;
-    let transport =
-      type === 'stdio'
-        ? {
-            type: 'stdio',
-            command: cmdInput.value.trim(),
-            args: argsInput.value
-              .split(/\r?\n/)
-              .map((line) => line.trim())
-              .filter(Boolean),
-            ...(cwdInput.value.trim() ? { cwd: cwdInput.value.trim() } : {}),
-          }
-        : {
-            type,
-            url: urlInput.value.trim(),
-          };
-
     const previous = savedConfig.transport;
-    if (
-      previous &&
-      (transport.type === 'stdio'
-        ? previous.type === 'stdio' &&
-          previous.command === transport.command &&
-          JSON.stringify(previous.args ?? []) === JSON.stringify(transport.args) &&
-          previous.cwd === transport.cwd
-        : previous.url === transport.url && previous.type === transport.type)
-    )
-      transport = previous;
+    // Sending the saved object keeps the host's deep target comparison satisfied.
+    const sameTransport = sameSavedTransport();
+    const transport = sameTransport ? previous : currentTransport();
     // The host keeps the stored credentials while the final target and
     // authentication mode still identify the saved connection, so an edit that
     // was reverted keeps the saved names as the baseline of the required list.
     // Only a save that still uses header authentication sends that list.
-    const keepsSavedHeaderNames = transport === previous && savedConfig.auth?.mode === 'headers';
+    const keepsSavedHeaderNames = sameTransport && savedConfig.auth?.mode === 'headers';
     const secretHeaders = parseKeyValueLines(headersInput.value);
     const secretEnv = parseKeyValueLines(envInput.value);
     // An empty value deletes a saved header, so it must leave the required list too.
@@ -360,7 +391,7 @@ export function mount(host, context) {
         auth = { mode: 'headers', secretHeaderNames: headerNames };
       } else if (authSelect.value === 'oauth') {
         auth = {
-          ...(transport === previous && savedConfig.auth?.mode === 'oauth'
+          ...(sameTransport && savedConfig.auth?.mode === 'oauth'
             ? { scopes: savedConfig.auth.scopes, resource: savedConfig.auth.resource }
             : {}),
           mode: 'oauth',
@@ -377,18 +408,15 @@ export function mount(host, context) {
       secrets.secretHeaders = secretHeaders;
     if (type === 'stdio' && Object.keys(secretEnv).length) secrets.secretEnv = secretEnv;
 
-    // A reverted edit must not drop the saved write access, so the last choice
-    // decides while the final target and authentication mode still identify the
-    // saved connection, which is the host's sameMcpTarget rule. A real change
-    // keeps the cleared switch and asks for a new decision.
-    const keepsSavedTarget =
-      transport === previous && auth.mode === (savedConfig.auth?.mode ?? 'none');
-
+    // Save submits the switch the user sees. syncWriteAccess keeps that switch
+    // on the last choice while the final target and authentication mode still
+    // identify the saved connection, which is the host's sameMcpTarget rule,
+    // and clears it for a real change that asks for a new decision.
     return {
       config: {
         transport,
         auth,
-        allowWriteTools: keepsSavedTarget ? writeChoice : writeCheck.checked,
+        allowWriteTools: writeCheck.checked,
         ...(savedConfig.requestTimeoutMs ? { requestTimeoutMs: savedConfig.requestTimeoutMs } : {}),
       },
       ...(Object.keys(secrets).length ? { secrets } : {}),
