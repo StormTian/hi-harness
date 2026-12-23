@@ -2,6 +2,7 @@ import { ChannelError, type Event, type JsonValue } from '@hi-harness/contracts'
 import {
   matchesOwner,
   object,
+  ownerKeys,
   planQuery,
   queryRows,
   QueryError,
@@ -131,6 +132,12 @@ export function normalizeWorkItemRecord(
       ? `https://project.feishu.cn/${encodeURIComponent(projectKey)}/${encodeURIComponent(workItemType)}/detail/${encodeURIComponent(workItemId)}`
       : undefined);
 
+  // Filtering reads the same identities, so a reassignment that only changes
+  // `owner_keys` must still be visible in the snapshot.
+  const stableOwnerKeys = [
+    ...new Set(ownerKeys(object(record)).filter((key): key is string => key !== null)),
+  ].sort();
+
   const base = {
     projectKey,
     workItemId,
@@ -139,6 +146,7 @@ export function normalizeWorkItemRecord(
     ...(status ? { status } : {}),
     ...(currentNode ? { currentNode } : {}),
     owners: extractOwners(record),
+    ...(stableOwnerKeys.length ? { ownerKeys: stableOwnerKeys } : {}),
     ...(priority ? { priority } : {}),
     ...(dueDate ? { dueDate } : {}),
     ...(updatedAt ? { updatedAt } : {}),

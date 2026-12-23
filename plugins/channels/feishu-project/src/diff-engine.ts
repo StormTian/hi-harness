@@ -9,6 +9,8 @@ export interface WorkItemSnapshot {
   readonly status?: string;
   readonly currentNode?: string;
   readonly owners: readonly string[];
+  /** Stable owner identities. Labels stay in `owners` for display. */
+  readonly ownerKeys?: readonly string[];
   readonly priority?: string;
   readonly dueDate?: string;
   readonly updatedAt?: string;
@@ -22,6 +24,12 @@ export interface FeishuProjectCheckpoint {
   readonly filters?: Record<string, string>;
   readonly initializedSpaces: Record<string, boolean>;
   readonly snapshots: Record<string, WorkItemSnapshot>;
+  /**
+   * Occurrence counters for unversioned changes. They advance only with a
+   * committed checkpoint, so a retry before the commit recomputes the same ID
+   * while a later transition back to an earlier state gets a new one.
+   */
+  readonly generations?: Record<string, number>;
 }
 
 export type WorkItemChangeKind =
@@ -34,7 +42,7 @@ export type WorkItemChangeKind =
   | 'updated';
 
 export function emptyCheckpoint(): FeishuProjectCheckpoint {
-  return { version: 1, initializedSpaces: {}, snapshots: {} };
+  return { version: 1, initializedSpaces: {}, snapshots: {}, generations: {} };
 }
 
 export function parseCheckpoint(raw: JsonValue | null): FeishuProjectCheckpoint {
@@ -49,6 +57,8 @@ export function parseCheckpoint(raw: JsonValue | null): FeishuProjectCheckpoint 
         : {},
     ...(value.filters ? { filters: value.filters } : {}),
     snapshots: value.snapshots && typeof value.snapshots === 'object' ? { ...value.snapshots } : {},
+    generations:
+      value.generations && typeof value.generations === 'object' ? { ...value.generations } : {},
   };
 }
 
@@ -64,6 +74,7 @@ export function computeWorkItemDigest(item: Omit<WorkItemSnapshot, 'digest'>): s
         status: item.status ?? null,
         currentNode: item.currentNode ?? null,
         owners: [...item.owners].sort(),
+        ownerKeys: [...(item.ownerKeys ?? [])].sort(),
         priority: item.priority ?? null,
         dueDate: item.dueDate ?? null,
         commentCount: item.commentCount ?? null,
@@ -81,6 +92,23 @@ function sameOwners(a: readonly string[], b: readonly string[]): boolean {
   return sortedA.every((value, idx) => value === sortedB[idx]);
 }
 
+/** Labels stay for display; identities only fill in when no label exists. */
+function displayOwners(item: WorkItemSnapshot): string {
+  const labels = item.owners.length ? item.owners : (item.ownerKeys ?? []);
+  return labels.join(', ') || '无';
+}
+
+/**
+ * A reassignment is decided by identity. Labels alone can miss it, and a
+ * checkpoint written before identities existed only has labels to compare.
+ */
+function ownersChanged(previous: WorkItemSnapshot, current: WorkItemSnapshot): boolean {
+  const previousKeys = previous.ownerKeys ?? [];
+  const currentKeys = current.ownerKeys ?? [];
+  if (previousKeys.length && currentKeys.length) return !sameOwners(previousKeys, currentKeys);
+  return !sameOwners(previous.owners, current.owners);
+}
+
 function detectChanges(
   previous: WorkItemSnapshot | undefined,
   current: WorkItemSnapshot,
@@ -89,7 +117,8 @@ function detectChanges(
     const parts = ['新增或新指派工作项'];
     if (current.currentNode) parts.push(`节点: ${current.currentNode}`);
     else if (current.status) parts.push(`状态: ${current.status}`);
-    if (current.owners.length) parts.push(`负责人: ${current.owners.join(', ')}`);
+    const owners = displayOwners(current);
+    if (owners !== '无') parts.push(`负责人: ${owners}`);
     return { kinds: ['created_or_assigned'], summaryParts: parts };
   }
 
@@ -104,11 +133,9 @@ function detectChanges(
     kinds.push('status_changed');
     summaryParts.push(`状态变更: ${previous.status ?? '无'} → ${current.status}`);
   }
-  if (!sameOwners(previous.owners, current.owners)) {
+  if (ownersChanged(previous, current)) {
     kinds.push('owner_changed');
-    summaryParts.push(
-      `负责人变更: ${previous.owners.join(', ') || '无'} → ${current.owners.join(', ') || '无'}`,
-    );
+    summaryParts.push(`负责人变更: ${displayOwners(previous)} → ${displayOwners(current)}`);
   }
   if (previous.dueDate !== current.dueDate) {
     kinds.push('schedule_changed');
@@ -138,11 +165,17 @@ export function buildWorkItemEvent(input: {
   watchedLabel?: string;
   explicitEventId?: string;
   occurredAt?: string;
+  /** Committed occurrence counter for unversioned poll changes. */
+  generation?: number;
 }): Event {
   const { current, previous, changes, summary, source, watchedLabel } = input;
   const sourceConversationId = snapshotKey(current.projectKey, current.workItemId);
   const occurredAt = input.occurredAt ?? current.updatedAt ?? new Date().toISOString();
   // Webhook projections can omit fields present in a poll of the very same revision.
+  // A digest identifies a state, not an occurrence, so an unversioned poll that
+  // returns to an earlier state would reuse an ID EventService already stored.
+  // The committed generation keeps retries stable and new transitions distinct.
+  const unversionedPoll = source === 'poll' && !current.updatedAt;
   const requestId =
     !current.updatedAt && input.explicitEventId
       ? input.explicitEventId
@@ -153,6 +186,7 @@ export function buildWorkItemEvent(input: {
               current.projectKey,
               current.workItemId,
               current.updatedAt ?? current.digest,
+              ...(unversionedPoll ? [input.generation ?? 0] : []),
             ]),
           )
           .digest('hex');
@@ -218,6 +252,9 @@ export function diffSpaceSnapshots(input: {
   for (const [key, item] of Object.entries(nextSnapshots)) {
     if (item.projectKey === projectKey) delete nextSnapshots[key];
   }
+  // Counters survive an item leaving the space, so returning to a state that was
+  // already reported cannot reuse its ID.
+  const generations: Record<string, number> = { ...(checkpoint.generations ?? {}) };
   const events: Event[] = [];
 
   for (const item of items) {
@@ -228,6 +265,10 @@ export function diffSpaceSnapshots(input: {
 
     const { kinds, summaryParts } = detectChanges(previous, item);
     if (kinds.length === 0) continue;
+    // The counter only takes effect once nextCheckpoint is committed, so a retry
+    // before that commit recomputes the same occurrence ID.
+    const generation = (checkpoint.generations?.[key] ?? 0) + 1;
+    generations[key] = generation;
     events.push(
       buildWorkItemEvent({
         current: item,
@@ -235,6 +276,7 @@ export function diffSpaceSnapshots(input: {
         changes: kinds,
         summary: summaryParts.join(' | '),
         source: 'poll',
+        generation,
         ...(watchedLabel ? { watchedLabel } : {}),
       }),
     );
@@ -251,6 +293,7 @@ export function diffSpaceSnapshots(input: {
         [projectKey]: true,
       },
       snapshots: nextSnapshots,
+      generations,
     },
   };
 }

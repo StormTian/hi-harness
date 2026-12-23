@@ -827,3 +827,75 @@ it('starts a quiet baseline when the authorization scope changes', async () => {
     assert.equal(rescoped.baselineEstablished, true);
   });
 });
+
+it('reports an owner reassignment that only changes stable owner keys', () => {
+  const item = (ownerKeys) =>
+    normalizeWorkItemRecord(
+      { project_key: 'p1', work_item_id: 'w1', name: 'Issue', owner_keys: ownerKeys },
+      'p1',
+    );
+  const baseline = diffSpaceSnapshots({
+    checkpoint: emptyCheckpoint(),
+    projectKey: 'p1',
+    items: [item(['me', 'alice'])],
+  });
+  assert.equal(baseline.events.length, 0);
+
+  // Both rows pass the owner filter, so only the identity can show the handover.
+  const reassigned = diffSpaceSnapshots({
+    checkpoint: baseline.nextCheckpoint,
+    projectKey: 'p1',
+    items: [item(['me', 'bob'])],
+  });
+  assert.equal(reassigned.events.length, 1);
+  assert.deepEqual(reassigned.events[0].body.changes, ['owner_changed']);
+
+  // Reordering the same identities is not a reassignment.
+  const reordered = diffSpaceSnapshots({
+    checkpoint: reassigned.nextCheckpoint,
+    projectKey: 'p1',
+    items: [item(['bob', 'me'])],
+  });
+  assert.equal(reordered.events.length, 0);
+});
+
+it('gives a repeated unversioned transition a new occurrence ID that survives a replay', () => {
+  const item = (status) =>
+    normalizeWorkItemRecord(
+      { project_key: 'p1', work_item_id: 'w1', name: 'Issue', status },
+      'p1',
+    );
+  const baseline = diffSpaceSnapshots({
+    checkpoint: emptyCheckpoint(),
+    projectKey: 'p1',
+    items: [item('A')],
+  });
+  const firstB = diffSpaceSnapshots({
+    checkpoint: baseline.nextCheckpoint,
+    projectKey: 'p1',
+    items: [item('B')],
+  });
+  const backToA = diffSpaceSnapshots({
+    checkpoint: firstB.nextCheckpoint,
+    projectKey: 'p1',
+    items: [item('A')],
+  });
+  const secondB = diffSpaceSnapshots({
+    checkpoint: backToA.nextCheckpoint,
+    projectKey: 'p1',
+    items: [item('B')],
+  });
+  assert.equal(firstB.events.length, 1);
+  assert.equal(secondB.events.length, 1);
+  // The same state must not reuse an ID EventService already stored.
+  assert.notEqual(firstB.events[0].request_id, secondB.events[0].request_id);
+
+  // Replaying the batch before the checkpoint commit recomputes the same ID.
+  const replay = diffSpaceSnapshots({
+    checkpoint: backToA.nextCheckpoint,
+    projectKey: 'p1',
+    items: [item('B')],
+  });
+  assert.equal(replay.events.length, 1);
+  assert.equal(replay.events[0].request_id, secondB.events[0].request_id);
+});

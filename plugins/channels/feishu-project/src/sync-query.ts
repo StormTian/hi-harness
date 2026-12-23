@@ -173,7 +173,13 @@ export async function* queryRows(
   }
 }
 
-export function matchesOwner(record: RecordValue, userKey: string, filtered: boolean) {
+/**
+ * Stable owner identities for one raw record. Filtering and snapshot comparison
+ * must agree on them: a record that only carries `owner_keys` has to be compared
+ * by identity, because its display labels can be absent. A null entry marks an
+ * owner that cannot be verified.
+ */
+export function ownerKeys(record: RecordValue): (string | null)[] {
   const raw =
     record.owner_keys ??
     record.owner_key ??
@@ -183,12 +189,17 @@ export function matchesOwner(record: RecordValue, userKey: string, filtered: boo
     record.owner ??
     record.assignee;
   const list = Array.isArray(raw) ? raw : [raw];
-  const keys = list.map((entry) => {
+  return list.map((entry) => {
     const item = object(entry);
-    return typeof entry === 'string' ? entry : (item.user_key ?? item.userKey ?? item.id);
+    const key = typeof entry === 'string' ? entry : (item.user_key ?? item.userKey ?? item.id);
+    return key == null ? null : String(key);
   });
-  if (keys.some((key) => key != null && String(key) === userKey)) return true;
-  if (keys.some((key) => key == null)) {
+}
+
+export function matchesOwner(record: RecordValue, userKey: string, filtered: boolean) {
+  const keys = ownerKeys(record);
+  if (keys.some((key) => key === userKey)) return true;
+  if (keys.some((key) => key === null)) {
     if (filtered) return true;
     throw new QueryError('unsupported_filters');
   }
