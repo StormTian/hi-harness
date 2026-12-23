@@ -1,6 +1,7 @@
 import { spawn, type ChildProcessWithoutNullStreams } from 'node:child_process';
 import { createInterface } from 'node:readline';
 import { ChannelError } from '@hi-harness/contracts';
+import { buildRequestReply, classifyIncomingMessage, type OutgoingReply } from './jsonrpc.js';
 import { mapJsonRpcErrorToChannelError } from './tool-policy.js';
 import type {
   JsonRpcNotification,
@@ -139,21 +140,35 @@ export class StdioTransport implements McpTransport {
   }
 
   private handleMessage(msg: JsonRpcResponse): void {
-    if (typeof msg.method === 'string' && msg.id === undefined) {
-      this.options.onNotification?.(msg.method, msg.params);
+    const incoming = classifyIncomingMessage(msg);
+    if (incoming.kind === 'notification') {
+      this.options.onNotification?.(incoming.method, incoming.params);
       return;
     }
-    if (typeof msg.id !== 'number') return;
-    const waiter = this.pending.get(msg.id);
+    if (incoming.kind === 'request') {
+      try {
+        this.writeLine(buildRequestReply(incoming.id, incoming.method));
+      } catch {
+        // A closed pipe cannot be answered.
+      }
+      return;
+    }
+    if (incoming.kind !== 'response' || typeof incoming.id !== 'number') return;
+    const waiter = this.pending.get(incoming.id);
     if (!waiter) return;
-    this.pending.delete(msg.id);
-    if (msg.error) {
+    this.pending.delete(incoming.id);
+    const response = incoming.message;
+    if (response.error) {
       waiter.reject(
-        mapJsonRpcErrorToChannelError(msg.error.code, msg.error.message, waiter.writeOperation),
+        mapJsonRpcErrorToChannelError(
+          response.error.code,
+          response.error.message,
+          waiter.writeOperation,
+        ),
       );
       return;
     }
-    waiter.resolve(msg.result);
+    waiter.resolve(response.result);
   }
 
   private rejectAllPending(): void {
@@ -163,7 +178,10 @@ export class StdioTransport implements McpTransport {
     }
   }
 
-  private writeLine(payload: JsonRpcRequest | JsonRpcNotification, writeOperation?: boolean): void {
+  private writeLine(
+    payload: JsonRpcRequest | JsonRpcNotification | OutgoingReply,
+    writeOperation?: boolean,
+  ): void {
     if (this.closed || !this.child || this.child.exitCode !== null || this.child.killed) {
       throw new ChannelError(writeOperation ? 'unknown_outcome' : 'unavailable');
     }
