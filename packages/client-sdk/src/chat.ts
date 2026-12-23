@@ -81,6 +81,7 @@ export interface ChatSendReceiptOptions {
 /** updatedAt 缺省表示文件尚未写入，text 为默认模板。 */
 export interface MemoryDocument {
   configuredSoul?: string;
+  profileEntries?: Array<{ memoryId: string; title: string; summary: string }>;
   file: 'agent' | 'user';
   text: string;
   updatedAt?: string;

@@ -29,3 +29,5 @@ Before the assistant marks a goal achieved, it checks for open, in-progress and 
 ## Pause or finish tracking
 
 Open the goal row’s **…** menu. Choose **Pause tracking** when you plan to return. Pausing holds future goal follow-up; an action already running may still finish. Use **End goal** when you want to stop tracking that goal. For a saved update, open **Tasks** and look under **Updates**. See the [illustrated first goal](first-goal.md).
+
+When the assistant marks a goal achieved, the host reopens local files attached to its latest report, including the cover, and compares their contents with the published versions. If a file is missing, has changed or was published without a fingerprint, restore the original or publish a new update. This check does not fetch external links or evaluate the quality of the work.

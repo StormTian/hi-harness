@@ -227,14 +227,18 @@ function matchesConversationRowPredicate(
           return false;
         }
       }
-      if ((query.eventDecision || query.excludeTranscriptOnly) && obj['transcriptOnly'] === true)
+      if (
+        (query.eventDecision || query.outputReview || query.excludeTranscriptOnly) &&
+        obj['transcriptOnly'] === true
+      )
         return false;
-      if (query.eventDecision) {
+      if (query.eventDecision || query.outputReview) {
         const sourceRef = typeof obj['sourceRef'] === 'string' ? obj['sourceRef'] : '';
         const allowed =
           obj['role'] !== 'system' ||
           sourceRef.startsWith('goal:') ||
-          sourceRef.startsWith('speak:');
+          sourceRef.startsWith('speak:') ||
+          (query.outputReview && sourceRef.startsWith('output-digest:'));
         if (!allowed) return false;
       }
       if (query.cardResponses) {

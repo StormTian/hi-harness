@@ -60,6 +60,7 @@ export interface ChatService {
     context: RequestContext,
     profileId: string,
     clientConversationId: string,
+    dispatchPermission?: import('@hi-harness/contracts').RuntimePermission | null,
   ): Promise<ChatSnapshot>;
   historySessions(
     context: RequestContext,

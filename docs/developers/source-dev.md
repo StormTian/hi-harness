@@ -145,6 +145,11 @@ Send A and B while a run is active. Return a message ID with an `unknown` steeri
 Hold a notification response across mute and unmute, then repeat across a foreground visit. Check that the list updates silently and that the next new item alerts once. On macOS, disable and re-enable result alerts while a claim is pending. Verify that the held result reports `failed`, queued results stay silent and a new approval can still appear.
 
 On macOS, drop the sync connection while a notification request is in flight. Return the old response after the disconnect. The list should refresh without waiting for another event, and only replies after the new baseline should trigger bubbles. On Windows, switch to the foreground and back or mute and unmute while a claim is pending. Neither the pending reply nor earlier queued replies should pop up. After an unconfirmed send, edit the draft, have the server reject the edit, then retry the original text. Check that the original message ID is reused. On both platforms, include an emoji at the end of a long excerpt and verify that later replies still arrive.
+## Verify profile edits
+
+In a test account with a learned preference, open the user profile in the desktop archive. Type a manual note, then edit a preference and save it. The note stays in the editor until you save or cancel it separately. Open a preference to see its source and confirm deletion.
+
+The user profile response includes `profileEntries` when the Runtime can match the generated section of `USER.md` to stored memories. Use the entry ID and the latest record revision for edits. If the section is out of sync, reload before editing.
 
 ## Desktop analytics
 

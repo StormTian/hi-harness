@@ -615,12 +615,15 @@
 .sidechat-t3-worked-toggle:hover {
   color: var(--ink-selected, #000);
 }
-.sidechat-t3-worked-icon {
-  width: 13px;
-  height: 13px;
-  border-radius: 3px;
-  object-fit: contain;
-  opacity: 0.8;
+.sidechat-t3-working {
+  display: flex;
+  padding: 4px 0;
+  border-bottom: 1px solid var(--border);
+  font-variant-numeric: tabular-nums;
+}
+.message-group.user > .sidechat-t3-worked {
+  margin: 16px 0 0;
+  text-align: left;
 }
 .sidechat-t3-worked-toggle svg {
   width: 11px;
@@ -657,12 +660,15 @@
   color: var(--muted);
 }
 .sidechat-t3-worked-steps {
-  margin: 4px 0 6px 6px;
-  padding: 6px 0 6px 10px;
-  border-left: 1px solid var(--border);
-  max-height: min(18rem, 50dvh);
-  overflow-y: auto;
-  mask-image: linear-gradient(transparent, black 6px, black calc(100% - 6px), transparent);
+  margin-top: 6px;
+}
+.sidechat-t3-worked-steps p {
+  margin: 8px 0;
+  color: var(--ink);
+  font-size: 14px;
+  line-height: 21px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
 }
 .sidechat-t3-worked-step {
   display: flex;
@@ -677,26 +683,20 @@
   font-size: 12px;
 }
 .sidechat-t3-worked-step:enabled:hover {
-  background: var(--default-hover);
+  color: var(--ink);
 }
 .sidechat-t3-worked-step svg {
   flex: none;
   width: 14px;
   height: 14px;
 }
-.sidechat-t3-worked-step-name {
-  font-weight: 500;
-  color: var(--ink);
-  flex: none;
-  max-width: 70%;
-}
-.sidechat-t3-worked-step.is-error :is(svg, .sidechat-t3-worked-step-name) {
+.sidechat-t3-worked-step.is-error {
   color: var(--danger);
 }
 .sidechat-t3-worked-step-arg,
 .sidechat-t3-worked-steps pre {
   font:
-    11px/1.5 ui-monospace,
+    12px/1.5 ui-monospace,
     SFMono-Regular,
     Menlo,
     monospace;
@@ -1265,15 +1265,18 @@
   gap: 2px;
   opacity: 0;
   pointer-events: none;
-  transition: opacity 120ms ease;
 }
 .sidechat-row:is(:hover, :focus-within) > .sidechat-row-actions-group {
+  position: static;
+  transform: none;
+  flex: none;
+  margin-right: 6px;
   opacity: 1;
   pointer-events: auto;
 }
 .sidechat-row.sidechat-t3-card:has(> .sidechat-row-actions-group):is(:hover, :focus-within)
   .sidechat-t3-status {
-  opacity: 0;
+  display: none;
 }
 .sidechat-row-actions-group > .icon-button {
   position: static;

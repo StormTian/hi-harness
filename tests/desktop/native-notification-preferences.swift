@@ -34,7 +34,12 @@ struct CollectorConfig {
 }
 @MainActor enum CollectorApp {
     static var starts = 0
-    static func collect(_ config: CollectorConfig, queue: CollectorQueue, subscriptions: NotificationSubscriptions) async throws {
+    static func collect(
+        _ config: CollectorConfig,
+        queue: CollectorQueue,
+        subscriptions: NotificationSubscriptions,
+        onStatus: (@MainActor ([String: Any]) -> Void)? = nil
+    ) async throws {
         starts += 1
         try await Task.sleep(nanoseconds: 60_000_000_000)
     }

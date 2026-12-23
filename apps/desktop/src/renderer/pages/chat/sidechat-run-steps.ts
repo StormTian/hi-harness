@@ -1,5 +1,6 @@
-import type { ChatSnapshot } from '@hi-harness/contracts';
+import type { ChatSnapshot, RecordedMessage } from '@hi-harness/contracts';
 import { t } from '../../i18n/locale.js';
+import { stripSidechatSystemText } from './chat-timeline.js';
 
 export function stepKind(name: string) {
   const key = name.toLowerCase().replace(/[_-]/g, '');
@@ -8,7 +9,17 @@ export function stepKind(name: string) {
   if (/^(read|readfile|readtextfile|cat)$/.test(key)) return 'read';
   if (/^(edit|write|editfile|writefile|multiedit|filechange|applypatch)$/.test(key)) return 'edit';
   if (/^(search|grep|glob|find|rg|listfiles|searchfiles|filesearch)$/.test(key)) return 'search';
-  if (/^(websearch|webfetch|searchweb|fetchurl)$/.test(key)) return 'web';
+  const tool = name
+    .toLowerCase()
+    .split(/__|[.:/]/)
+    .at(-1)!
+    .replace(/[_-]/g, '');
+  if (
+    /^(websearch|webfetch|searchweb|fetchurl|websearchpreview|websearchrequest|fetchwebpage|openurl)$/.test(
+      tool,
+    )
+  )
+    return 'web';
   return 'other';
 }
 
@@ -19,37 +30,117 @@ type RunStep = {
   kind: StepKind;
   input: string;
   output: string;
-  isError: boolean;
+  pending: boolean;
+  warning: string | undefined;
 };
 
-export function buildRunSteps(events: ChatSnapshot['events'] | undefined, runId: string) {
+type Paragraph = { kind: 'text'; id: number; text: string };
+
+export function buildRunSteps(
+  events: ChatSnapshot['events'] | undefined,
+  runId: string,
+  replies: readonly string[] = [],
+) {
+  const rows: (RunStep | Paragraph)[] = [];
   const steps: RunStep[] = [];
   const pending = new Map<string, RunStep>();
+  const paragraphs = new Map<string, Paragraph>();
+  let lastTool = -1;
   for (const row of events ?? []) {
     if (row.runId !== runId) continue;
     const event = row.event;
+    if (event.type === 'text') {
+      const paragraph = paragraphs.get(event.itemId) ?? {
+        kind: 'text',
+        id: event.sequence,
+        text: '',
+      };
+      if (!paragraphs.has(event.itemId)) {
+        paragraphs.set(event.itemId, paragraph);
+        rows.push(paragraph);
+      }
+      paragraph.text = event.mode === 'append' ? paragraph.text + event.text : event.text;
+      paragraph.id = event.sequence;
+      continue;
+    }
     if (event.type !== 'tool_started' && event.type !== 'tool_completed') continue;
     const { callId, name, sequence } = event;
     const start = event.type === 'tool_completed' && pending.get(callId);
-    const step = start || {
+    const step: RunStep = start || {
       id: sequence,
       name,
       kind: stepKind(name),
       input: '',
       output: '',
-      isError: false,
+      pending: false,
+      warning: undefined,
     };
-    if (!start) steps.push(step);
+    if (!start) {
+      lastTool = sequence;
+      steps.push(step);
+      rows.push(step);
+    }
+    step.pending = event.type === 'tool_started';
     if (event.type === 'tool_started') {
       step.input = event.input ?? '';
-      if (callId) pending.set(callId, step);
+      pending.set(callId, step);
     } else {
       step.output = event.output ?? '';
-      step.isError = Boolean(event.failed);
+      if (event.failed) step.warning = step.output.trim().split(/[\r\n]/, 1)[0] ?? '';
       pending.delete(callId);
     }
   }
-  return steps;
+  // A trailing text item may become the final reply. Only show confirmed interim text.
+  const visible = rows.filter((row) => {
+    if (row.kind !== 'text') return true;
+    row.text = stripSidechatSystemText(row.text).trim();
+    return (
+      row.id > 0 &&
+      row.id < lastTool &&
+      row.text &&
+      !replies.some((reply) => reply.includes(row.text))
+    );
+  });
+  return { rows: visible, steps, thinking: pending.size === 0 };
+}
+
+// Older turns have no snapshot events. Use the recorded calls and their paired results.
+export function recordedRunSteps(messages: RecordedMessage[]) {
+  const rows: (RunStep | Paragraph)[] = [];
+  const steps: RunStep[] = [];
+  const calls = new Map<string, RunStep>();
+  for (const message of messages) {
+    for (const part of message.content) {
+      if (part.type === 'tool_call') {
+        const step: RunStep = {
+          id: rows.length,
+          name: part.name,
+          kind: stepKind(part.name),
+          input: part.arguments ?? '',
+          output: '',
+          warning: undefined,
+          pending: false,
+        };
+        calls.set(part.callId, step);
+        steps.push(step);
+        rows.push(step);
+      } else if (part.type === 'tool_result') {
+        const step = calls.get(part.callId);
+        if (!step) continue;
+        step.output = part.content ?? '';
+        if (part.isError) step.warning = step.output.trim().split(/[\r\n]/, 1)[0] ?? '';
+      } else if (message.role === 'assistant' && message.phase !== 'final_answer') {
+        const text = stripSidechatSystemText(part.text).trim();
+        if (text) rows.push({ kind: 'text', id: rows.length, text });
+      }
+    }
+  }
+  return { rows, steps, thinking: false };
+}
+
+export function runDuration(seconds: number) {
+  const whole = Math.floor(seconds);
+  return (whole >= 60 ? Math.floor(whole / 60) + 'm ' : '') + (whole % 60) + 's';
 }
 
 function compact(text: string) {
@@ -105,13 +196,13 @@ export function displayCommand(input: string) {
   return compact(command);
 }
 
-export function summarizeSteps(steps: readonly Pick<RunStep, 'kind'>[], total = steps.length) {
+export function summarizeSteps(steps: readonly Pick<RunStep, 'kind'>[]) {
   const counts = new Map<Exclude<StepKind, 'other'>, number>();
   for (const { kind } of steps) {
     if (kind !== 'other') counts.set(kind, (counts.get(kind) ?? 0) + 1);
   }
-  let remaining = total;
-  const parts = [...counts].slice(0, 2).map(([kind, count]) => {
+  let remaining = steps.length;
+  const parts = [...counts].map(([kind, count]) => {
     remaining -= count;
     return t(`desktop.sidechats.summary.${kind}${count === 1 ? 'One' : ''}`, { count });
   });

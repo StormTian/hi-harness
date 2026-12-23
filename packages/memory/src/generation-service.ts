@@ -1079,6 +1079,37 @@ export function createMemoryService(
     return { ...saved, user, existingContext };
   }
   return {
+    async profileEntries(context, profile) {
+      const block = profile.match(/<!-- hh-memory:start -->[\s\S]*?<!-- hh-memory:end -->/)?.[0];
+      if (!block) return [];
+      return storage.transaction(context, async (tx) => {
+        const state = (await tx.get<MemoryState>('memory-state', 'current'))?.value;
+        // Never attach edit actions to a stale or externally replaced projection.
+        if (!state || state.pending || state.managedText !== block) return [];
+        const entries = [];
+        for (const memoryId of residentIds(state)) {
+          const record = await tx.get<MemoryDocument>('memory-documents', memoryId);
+          if (
+            !record ||
+            state.removed[memoryId] ||
+            state.superseded[memoryId] ||
+            !isMemoryRecallEligible(record.value)
+          )
+            return [];
+          const entry = record.value;
+          const text = corePreferenceText(entry) ?? '';
+          const note = entry.type === 'reflection' ? '（推断）' : '';
+          entries.push({
+            memoryId,
+            title: entry.title,
+            summary: entry.global
+              ? (entry.description ?? text) + note
+              : (text.split(/\r?\n/, 1)[0] ?? ''),
+          });
+        }
+        return entries;
+      });
+    },
     async flushProfileProjections(context, allowOrganization = true) {
       try {
         await publish(context);

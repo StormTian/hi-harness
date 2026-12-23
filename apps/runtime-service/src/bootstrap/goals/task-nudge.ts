@@ -416,7 +416,7 @@ export function createTaskNudge(deps: {
     const text = (
       await prompts.render({
         id: 'conversation.task-due',
-        version: '1.7.0',
+        version: '1.9.0',
         variables: {
           tasks: lines.join('\n'),
           handoff: owner.startsWith('goal:')

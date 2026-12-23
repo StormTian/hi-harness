@@ -1,5 +1,5 @@
-import { spawn } from 'node:child_process';
-import { isAbsolute } from 'node:path';
+import { spawn, type ChildProcess } from 'node:child_process';
+import { isAbsolute, join } from 'node:path';
 import { Readable, Writable } from 'node:stream';
 import {
   ClientApp,
@@ -75,6 +75,39 @@ export type {
   SessionInfo as AcpSessionInfo,
   ClientApp as AcpClientApp,
 } from '@agentclientprotocol/sdk/unstable';
+
+/** Windows batch launchers (.cmd/.bat) only run through cmd.exe; quote paths with spaces. */
+function windowsShellCommand(command: string) {
+  if (process.platform !== 'win32' || !/\.(cmd|bat)$/i.test(command))
+    return { command, shell: false };
+  return { command: `"${command}"`, shell: true };
+}
+
+/** cmd.exe does not exit its children when terminated; kill the whole tree and await taskkill. */
+function killWindowsProcessTree(child: ChildProcess) {
+  const pid = child.pid;
+  const systemRoot = process.env.SystemRoot;
+  if (process.platform !== 'win32' || !pid || !systemRoot) {
+    child.kill();
+    return Promise.resolve();
+  }
+  return new Promise<void>((resolve) => {
+    const killer = spawn(
+      join(systemRoot, 'System32', 'taskkill.exe'),
+      ['/pid', String(pid), '/t', '/f'],
+      { stdio: 'ignore', windowsHide: true },
+    );
+    const done = () => resolve();
+    killer.once('error', () => {
+      child.kill();
+      done();
+    });
+    killer.once('exit', (code) => {
+      if (code !== 0) child.kill();
+      done();
+    });
+  });
+}
 
 export interface AcpDriverOptions {
   cwd: string;
@@ -255,16 +288,14 @@ export class AcpDriver implements DriverPort {
 
   private startProcess() {
     if (this.disposed) throw new Error('Driver disposed');
-    const child = spawn(
-      this.options.command ?? this.name,
-      [...(this.options.commandArgs ?? []), ...this.launchArgs],
-      {
-        cwd: this.options.cwd,
-        env: this.options.env ?? process.env,
-        stdio: ['pipe', 'pipe', 'ignore'],
-        windowsHide: true,
-      },
-    );
+    const shim = windowsShellCommand(this.options.command ?? this.name);
+    const child = spawn(shim.command, [...(this.options.commandArgs ?? []), ...this.launchArgs], {
+      cwd: this.options.cwd,
+      env: this.options.env ?? process.env,
+      stdio: ['pipe', 'pipe', 'ignore'],
+      windowsHide: true,
+      ...(shim.shell ? { shell: true } : {}),
+    });
     const exited = new Promise<void>((resolve) => child.once('close', () => resolve()));
     const activeTurn = (id: string): AcpTurn | undefined => {
       const session = this.sessions.get(id);
@@ -294,9 +325,18 @@ export class AcpDriver implements DriverPort {
     const stop = () => {
       if (!stopping) {
         connection.close();
-        child.kill();
-        const force = setTimeout(() => child.kill('SIGKILL'), 1000);
-        stopping = exited.finally(() => clearTimeout(force));
+        let killed: Promise<void>;
+        if (shim.shell) {
+          killed = killWindowsProcessTree(child);
+        } else {
+          child.kill();
+          killed = Promise.resolve();
+        }
+        const force = setTimeout(() => {
+          if (shim.shell) void killWindowsProcessTree(child);
+          else child.kill('SIGKILL');
+        }, 1000);
+        stopping = Promise.all([exited, killed]).then(() => clearTimeout(force));
       }
       return stopping;
     };

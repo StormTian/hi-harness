@@ -46,7 +46,12 @@ import {
   systemTool,
 } from './codex.js';
 import { antigravityRelease, antigravityCliVersion } from './antigravity.js';
-import { installEnvironment, npmMetadataTimeoutMs, shellArgument } from './environment.js';
+import {
+  installEnvironment,
+  npmMetadataTimeoutMs,
+  shellArgument,
+  windowsShimCommand,
+} from './environment.js';
 import { createNpmBootstrap } from './npm-bootstrap.js';
 import {
   estimatedBytes,
@@ -130,6 +135,27 @@ function* executableEntries(dir: string, name: string) {
     yield openCodeEntry(dir);
     yield openCodeEntry(dir, 'opencode-ai');
   }
+}
+
+/**
+ * The DeepSeek Harness desktop app bundles its CLI as `resources/runtime/cli/bin/dsh.cmd`.
+ * The installer publishes it under Programs (default) and a `deepseek-harness/bin` shim.
+ */
+export function dshDesktopCommands(localAppData: string, installDirs: readonly string[] = []) {
+  return [
+    ...new Set([
+      join(localAppData, 'Programs/DeepSeek Harness/resources/runtime/cli/bin/dsh.cmd'),
+      join(localAppData, 'deepseek-harness/bin/dsh.cmd'),
+      ...installDirs.map((dir) => join(dir, 'resources/runtime/cli/bin/dsh.cmd')),
+    ]),
+  ];
+}
+
+async function isHarnessExecutableFile(command: string) {
+  // Batch launchers are plain files; Windows starts them through cmd.exe.
+  return windows && /\.(cmd|bat)$/i.test(command)
+    ? isLocalRegularFile(command)
+    : isLocalExecutableFile(command);
 }
 
 function managedEntry(kind: ManagedInstallKind, root: string): Entry {
@@ -443,12 +469,14 @@ export function openCodeTransport(version: string) {
 
 // This lightweight probe only reads a CLI version.
 async function cliVersion(entry: Entry, cwd: string, env: NodeJS.ProcessEnv) {
-  const { stdout } = await exec(entry.command, [...entry.args, '--version'], {
+  const shim = windowsShimCommand(entry.command);
+  const { stdout } = await exec(shim.command, [...entry.args, '--version'], {
     timeout: 5000,
     windowsHide: true,
     maxBuffer: 65536,
     cwd,
     env,
+    ...(shim.shell ? { shell: true } : {}),
   });
   return parseCliVersion(stdout);
 }
@@ -623,6 +651,63 @@ export function createHarnessInstallations(
   const darwinShellPathTtlMs = 30 * 60_000;
   let darwinShellPathCache: { dirs: string[]; expiresAt: number } | undefined;
   let darwinShellPathPending: Promise<string[]> | undefined;
+  const dshDesktopInstallTtlMs = 30 * 60_000;
+  let dshDesktopInstallCache: { dirs: string[]; expiresAt: number } | undefined;
+  let dshDesktopInstallPending: Promise<string[]> | undefined;
+  // Custom DeepSeek Harness install locations are recorded by the installer's uninstall entry.
+  function refreshDshDesktopInstallDirs(): Promise<string[]> {
+    if (!dshDesktopInstallPending) {
+      const systemRoot = process.env.SystemRoot;
+      const pending = (
+        systemRoot
+          ? exec(
+              join(systemRoot, 'System32', 'WindowsPowerShell', 'v1.0', 'powershell.exe'),
+              [
+                '-NoProfile',
+                '-NonInteractive',
+                '-Command',
+                [
+                  "$ErrorActionPreference = 'SilentlyContinue'",
+                  "$keys = @('HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\*', 'HKLM:\\Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\*', 'HKLM:\\Software\\WOW6432Node\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\*')",
+                  "Get-ItemProperty -Path $keys | Where-Object { $_.DisplayName -like 'DeepSeek Harness*' -and $_.InstallLocation } | ForEach-Object { $_.InstallLocation }",
+                ].join('\n'),
+              ],
+              { timeout: 10_000, windowsHide: true, maxBuffer: 65536 },
+            ).then(({ stdout }) =>
+              stdout
+                .split(/\r?\n/)
+                .map((line) => line.trim().replace(/^"(.*)"$/, '$1'))
+                .filter(isAbsolute),
+            )
+          : Promise.resolve<string[]>([])
+      )
+        .catch(() => [])
+        .then((dirs) => {
+          dshDesktopInstallCache = { dirs, expiresAt: now() + dshDesktopInstallTtlMs };
+          return dirs;
+        })
+        .finally(() => {
+          dshDesktopInstallPending = undefined;
+        });
+      dshDesktopInstallPending = pending;
+    }
+    return dshDesktopInstallPending;
+  }
+  async function dshDesktopInstallDirs(signal?: AbortSignal): Promise<string[]> {
+    if (dshDesktopInstallCache) {
+      if (now() >= dshDesktopInstallCache.expiresAt) void refreshDshDesktopInstallDirs();
+      return dshDesktopInstallCache.dirs;
+    }
+    const pending = refreshDshDesktopInstallDirs();
+    if (!signal) return pending;
+    if (signal.aborted) return [];
+    return Promise.race([
+      pending,
+      new Promise<string[]>((resolve) => {
+        signal.addEventListener('abort', () => resolve([]), { once: true });
+      }),
+    ]);
+  }
   function refreshDarwinLoginPath(home: string): Promise<string[]> {
     if (!darwinShellPathPending) {
       const shellEnv = { ...installEnvironment(home) };
@@ -776,6 +861,26 @@ export function createHarnessInstallations(
             );
       }
     }
+    if (windows && kind === 'dsh') {
+      // The desktop app's bundled dsh.cmd is not found by the .exe-only PATH scan above.
+      const configured = process.env.LOCALAPPDATA?.trim();
+      const localAppData =
+        configured && isAbsolute(configured) ? configured : join(home, 'AppData/Local');
+      const commands = new Set<string>();
+      if (isAbsolute(localAppData)) {
+        for (const command of dshDesktopCommands(localAppData)) {
+          commands.add(command);
+          if (await isLocalRegularFile(command)) yield direct(command);
+        }
+      }
+      for (const dir of await dshDesktopInstallDirs(signal)) {
+        const command = join(dir, 'resources/runtime/cli/bin/dsh.cmd');
+        if (!commands.has(command) && (await isLocalRegularFile(command))) {
+          commands.add(command);
+          yield direct(command);
+        }
+      }
+    }
   }
   // Discovery and the Codex detail request can overlap. Share each live CLI probe and cache
   // positive probes keyed by executable/script file revision so repeat status checks stay fast.
@@ -908,7 +1013,7 @@ export function createHarnessInstallations(
         if (!path || seen.has(path)) continue;
         seen.add(path);
       } else if (
-        !(await isLocalExecutableFile(entry.command)) ||
+        !(await isHarnessExecutableFile(entry.command)) ||
         (entry.args[0] && !(await isLocalRegularFile(entry.args[0])))
       )
         continue;

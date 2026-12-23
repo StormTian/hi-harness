@@ -2582,7 +2582,11 @@ async function startWithProvider(
       async read(context, file) {
         const agent = await agents.getDefinition(context);
         const document = await readMemory(agent, file);
-        if (file !== 'agent' || !agent.soulPath) return document;
+        if (file === 'user') {
+          const profileEntries = await memoryWikiReader.profileEntries(context, document.text);
+          return { ...document, profileEntries };
+        }
+        if (!agent.soulPath) return document;
         const configuredSoul = await readLocalConfigText(agent.soulPath, { maxBytes: 65_536 });
         return configuredSoul ? { ...document, configuredSoul } : document;
       },

@@ -144,7 +144,9 @@ export async function compileConversationContext(
         (m) =>
           !m.steering &&
           (m.origin ||
-            ['event:', 'goal:', 'session:'].some((prefix) => m.sourceRef?.startsWith(prefix))) &&
+            ['event:', 'goal:', 'session:', 'output-digest:'].some((prefix) =>
+              m.sourceRef?.startsWith(prefix),
+            )) &&
           m.seq > (input.binding?.acceptedThroughSeq ?? 0),
       );
       const pendingHuman = input.binding

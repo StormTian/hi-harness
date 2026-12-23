@@ -79,7 +79,9 @@ export async function withPrivateTempDirectory<T>(
   try {
     return await use(directory);
   } finally {
-    await rm(directory, { recursive: true, force: true });
+    // Windows can keep a just-terminated CLI's native-cache files locked briefly after
+    // taskkill exits. Retry the probe cleanup instead of turning a ready CLI into a miss.
+    await rm(directory, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
   }
 }
 

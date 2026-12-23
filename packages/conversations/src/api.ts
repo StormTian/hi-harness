@@ -20,6 +20,8 @@ import type {
 import type { ConversationRunUpdate } from './ports.js';
 
 export interface ExternalMessageInput {
+  /** Host-only reservation check. Runs atomically with a new external message, never on replay. */
+  beforeCommit?: (tx: import('@hi-harness/storage').StorageTransaction) => Promise<void>;
   conversationId: string;
   messageKey: string;
   text: string;
@@ -118,7 +120,11 @@ export interface ConversationService {
     context: RequestContext,
     input: import('@hi-harness/contracts').CardResponse & { conversationId: string },
   ): Promise<DeliveryReceipt>;
-  deliver(context: RequestContext, input: DeliverMessageInput): Promise<DeliveryReceipt>;
+  deliver(
+    context: RequestContext,
+    input: DeliverMessageInput,
+    dispatchPermission?: import('@hi-harness/contracts').RuntimePermission | null,
+  ): Promise<DeliveryReceipt>;
   /** Atomically returns/creates the unique main conversation of the selected Agent. */
   main(context: RequestContext): Promise<ConversationView>;
   goal(
@@ -140,6 +146,7 @@ export interface ConversationService {
       clientConversationId: string;
       title: string;
       historyProfileId?: string;
+      dispatchPermission?: import('@hi-harness/contracts').RuntimePermission | null;
       prepareHistoryModel?: () => Promise<import('@hi-harness/contracts').RuntimeModelSelection>;
     },
   ): Promise<ConversationView>;

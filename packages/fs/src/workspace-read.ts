@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { constants } from 'node:fs';
 import { access, lstat, open, realpath } from 'node:fs/promises';
 import path from 'node:path';
@@ -90,6 +91,55 @@ export async function statWorkspaceFile(
       (error as NodeJS.ErrnoException).code === 'ENOTDIR'
     )
       throw new WorkspaceReadError('not_found');
+    throw error;
+  }
+}
+
+/** Hash an authorized regular file without buffering the whole artifact. */
+export async function fingerprintWorkspaceFile(root: string, relativePath: string) {
+  const resolvedPath = await resolveWorkspaceFile(root, relativePath);
+  try {
+    const file = await open(
+      resolvedPath,
+      constants.O_RDONLY | constants.O_NONBLOCK | constants.O_NOFOLLOW,
+    );
+    try {
+      const before = await file.stat({ bigint: true });
+      if (!before.isFile() || before.size > BigInt(Number.MAX_SAFE_INTEGER))
+        throw new WorkspaceReadError('invalid_path');
+      const sizeBytes = Number(before.size);
+      const hash = createHash('sha256');
+      const buffer = Buffer.alloc(Math.min(sizeBytes, 64 * 1024));
+      for (let offset = 0; offset < sizeBytes; ) {
+        const { bytesRead } = await file.read(
+          buffer,
+          0,
+          Math.min(buffer.length, sizeBytes - offset),
+          offset,
+        );
+        if (!bytesRead) throw new WorkspaceReadError('invalid_path');
+        hash.update(buffer.subarray(0, bytesRead));
+        offset += bytesRead;
+      }
+      // Reject replacement, truncation and in-place changes during the read.
+      const current = await lstat(await resolveWorkspaceFile(root, relativePath), { bigint: true });
+      if (
+        before.dev !== current.dev ||
+        before.ino !== current.ino ||
+        before.mtimeNs !== current.mtimeNs ||
+        before.ctimeNs !== current.ctimeNs ||
+        before.size !== current.size
+      )
+        throw new WorkspaceReadError('invalid_path');
+      return { resolvedPath, sizeBytes, sha256: hash.digest('hex') };
+    } finally {
+      await file.close();
+    }
+  } catch (error) {
+    const code = (error as NodeJS.ErrnoException).code;
+    if (code === 'ENOENT' || code === 'ENOTDIR') throw new WorkspaceReadError('not_found');
+    if (code === 'ELOOP' || code === 'EACCES' || code === 'EPERM')
+      throw new WorkspaceReadError('invalid_path');
     throw error;
   }
 }

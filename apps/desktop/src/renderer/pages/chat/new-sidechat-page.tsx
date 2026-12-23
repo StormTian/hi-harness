@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type FormEvent, type KeyboardEvent } from 'react';
+import { CHAT_ATTACHMENT_MAX_PER_MESSAGE } from '@hi-harness/contracts/chat-attachment';
 import type { createChatClient } from '@hi-harness/client-sdk';
 import type {
   ChatProfile,
@@ -12,14 +13,17 @@ import { useRuntimeCatalogs } from '../models/use-runtime-catalogs.js';
 import { Icon } from '../../ui/components.js';
 import { projectMonogram, projectTone } from './project-picker.js';
 import { t } from '../../i18n/locale.js';
+import {
+  AttachmentDrafts,
+  attachmentMarkdown,
+  chooseChatFiles,
+  savePastedFiles,
+  type Attachment,
+} from './attachments.js';
+import './attachments.css';
 import './new-sidechat-page.css';
 
 type Client = ReturnType<typeof createChatClient>;
-
-function queryToTitle(text: string): string {
-  const single = text.trim().replace(/\s+/g, ' ');
-  return single.length > 36 ? single.slice(0, 36) + '…' : single;
-}
 
 export function NewSidechatPage({
   client,
@@ -58,6 +62,8 @@ export function NewSidechatPage({
   const [profileId, setProfileId] = useState(ordered[0]?.profileId ?? '');
   const [selectedModel, setSelectedModel] = useState<RuntimeModelSelection | undefined>(undefined);
   const [text, setText] = useState('');
+  const [attachments, setAttachments] = useState<Attachment[]>([]);
+  const [attachmentBusy, setAttachmentBusy] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState('');
   const pendingSubmission = useRef<
@@ -115,25 +121,48 @@ export function NewSidechatPage({
     setSelectedModel(patch.model ?? undefined);
   }
 
+  async function attach(files?: File[], clipboard = false) {
+    if (submitting || attachmentBusy) return;
+    setAttachmentBusy(true);
+    setError('');
+    try {
+      const saved = await (files ? savePastedFiles(files, clipboard) : chooseChatFiles());
+      if (saved.length) {
+        const next = new Map([...attachments, ...saved].map((file) => [file.path, file]));
+        if (next.size > CHAT_ATTACHMENT_MAX_PER_MESSAGE) {
+          setError(t('desktop.attachments.limit'));
+          return;
+        }
+        pendingSubmission.current = undefined;
+        setAttachments([...next.values()]);
+      }
+    } catch {
+      setError(t('desktop.chat.attachmentUnavailable'));
+    } finally {
+      setAttachmentBusy(false);
+    }
+  }
+
   async function submit() {
     const trimmed = text.trim();
-    if (!trimmed || submitting) return;
+    if ((!trimmed && !attachments.length) || submitting || attachmentBusy) return;
+    const input = [trimmed, ...attachments.map(attachmentMarkdown)].filter(Boolean).join('\n\n');
     if (!activeProfileId) {
       onOpenSettings('runtime');
       return;
     }
     setSubmitting(true);
     setError('');
-    const title = queryToTitle(trimmed);
+
     // Reuse clientConversationId & clientMessageId across unconfirmed retries
     // so server-side deduplication recovers the original draft instead of creating a duplicate run.
     const existing = pendingSubmission.current;
     const submission =
-      existing && existing.profileId === activeProfileId && existing.text === trimmed
+      existing && existing.profileId === activeProfileId && existing.text === input
         ? existing
         : (pendingSubmission.current = {
             profileId: activeProfileId,
-            text: trimmed,
+            text: input,
             clientConversationId: crypto.randomUUID(),
             clientMessageId: crypto.randomUUID(),
           });
@@ -146,39 +175,38 @@ export function NewSidechatPage({
           model: effectiveModel,
         });
       }
-      const ops: Promise<unknown>[] = [
-        client.manageSidechats({
-          action: 'rename',
-          conversationId: draft.conversationId,
-          name: title,
-        }),
-      ];
       if (projectId && !projectId.startsWith('repo:')) {
-        ops.push(
+        void Promise.allSettled([
           client.manageSidechats({
             action: 'move',
             conversationId: draft.conversationId,
             folderId: projectId,
           }),
-        );
+        ]);
       }
-      void Promise.allSettled(ops);
-      await client.send(draft.conversationId, trimmed, clientMessageId, { response: 'receipt' });
+      await client.send(draft.conversationId, input, clientMessageId, { response: 'receipt' });
       pendingSubmission.current = undefined;
       window.dispatchEvent(new Event('hh-sidechats-changed'));
       const snapshot: ChatSnapshot = {
         ...draft,
-        title,
+        title:
+          draft.title ||
+          Array.from(trimmed.replace(/\s+/g, ' ') || attachments[0]?.name || '')
+            .slice(0, 40)
+            .join(''),
         ...(effectiveModel ? { model: effectiveModel } : {}),
-        messages: [
-          ...(draft.messages ?? []),
-          {
-            id: clientMessageId,
-            role: 'user',
-            text: trimmed,
-            createdAt: new Date().toISOString(),
-          },
-        ],
+        messages: draft.messages?.some((message) => message.clientMessageId === clientMessageId)
+          ? draft.messages
+          : [
+              ...(draft.messages ?? []),
+              {
+                id: clientMessageId,
+                clientMessageId,
+                role: 'user',
+                text: input,
+                createdAt: new Date().toISOString(),
+              },
+            ],
       };
       onCreated(snapshot);
     } catch {
@@ -248,7 +276,28 @@ export function NewSidechatPage({
             )}
           </div>
 
-          <form className="composer" onSubmit={handleSubmit}>
+          <form
+            className="composer"
+            onSubmit={handleSubmit}
+            onDragOver={(event) => {
+              if (event.dataTransfer.types.includes('Files')) event.preventDefault();
+            }}
+            onDrop={(event) => {
+              if (event.dataTransfer.files.length) {
+                event.preventDefault();
+                void attach(Array.from(event.dataTransfer.files));
+              }
+            }}
+          >
+            <AttachmentDrafts
+              attachments={attachments}
+              attachmentBusy={attachmentBusy}
+              disabled={submitting || attachmentBusy}
+              onRemove={(path) => {
+                pendingSubmission.current = undefined;
+                setAttachments((items) => items.filter((item) => item.path !== path));
+              }}
+            />
             <div className="composer-input-row">
               <textarea
                 rows={2}
@@ -260,10 +309,25 @@ export function NewSidechatPage({
                   pendingSubmission.current = undefined;
                   setText(event.target.value);
                 }}
+                onPaste={(event) => {
+                  if (event.clipboardData.files.length) {
+                    event.preventDefault();
+                    void attach(Array.from(event.clipboardData.files), true);
+                  }
+                }}
                 onKeyDown={handleKeyDown}
               />
             </div>
             <div className="composer-settings" aria-busy={submitting}>
+              <button
+                type="button"
+                className="icon-button composer-add"
+                aria-label={t('desktop.sessionReferences.upload')}
+                disabled={submitting || attachmentBusy || !activeProfileId}
+                onClick={() => void attach()}
+              >
+                <Icon name="plus" />
+              </button>
               <div className="composer-primary-actions">
                 <div
                   className="composer-execution"
@@ -297,7 +361,12 @@ export function NewSidechatPage({
                   className="send icon-button"
                   aria-label={t('desktop.chat.send')}
                   data-ui-tooltip={t('desktop.chat.sendEnter')}
-                  disabled={!text.trim() || submitting || !activeProfileId}
+                  disabled={
+                    (!text.trim() && !attachments.length) ||
+                    attachmentBusy ||
+                    submitting ||
+                    !activeProfileId
+                  }
                 >
                   <Icon name="arrow" />
                 </button>

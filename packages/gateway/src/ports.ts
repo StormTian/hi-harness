@@ -182,7 +182,12 @@ export interface GatewayMemory {
   read(
     context: RequestContext,
     file: 'agent' | 'user',
-  ): Promise<{ text: string; updatedAt?: string; configuredSoul?: string }>;
+  ): Promise<{
+    text: string;
+    updatedAt?: string;
+    configuredSoul?: string;
+    profileEntries?: Array<{ memoryId: string; title: string; summary: string }>;
+  }>;
   write(
     context: RequestContext,
     file: 'agent' | 'user',

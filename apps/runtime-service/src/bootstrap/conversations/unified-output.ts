@@ -18,7 +18,7 @@ import type { ConfiguredRuntimeHost } from '@hi-harness/runtime';
 import type { SchedulerService } from '@hi-harness/scheduler';
 import { artifactItems } from '../artifacts.js';
 
-const reviewPromptVersion = '1.5.0';
+const reviewPromptVersion = '1.6.0';
 const verdict = z.object({
   decision: z.enum(['inapp', 'digest', 'now', 'suppress']),
   reason: z.string().min(1).max(240),
@@ -164,6 +164,17 @@ export function createUnifiedOutput(options: {
     return { read, eventAt: candidates[0]!.timestamp };
   }
   const outputs = createOutputService({
+    digest: {
+      main: async (context) => (await conversations.main(context)).conversationId,
+      append: (context, conversationId, messageKey, text, beforeCommit) =>
+        conversations.appendExternalMessage(context, {
+          beforeCommit,
+          conversationId,
+          messageKey,
+          text,
+          sourceRef: `output-digest:${messageKey}`,
+        }),
+    },
     ...(options.onOutputGate && { onOutputGate: options.onOutputGate }),
     async reviewModels(context) {
       return catalog(context, (await conversations.main(context)).runtimeProfileId);
@@ -362,11 +373,23 @@ export function createUnifiedOutput(options: {
       signal.throwIfAborted();
       return JSON.stringify(await source.read()) === JSON.stringify(evidence);
     },
-    async answeredMention(context, input, origin, signal) {
+    async answeredMention(context, input, origin, signal, explicitOnly) {
       const source = await replySource(context, input, origin, signal);
       if (!source) return null;
       const evidence = await source.read();
       if (!evidence?.subsequent.some((m) => m.self)) return null;
+      if (explicitOnly) {
+        // A scheduled digest may use explicit channel reply metadata, never a second inference.
+        const reply = evidence.subsequent.find(
+          (m) =>
+            m.self &&
+            m.replyTo === evidence.question.id &&
+            (!evidence.eligibleReplyIds || evidence.eligibleReplyIds.includes(m.id)),
+        );
+        if (!reply) return null;
+        signal.throwIfAborted();
+        return JSON.stringify(await source.read()) === JSON.stringify(evidence) ? reply.id : null;
+      }
       const reviewer = await selectReviewer(context);
       const prompt = await createPromptService().render({
         id: 'output.mention-recheck',

@@ -1,1 +1,0 @@
-Asynchronous delegation support: {{support}}. Delegate only if a subagent tool is available this turn and permissions allow it. Follow the applicable delegation guide. Tool acceptance does not establish that a result was delivered. This capability description grants no additional authorization.

@@ -64,11 +64,15 @@ export interface ProgressAttachmentMeta {
   name: string;
   mediaType?: string;
   sizeBytes?: number;
+  /** Host-computed digest of local bytes at publication. */
+  sha256?: string;
   source: ProgressSourceRef;
 }
 
 export interface ProgressCoverMeta {
   alt?: string;
+  /** Host-computed digest of local bytes at publication. */
+  sha256?: string;
   source: ProgressSourceRef;
 }
 

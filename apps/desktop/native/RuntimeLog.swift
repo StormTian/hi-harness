@@ -10,15 +10,17 @@ final class RuntimeLog: @unchecked Sendable {
     private let files: RuntimeLogFiles
     private var reportedWriteError = false
 
-    init(directory: URL) throws {
-        files = try RuntimeLogFiles(directory: directory)
+    init(directory: URL, limit: UInt64 = 100 * 1024 * 1024) throws {
+        files = try RuntimeLogFiles(directory: directory, limit: limit)
         let reader = output.fileHandleForReading
         let descriptor = reader.fileDescriptor
         guard fcntl(descriptor, F_SETFL, O_NONBLOCK) != -1 else { throw runtimeLogError() }
         source = DispatchSource.makeReadSource(fileDescriptor: descriptor, queue: queue)
         let finished = self.finished
+        let files = self.files
         finished.enter()
         source.setCancelHandler {
+            files.close()
             try? reader.close()
             finished.leave()
         }
@@ -29,7 +31,9 @@ final class RuntimeLog: @unchecked Sendable {
     // 原生连接诊断与子进程共用轮转和文件锁，服务停止后也可写入已有日志。
     static func appendToExisting(_ data: Data, directory: URL) throws {
         guard FileManager.default.fileExists(atPath: directory.appendingPathComponent("runtime.log").path) else { return }
-        try RuntimeLogFiles(directory: directory).append(data)
+        let files = try RuntimeLogFiles(directory: directory)
+        defer { files.close() }
+        try files.append(data)
     }
 
     static func isArchiveName(_ name: String) -> Bool {
@@ -97,36 +101,80 @@ final class RuntimeLog: @unchecked Sendable {
     }
 }
 
-private struct RuntimeLogFiles {
-    private static let limit: UInt64 = 100 * 1024 * 1024
+private final class RuntimeLogFiles {
     private static let archiveCount = 19
+    private let limit: UInt64
     private let directory: URL
     private let active: URL
     private let lock: FileHandle
     private let fs = FileManager.default
+    private var activeFile: FileHandle?
 
-    init(directory: URL) throws {
+    init(directory: URL, limit: UInt64 = 100 * 1024 * 1024) throws {
+        self.limit = limit
         self.directory = directory
         active = directory.appendingPathComponent("runtime.log")
         lock = try openRuntimeLog(directory.appendingPathComponent(".runtime-log.lock"), O_CREAT | O_RDWR)
         try withLock { try trimLegacyLog() }
     }
 
+    deinit {
+        closeActive()
+    }
+
+    func close() {
+        closeActive()
+    }
+
     func append(_ data: Data) throws {
         try withLock {
             var offset = data.startIndex
             while offset < data.endIndex {
-                let file = try openRuntimeLog(active, O_CREAT | O_WRONLY | O_APPEND)
-                defer { try? file.close() }
-                let size = try file.seekToEnd()
-                if size >= Self.limit {
+                let (file, size) = try openActiveIfNeeded()
+                if size >= limit {
+                    closeActive()
                     try rotate()
                     continue
                 }
-                let end = min(offset + Int(Self.limit - size), data.endIndex)
-                try file.write(contentsOf: data[offset..<end])
+                let end = min(offset + Int(limit - size), data.endIndex)
+                do {
+                    try file.write(contentsOf: data[offset..<end])
+                } catch {
+                    closeActive()
+                    throw error
+                }
                 offset = end
             }
+        }
+    }
+
+    private func openActiveIfNeeded() throws -> (FileHandle, UInt64) {
+        if let file = activeFile {
+            var fdStat = stat()
+            var pathStat = stat()
+            if fstat(file.fileDescriptor, &fdStat) == 0,
+               lstat(active.path, &pathStat) == 0,
+               fdStat.st_dev == pathStat.st_dev,
+               fdStat.st_ino == pathStat.st_ino {
+                return (file, UInt64(max(0, fdStat.st_size)))
+            }
+            closeActive()
+        }
+        let file = try openRuntimeLog(active, O_CREAT | O_WRONLY | O_APPEND)
+        var fdStat = stat()
+        guard fstat(file.fileDescriptor, &fdStat) == 0 else {
+            let error = runtimeLogError()
+            try? file.close()
+            throw error
+        }
+        activeFile = file
+        return (file, UInt64(max(0, fdStat.st_size)))
+    }
+
+    private func closeActive() {
+        if let file = activeFile {
+            try? file.close()
+            activeFile = nil
         }
     }
 
@@ -147,13 +195,13 @@ private struct RuntimeLogFiles {
         let old = try openRuntimeLog(active, O_CREAT | O_RDWR)
         defer { try? old.close() }
         let size = try old.seekToEnd()
-        guard size > Self.limit else { return }
-        try old.seek(toOffset: size - Self.limit)
+        guard size > limit else { return }
+        try old.seek(toOffset: size - limit)
 
         let tail = try openRuntimeLog(staging, O_CREAT | O_TRUNC | O_WRONLY)
         do {
             defer { try? tail.close() }
-            var remaining = Int(Self.limit)
+            var remaining = Int(limit)
             while remaining > 0 {
                 guard let bytes = try old.read(upToCount: min(remaining, 1024 * 1024)), !bytes.isEmpty else {
                     throw CocoaError(.fileReadUnknown)

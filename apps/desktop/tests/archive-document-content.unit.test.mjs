@@ -35,3 +35,12 @@ test('editing keeps custom headings, notes, and empty fields outside the seed', 
     '## 自定义分组\n\n- 待确认：',
   );
 });
+
+test('the profile preview shows learned text without Markdown or wiki paths', () => {
+  const block =
+    '<!-- hh-memory:start -->\n## Preferences\n\n- **Reports**：Lead with results（[详情](<../wiki/id.md>)）\n<!-- hh-memory:end -->';
+  const profile = archiveDocumentContent('user', template + block, template);
+  assert.equal(profile.summary, 'Reports：Lead with results');
+  assert.equal(profile.manual, '');
+  assert.equal(profile.managed, block);
+});

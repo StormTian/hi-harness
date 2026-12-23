@@ -1,6 +1,53 @@
 import Foundation
 import CryptoKit
 
+struct CollectorStatusSnapshot: Equatable {
+    let state: String
+    let captured: Int
+    let uploaded: Int
+}
+
+enum CollectorPollPolicy {
+    static let activeIntervalNs: UInt64 = 2_000_000_000
+    static let idleIntervalNs: UInt64 = 5_000_000_000
+    static let pausedIntervalNs: UInt64 = 10_000_000_000
+    static let maxErrorBackoffNs: UInt64 = 30_000_000_000
+
+    static func sleepNanoseconds(
+        enabled: Bool,
+        captured: Int,
+        uploaded: Int,
+        consecutiveFailures: Int = 0
+    ) -> UInt64 {
+        if consecutiveFailures > 0 {
+            let base = enabled ? idleIntervalNs : activeIntervalNs
+            let shift = min(consecutiveFailures - 1, 4)
+            return min(base << shift, maxErrorBackoffNs)
+        }
+        if !enabled { return pausedIntervalNs }
+        return (captured > 0 || uploaded > 0) ? activeIntervalNs : idleIntervalNs
+    }
+
+    static func shouldWriteStatus(previous: CollectorStatusSnapshot?, next: CollectorStatusSnapshot) -> Bool {
+        guard let previous else { return true }
+        return previous != next || next.captured > 0 || next.uploaded > 0
+    }
+
+    static func persistStatus(
+        payload: [String: Any],
+        statusPath: String,
+        previous: CollectorStatusSnapshot?,
+        next: CollectorStatusSnapshot
+    ) -> CollectorStatusSnapshot? {
+        guard shouldWriteStatus(previous: previous, next: next) else { return previous }
+        guard let data = try? JSONSerialization.data(withJSONObject: payload),
+              (try? data.write(to: URL(fileURLWithPath: statusPath), options: .atomic)) != nil else {
+            return previous
+        }
+        return next
+    }
+}
+
 // A device has one active account/PA at a time. Only its authenticated session chooses ownership.
 @MainActor final class DesktopCollector {
     private enum Activation: Codable {
@@ -28,6 +75,7 @@ import CryptoKit
     private var task: Task<Void, Never>?
     private var revision: String?
     private var current: Current?
+    private var liveStatus: [String: Any]?
     private var changingSubscriptions = false
     private var phase = "paused"
     private var directory: URL { URL(fileURLWithPath: config.queuePath).deletingLastPathComponent() }
@@ -53,7 +101,7 @@ import CryptoKit
         let changedAt = Date().timeIntervalSinceReferenceDate
         let previousBinding = binding, previous = task
         previousBinding?.cancel(); previous?.cancel()
-        current = nil; phase = "starting"
+        current = nil; liveStatus = nil; phase = "starting"
         let credential: DesktopCredential?
         do {
             credential = try accounts.identity.current()
@@ -134,6 +182,7 @@ import CryptoKit
     }
 
     func status() -> [String: Any] {
+        if let liveStatus, current != nil { return liveStatus }
         if let current, let data = try? Data(contentsOf: URL(fileURLWithPath: current.config.statusPath)),
            let value = try? JSONSerialization.jsonObject(with: data) as? [String: Any] { return value }
         return ["state": phase, "timestamp": ISO8601DateFormatter().string(from: Date()), "captured": 0, "uploaded": 0]
@@ -171,12 +220,23 @@ import CryptoKit
         try current.queue.retainSubscriptions(current.subscriptions)
         return current.subscriptions.view()
     }
-    func cancel() { binding?.cancel(); preparing?.task.cancel(); task?.cancel(); current = nil; selection = nil; phase = "paused" }
+    func cancel() { binding?.cancel(); preparing?.task.cancel(); task?.cancel(); current = nil; liveStatus = nil; selection = nil; phase = "paused" }
     func stop() async { cancel(); await binding?.value; await task?.value }
 
     private func start(_ selected: Current, version: String) {
+        liveStatus = nil
         task = Task {
-            do { try await CollectorApp.collect(selected.config, queue: selected.queue, subscriptions: selected.subscriptions) }
+            do {
+                try await CollectorApp.collect(
+                    selected.config,
+                    queue: selected.queue,
+                    subscriptions: selected.subscriptions,
+                    onStatus: { [weak self] value in
+                        guard let self, self.current?.version == version else { return }
+                        self.liveStatus = value
+                    }
+                )
+            }
             catch {
                 guard !Task.isCancelled, accounts.identity.revision == version else { return }
                 failed(error)
@@ -185,7 +245,7 @@ import CryptoKit
     }
 
     private func failed(_ error: Error) {
-        current = nil; revision = nil
+        current = nil; liveStatus = nil; revision = nil
         phase = (error as? BridgeError)?.code ?? (error as? CollectorError)?.rawValue ?? "unavailable"
         if phase == "unauthenticated" {
             do { try Self.endInterval(config) }
