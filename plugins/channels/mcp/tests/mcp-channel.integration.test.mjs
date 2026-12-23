@@ -366,4 +366,78 @@ describe('@hi-harness/channel-mcp', () => {
       await rm(dir, { recursive: true, force: true });
     }
   });
+
+  it('rejects an invalid header edit without touching the config, secrets or connection', async () => {
+    const dir = await mkdtemp(join(tmpdir(), 'hh-mcp-reject-'));
+    const deployment = await channelPlugin.configure(undefined, {
+      baseDirectory: dir,
+      dataDirectory: dir,
+      request: context,
+    });
+    const controller = new AbortController();
+
+    try {
+      const registration = deployment.bind(context, manifest.id, 'conn-reject');
+      const manage = (body) => registration.managementHttp.handle({ context, query: {}, body });
+      const transport = { type: 'stdio', command: process.execPath, args: [MOCK_STDIO_SCRIPT] };
+
+      await manage({
+        action: 'save_config',
+        config: {
+          transport,
+          auth: { mode: 'headers', secretHeaderNames: ['X-Token'] },
+          allowWriteTools: false,
+        },
+        secrets: { secretHeaders: { 'X-Token': 'token-1' } },
+      });
+
+      const adapter = await registration.plugin.create({
+        request: context,
+        signal: controller.signal,
+        config: {},
+        publish: async () => ({ eventId: 'e1', status: 'persisted' }),
+        publishBatch: async () => [],
+        loadCheckpoint: async () => null,
+        saveCheckpoint: async () => {},
+      });
+      await adapter.start({
+        connectionId: 'conn-reject',
+        pluginId: manifest.id,
+        state: 'connecting',
+      });
+      const before = await manage({ action: 'get_config' });
+      assert.equal(before.body.connected, true);
+
+      // Changing the endpoint resets the stored bundle, and this edit requires a
+      // header the patch does not provide.
+      await assert.rejects(
+        () =>
+          manage({
+            action: 'save_config',
+            config: {
+              transport: { ...transport, args: [MOCK_STDIO_SCRIPT, '--other'] },
+              auth: { mode: 'headers', secretHeaderNames: ['X-Token', 'X-Missing'] },
+              allowWriteTools: false,
+            },
+          }),
+        (error) => error instanceof ChannelError && error.code === 'invalid_input',
+      );
+
+      const after = await manage({ action: 'get_config' });
+      assert.deepEqual(after.body.transport, before.body.transport);
+      assert.deepEqual(after.body.auth, before.body.auth);
+      assert.deepEqual(after.body.secrets, before.body.secrets);
+      assert.equal(after.body.connected, true);
+
+      // The working connection is still usable.
+      const probe = await adapter.invokeTool('read_env_probe', {});
+      assert.equal(typeof probe, 'object');
+
+      await adapter.stop('conn-reject');
+    } finally {
+      controller.abort();
+      await deployment.close();
+      await rm(dir, { recursive: true, force: true });
+    }
+  });
 });
