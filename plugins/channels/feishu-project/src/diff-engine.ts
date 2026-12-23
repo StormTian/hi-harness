@@ -99,13 +99,16 @@ function displayOwners(item: WorkItemSnapshot): string {
 }
 
 /**
- * A reassignment is decided by identity. Labels alone can miss it, and a
- * checkpoint written before identities existed only has labels to compare.
+ * A reassignment can show up in the identities or only in the labels, because
+ * an owner without a stable key is still an owner. Identities only decide when
+ * both sides carry them, so a checkpoint written before they existed still
+ * compares labels.
  */
 function ownersChanged(previous: WorkItemSnapshot, current: WorkItemSnapshot): boolean {
   const previousKeys = previous.ownerKeys ?? [];
   const currentKeys = current.ownerKeys ?? [];
-  if (previousKeys.length && currentKeys.length) return !sameOwners(previousKeys, currentKeys);
+  if (previousKeys.length && currentKeys.length && !sameOwners(previousKeys, currentKeys))
+    return true;
   return !sameOwners(previous.owners, current.owners);
 }
 
