@@ -14,6 +14,7 @@ import {
   manifest,
   normalizeWorkItemRecord,
   parseFeishuProjectWebhook,
+  watchSpaceFilter,
 } from '../dist/index.js';
 
 const MOCK_STDIO_SCRIPT = fileURLToPath(
@@ -604,6 +605,7 @@ it('rejects incomplete pages, missing query parameters and unverifiable filters 
       'incomplete_page',
       { properties: { cursor: {} }, execute: () => ({ items: [row], nextCursor: 'repeat' }) },
     ],
+    ['incomplete_page', { properties: { page_num: {} }, execute: () => ({ items: [row] }) }],
     ['unstructured_mcp_output', { execute: () => ({ items: [row, {}] }) }],
   ]) {
     const result = await syncFixture({ execute: () => ({ items: [row] }), ...input });
@@ -633,4 +635,195 @@ it('uses MQL for the first page and the session with group ID for later pages', 
     { project_key: 'p1', mql: 'SELECT * FROM story' },
     { project_key: 'p1', session_id: 's', group_pagination_list: [{ group_id: '1', page_num: 2 }] },
   ]);
+});
+
+it('keeps paging a full page without pagination metadata until a short page', async () => {
+  const calls = [];
+  const result = await syncFixture({
+    properties: { page_num: {}, page_size: {} },
+    execute(args) {
+      calls.push(args);
+      const rows =
+        args.page_num === 1
+          ? Array.from({ length: 50 }, (_, i) => ({ id: `a${i}`, title: 'First page' }))
+          : Array.from({ length: 10 }, (_, i) => ({ id: `b${i}`, title: 'Second page' }));
+      return { items: rows };
+    },
+  });
+  assert.equal(result.structured, true);
+  assert.equal(result.items.length, 60);
+  assert.deepEqual(
+    calls.map((args) => args.page_num),
+    [1, 2],
+  );
+});
+
+it('rejects a repeated full page instead of treating it as a complete space', async () => {
+  const result = await syncFixture({
+    properties: { page_num: {}, page_size: {} },
+    execute: () => ({
+      items: Array.from({ length: 50 }, (_, i) => ({ id: `a${i}`, title: 'Same page' })),
+    }),
+  });
+  assert.equal(result.structured, false);
+  assert.equal(result.reason, 'incomplete_page');
+  assert.deepEqual(result.items, []);
+});
+
+it('stops on an explicit end signal even when the page is full', async () => {
+  const calls = [];
+  const result = await syncFixture({
+    properties: { page_num: {}, page_size: {} },
+    execute(args) {
+      calls.push(args);
+      return {
+        items: Array.from({ length: 50 }, (_, i) => ({ id: `a${i}`, title: 'Page' })),
+        has_more: false,
+      };
+    },
+  });
+  assert.equal(result.structured, true);
+  assert.equal(result.items.length, 50);
+  assert.equal(calls.length, 1);
+});
+
+it('rejects a page that declares more rows than the reported total', async () => {
+  const result = await syncFixture({
+    properties: { page_num: {}, page_size: {} },
+    execute: () => ({
+      items: Array.from({ length: 50 }, (_, i) => ({ id: `a${i}`, title: 'Page' })),
+      has_more: true,
+      total: 50,
+    }),
+  });
+  assert.equal(result.structured, false);
+  assert.equal(result.reason, 'incomplete_page');
+  assert.deepEqual(result.items, []);
+});
+
+async function withManagement(handle) {
+  const dir = await mkdtemp(join(tmpdir(), 'hh-fp-manage-'));
+  const deployment = await channelPlugin.configure(undefined, {
+    baseDirectory: dir,
+    dataDirectory: dir,
+    request: context,
+  });
+  try {
+    const registration = deployment.bind(context, manifest.id, manifest.id);
+    await handle((body) => registration.managementHttp.handle({ context, query: {}, body }));
+  } finally {
+    await deployment.close();
+    await rm(dir, { recursive: true, force: true });
+  }
+}
+
+const connectionConfig = {
+  preset: 'remote-mcp',
+  transport: { type: 'streamable-http', url: 'https://mcp.example.com/mcp' },
+  auth: { mode: 'bearer' },
+  allowWriteTools: false,
+  allowedWriteTools: [],
+  syncEnabled: true,
+  syncIntervalSeconds: 600,
+  watchedSpaces: [{ projectKey: 'proj_a', onlyMine: true }],
+};
+
+it('keeps the latest watch settings when a stale connection form saves', async () => {
+  await withManagement(async (manage) => {
+    await manage({
+      action: 'save_config',
+      config: connectionConfig,
+      secrets: { bearerToken: 'token-1' },
+    });
+
+    // The watch form saves a newer scope from its own contribution.
+    await manage({
+      action: 'save_watch',
+      watchedSpaces: [{ projectKey: 'proj_b', onlyMine: false }],
+      syncEnabled: false,
+      syncIntervalSeconds: 30,
+    });
+
+    // The connection form still holds the old snapshot and saves an unrelated field.
+    const saved = await manage({
+      action: 'save_config',
+      config: { ...connectionConfig, requestTimeoutMs: 30_000 },
+    });
+    assert.equal(saved.status, 200);
+    assert.deepEqual(saved.body.watchedSpaces, [{ projectKey: 'proj_b', onlyMine: false }]);
+    assert.equal(saved.body.syncEnabled, false);
+    assert.equal(saved.body.syncIntervalSeconds, 30);
+
+    const view = await manage({ action: 'get_config' });
+    assert.deepEqual(view.body.watchedSpaces, [{ projectKey: 'proj_b', onlyMine: false }]);
+    assert.equal(view.body.syncEnabled, false);
+    assert.equal(view.body.syncIntervalSeconds, 30);
+  });
+});
+
+it('starts a quiet baseline when the authorization scope changes', async () => {
+  await withManagement(async (manage) => {
+    const space = { projectKey: 'proj_a', onlyMine: true };
+    const filterFor = (scopeId) =>
+      watchSpaceFilter({ ...connectionConfig, authScopeId: scopeId }, space);
+
+    const first = await manage({
+      action: 'save_config',
+      config: connectionConfig,
+      secrets: { bearerToken: 'token-1' },
+    });
+    const scopeA = first.body.authScopeId;
+    assert.equal(typeof scopeA, 'string');
+
+    // Saving an unrelated field keeps the same scope, so the baseline survives.
+    const same = await manage({
+      action: 'save_config',
+      config: { ...connectionConfig, requestTimeoutMs: 45_000 },
+    });
+    assert.equal(same.body.authScopeId, scopeA);
+    assert.equal(filterFor(same.body.authScopeId), filterFor(scopeA));
+
+    // Replacing the credential changes the scope and therefore the baseline identity.
+    const replaced = await manage({
+      action: 'save_config',
+      config: connectionConfig,
+      secrets: { bearerToken: 'token-2' },
+    });
+    const scopeB = replaced.body.authScopeId;
+    assert.notEqual(scopeB, scopeA);
+    assert.notEqual(filterFor(scopeB), filterFor(scopeA));
+
+    const item = (status) => [
+      normalizeWorkItemRecord(
+        { project_key: 'proj_a', work_item_id: 'w1', name: 'Item', status },
+        'proj_a',
+      ),
+    ];
+    const baseline = diffSpaceSnapshots({
+      checkpoint: emptyCheckpoint(),
+      projectKey: 'proj_a',
+      filter: filterFor(scopeA),
+      items: item('Open'),
+    });
+    assert.equal(baseline.events.length, 0);
+
+    // The same scope keeps reporting incremental changes.
+    const incremental = diffSpaceSnapshots({
+      checkpoint: baseline.nextCheckpoint,
+      projectKey: 'proj_a',
+      filter: filterFor(scopeA),
+      items: item('Done'),
+    });
+    assert.equal(incremental.events.length, 1);
+
+    // A changed scope re-establishes the baseline instead of reporting the new scope.
+    const rescoped = diffSpaceSnapshots({
+      checkpoint: incremental.nextCheckpoint,
+      projectKey: 'proj_a',
+      filter: filterFor(scopeB),
+      items: item('Done'),
+    });
+    assert.equal(rescoped.events.length, 0);
+    assert.equal(rescoped.baselineEstablished, true);
+  });
 });

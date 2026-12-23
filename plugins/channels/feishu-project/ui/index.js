@@ -340,7 +340,7 @@ function mountConnection(root, host, context, t, post) {
     if (context.showFeedback && msg) context.showFeedback(status, msg, tone, tone === 'danger');
   }
 
-  function buildPayload() {
+  function buildPayload({ includeWatch = false } = {}) {
     const isCli = presetSelect.value === 'meegle-cli';
     let transport = isCli
       ? {
@@ -397,10 +397,16 @@ function mountConnection(root, host, context, t, post) {
           .map((name) => name.trim())
           .filter(Boolean),
         ...(savedConfig.requestTimeoutMs ? { requestTimeoutMs: savedConfig.requestTimeoutMs } : {}),
-        watchedSpaces: savedWatch.watchedSpaces,
-        syncEnabled: savedWatch.syncEnabled,
-        syncIntervalSeconds: savedWatch.syncIntervalSeconds,
-        ...(savedWatch.syncToolName ? { syncToolName: savedWatch.syncToolName } : {}),
+        // The watch form saves these separately, so saving the connection must not
+        // send a snapshot that could be older than the stored settings.
+        ...(includeWatch
+          ? {
+              watchedSpaces: savedWatch.watchedSpaces,
+              syncEnabled: savedWatch.syncEnabled,
+              syncIntervalSeconds: savedWatch.syncIntervalSeconds,
+              ...(savedWatch.syncToolName ? { syncToolName: savedWatch.syncToolName } : {}),
+            }
+          : {}),
       },
       ...(Object.keys(secrets).length ? { secrets } : {}),
     };
@@ -447,7 +453,10 @@ function mountConnection(root, host, context, t, post) {
   testBtn.onclick = async () => {
     setBusy(true);
     try {
-      const res = await post({ action: 'test_connection', ...buildPayload() });
+      const res = await post({
+        action: 'test_connection',
+        ...buildPayload({ includeWatch: true }),
+      });
       if (context.signal.aborted) return;
       const parts = [t('testOk', { count: res.toolCount ?? 0 })];
       if (res.detectedSyncTool) parts.push(t('testSyncHint', { tool: res.detectedSyncTool }));
@@ -480,6 +489,12 @@ function mountConnection(root, host, context, t, post) {
       pluginSecretInput.value = '';
       savedConfig = res;
       savedHeaderNames = res.auth?.secretHeaderNames ?? res.secrets?.secretHeaderNames ?? [];
+      savedWatch = {
+        watchedSpaces: res.watchedSpaces ?? [],
+        syncEnabled: res.syncEnabled ?? true,
+        syncIntervalSeconds: res.syncIntervalSeconds ?? 120,
+        syncToolName: res.syncToolName,
+      };
       if (
         !res.connected &&
         res.auth?.mode === 'oauth' &&

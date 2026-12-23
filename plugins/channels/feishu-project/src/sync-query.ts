@@ -59,7 +59,17 @@ export function planQuery(tool: McpToolInfo, space: WatchedSpace, userKey?: stri
   const required = Array.isArray(schema.required) ? schema.required : [];
   if (required.some((name) => typeof name !== 'string' || !Object.hasOwn(queries[0]!, name)))
     throw new QueryError('unsupported_arguments');
-  return { queries, props, project, page, cursor, owner, types };
+  return { queries, props, project, page, cursor, owner, types, size };
+}
+
+/** The page size this query asked for, when the tool exposes one. */
+function requestedPageSize(
+  initial: RecordValue,
+  plan: ReturnType<typeof planQuery>,
+): number | undefined {
+  if (!plan.size) return undefined;
+  const value = initial[plan.size];
+  return typeof value === 'number' && Number.isSafeInteger(value) && value > 0 ? value : undefined;
 }
 
 function unpack(value: JsonValue) {
@@ -94,6 +104,7 @@ export async function* queryRows(
   let budget = 100;
   for (const initial of plan.queries) {
     const cursors = new Set<string>();
+    const pageSignatures = new Set<string>();
     let args = initial;
     let seen = 0;
     let total: number | undefined;
@@ -127,9 +138,25 @@ export async function* queryRows(
       if (more != null && typeof more !== 'boolean') throw new QueryError('incomplete_page');
       if (total !== undefined && (seen > total || (more === false && seen < total)))
         throw new QueryError('incomplete_page');
-      if (more !== true && (more === false || !next) && (total === undefined || seen === total))
+      if (more === undefined && !next && total === undefined && plan.page) {
+        // Nothing declares the end of the result set. A page-number tool only
+        // proves it ended with a short page, so a full page must be followed.
+        const size = requestedPageSize(initial, plan);
+        if (size === undefined) throw new QueryError('incomplete_page');
+        if (rows.length < size) break;
+      } else if (
+        more !== true &&
+        (more === false || !next) &&
+        (total === undefined || seen === total)
+      ) {
         break;
+      }
       if (!rows.length || seen === total) throw new QueryError('incomplete_page');
+      // A repeated page means the server ignored the requested page, so the
+      // result set can never be proven complete.
+      const signature = JSON.stringify(rows);
+      if (pageSignatures.has(signature)) throw new QueryError('incomplete_page');
+      pageSignatures.add(signature);
       if (session) {
         args = {
           [plan.project]: initial[plan.project]!,

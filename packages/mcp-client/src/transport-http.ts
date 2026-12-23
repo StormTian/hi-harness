@@ -1,4 +1,5 @@
 import { ChannelError } from '@hi-harness/contracts';
+import { buildRequestReply, classifyIncomingMessage } from './jsonrpc.js';
 import { consumeSseStream } from './sse.js';
 import { mapHttpStatusToChannelError, mapJsonRpcErrorToChannelError } from './tool-policy.js';
 import type {
@@ -172,21 +173,54 @@ export class LegacySseTransport implements McpTransport {
   }
 
   private handleMessage(msg: JsonRpcResponse): void {
-    if (typeof msg.method === 'string' && msg.id === undefined) {
-      this.options.onNotification?.(msg.method, msg.params);
+    const incoming = classifyIncomingMessage(msg);
+    if (incoming.kind === 'notification') {
+      this.options.onNotification?.(incoming.method, incoming.params);
       return;
     }
-    if (typeof msg.id !== 'number') return;
-    const waiter = this.pending.get(msg.id);
+    if (incoming.kind === 'request') {
+      void this.replyToRequest(incoming.id, incoming.method);
+      return;
+    }
+    if (incoming.kind !== 'response' || typeof incoming.id !== 'number') return;
+    const waiter = this.pending.get(incoming.id);
     if (!waiter) return;
-    this.pending.delete(msg.id);
-    if (msg.error) {
+    this.pending.delete(incoming.id);
+    const response = incoming.message;
+    if (response.error) {
       waiter.reject(
-        mapJsonRpcErrorToChannelError(msg.error.code, msg.error.message, waiter.writeOperation),
+        mapJsonRpcErrorToChannelError(
+          response.error.code,
+          response.error.message,
+          waiter.writeOperation,
+        ),
       );
       return;
     }
-    waiter.resolve(msg.result);
+    waiter.resolve(response.result);
+  }
+
+  private async replyToRequest(id: number | string, method: string): Promise<void> {
+    const endpoint = this.endpointUrl;
+    if (this.closed || !endpoint) return;
+    try {
+      const headers = await buildHeaders(
+        this.options.config,
+        this.options.resolveHeaders,
+        this.lifecycle.signal,
+        { 'Content-Type': 'application/json' },
+      );
+      const response = await this.fetchImpl(endpoint, {
+        method: 'POST',
+        redirect: 'error',
+        headers,
+        body: JSON.stringify(buildRequestReply(id, method)),
+        signal: this.lifecycle.signal,
+      });
+      await response.body?.cancel().catch(() => {});
+    } catch {
+      // Best effort: a server request cannot be answered after a disconnect.
+    }
   }
 
   private rejectAllPending(): void {
@@ -255,7 +289,7 @@ export class LegacySseTransport implements McpTransport {
       }
       if (response.headers.get('content-type')?.toLowerCase().includes('application/json')) {
         const msg = parseJsonRpcMessage(await response.text());
-        if (msg?.id === id) this.handleMessage(msg);
+        if (msg) this.handleMessage(msg);
       } else {
         await response.body?.cancel().catch(() => {});
       }
@@ -437,12 +471,17 @@ export class StreamableHttpTransport implements McpTransport {
           (event) => {
             const msg = parseJsonRpcMessage(event.data);
             if (!msg) return;
-            if (typeof msg.method === 'string' && msg.id === undefined) {
-              this.options.onNotification?.(msg.method, msg.params);
+            const incoming = classifyIncomingMessage(msg);
+            if (incoming.kind === 'notification') {
+              this.options.onNotification?.(incoming.method, incoming.params);
               return;
             }
-            if (msg.id === id) {
-              matched = msg;
+            if (incoming.kind === 'request') {
+              void this.replyToRequest(incoming.id, incoming.method);
+              return;
+            }
+            if (incoming.kind === 'response' && incoming.id === id) {
+              matched = incoming.message;
               return false;
             }
           },
@@ -471,17 +510,41 @@ export class StreamableHttpTransport implements McpTransport {
       throw new ChannelError(options.writeOperation ? 'unknown_outcome' : 'unavailable');
     }
     const msg = parseJsonRpcMessage(text);
-    if (!msg || msg.id !== id) {
+    const incoming = msg ? classifyIncomingMessage(msg) : { kind: 'unknown' as const };
+    if (incoming.kind !== 'response' || incoming.id !== id) {
       throw new ChannelError(options.writeOperation ? 'unknown_outcome' : 'unavailable');
     }
-    if (msg.error) {
+    const envelope = incoming.message;
+    if (envelope.error) {
       throw mapJsonRpcErrorToChannelError(
-        msg.error.code,
-        msg.error.message,
+        envelope.error.code,
+        envelope.error.message,
         options.writeOperation,
       );
     }
-    return msg.result;
+    return envelope.result;
+  }
+
+  private async replyToRequest(id: number | string, method: string): Promise<void> {
+    if (this.closed) return;
+    try {
+      const headers = await buildHeaders(
+        this.options.config,
+        this.options.resolveHeaders,
+        this.lifecycle.signal,
+        this.extraHeaders(),
+      );
+      const response = await this.fetchImpl(this.options.config.url, {
+        method: 'POST',
+        redirect: 'error',
+        headers,
+        body: JSON.stringify(buildRequestReply(id, method)),
+        signal: this.lifecycle.signal,
+      });
+      await response.body?.cancel().catch(() => {});
+    } catch {
+      // Best effort: a server request cannot be answered after a disconnect.
+    }
   }
 
   async notify(

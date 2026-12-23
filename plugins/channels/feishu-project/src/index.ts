@@ -1,4 +1,4 @@
-export { channelPlugin, manifest } from './deployment.js';
+export { channelPlugin, manifest, watchSpaceFilter } from './deployment.js';
 export { settingsPlugin } from './settings.js';
 export {
   createFeishuProjectStore,

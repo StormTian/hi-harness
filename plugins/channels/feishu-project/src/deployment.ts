@@ -1,4 +1,5 @@
-import { createHash } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
+import { isDeepStrictEqual } from 'node:util';
 import { z } from 'zod';
 import {
   ChannelError,
@@ -36,6 +37,8 @@ import {
   watchedSpacesSchema,
   type FeishuProjectConfig,
   type FeishuProjectSecrets,
+  type FeishuProjectSecretsPatch,
+  type WatchedSpace,
 } from './config.js';
 import {
   fetchWatchedSpaceViaMcp,
@@ -141,6 +144,63 @@ const manageBodySchema = z.discriminatedUnion('action', [
   z.strictObject({ action: z.literal('clear_secrets') }),
 ]);
 
+/**
+ * Identity of one watched space for checkpoint baselining. It covers the query
+ * shape and the effective authorization scope, so replacing credentials starts a
+ * quiet baseline instead of diffing the new scope against the previous one.
+ */
+export function watchSpaceFilter(config: FeishuProjectConfig, space: WatchedSpace): string {
+  return createHash('sha256')
+    .update(
+      JSON.stringify([
+        config.transport,
+        config.userKey,
+        config.syncToolName,
+        space.onlyMine,
+        space.workItemTypes,
+        space.viewIds,
+        space.mql,
+        config.authScopeId,
+      ]),
+    )
+    .digest('hex');
+}
+
+function sameSecretRecord(
+  left: Record<string, string> | undefined,
+  right: Record<string, string> | undefined,
+): boolean {
+  const entries = (value: Record<string, string> | undefined) =>
+    Object.entries(value ?? {}).sort(([a], [b]) => a.localeCompare(b));
+  return isDeepStrictEqual(entries(left), entries(right));
+}
+
+/** True when a save explicitly replaces stored credentials. */
+function secretsReplaced(
+  patch: FeishuProjectSecretsPatch | undefined,
+  before: FeishuProjectSecrets,
+): boolean {
+  if (!patch) return false;
+  const scalars = ['bearerToken', 'pluginId', 'pluginSecret', 'userToken', 'oauthClientSecret'];
+  for (const field of scalars) {
+    const value = patch[field as keyof FeishuProjectSecretsPatch];
+    if (value === undefined) continue;
+    const next = value === '' ? undefined : value;
+    if (next !== before[field as keyof FeishuProjectSecrets]) return true;
+  }
+  for (const field of ['secretHeaders', 'secretEnv'] as const) {
+    const value = patch[field];
+    if (value === undefined) continue;
+    const merged: Record<string, string> = { ...(before[field] ?? {}) };
+    for (const [name, entry] of Object.entries(value)) {
+      if (entry === '') delete merged[name];
+      else merged[name] = entry;
+    }
+    if (!sameSecretRecord(merged, before[field])) return true;
+  }
+  return false;
+}
+
 interface LiveState {
   config: FeishuProjectConfig | null;
   client?: McpClient | undefined;
@@ -161,6 +221,25 @@ export const channelPlugin: ChannelPluginFactory = {
     const connectionId = manifest.id;
     const states = new Map<string, LiveState>();
     const oauth = createMcpAuthorizationStore(store.secretsBackend);
+    const manageQueues = new Map<string, Promise<void>>();
+
+    /** Serializes management writes so a stale form cannot overwrite a newer save. */
+    async function withConnectionLock<T>(key: string, task: () => Promise<T>): Promise<T> {
+      const previous = manageQueues.get(key) ?? Promise.resolve();
+      let release!: () => void;
+      const gate = new Promise<void>((resolve) => {
+        release = resolve;
+      });
+      const chain = previous.then(() => gate);
+      manageQueues.set(key, chain);
+      await previous;
+      try {
+        return await task();
+      } finally {
+        release();
+        if (manageQueues.get(key) === chain) manageQueues.delete(key);
+      }
+    }
 
     const stateKey = (context: RequestContext) =>
       JSON.stringify([
@@ -288,9 +367,20 @@ export const channelPlugin: ChannelPluginFactory = {
     ): Promise<PluginHttpResponse> {
       const parsed = manageBodySchema.safeParse(request.body);
       if (!parsed.success) throw new ChannelError('invalid_input');
+      // The connection form and the watch form write the same record, so they run
+      // one at a time per connection.
+      return withConnectionLock(stateKey(request.context), () =>
+        runAction(parsed.data, request, control),
+      );
+    }
+
+    async function runAction(
+      action: z.infer<typeof manageBodySchema>,
+      request: PluginHttpRequest,
+      control?: ChannelManagementControl,
+    ): Promise<PluginHttpResponse> {
       const { context } = request;
       const key = stateKey(context);
-      const action = parsed.data;
 
       if (action.action === 'get_config') {
         const [config, secrets] = await Promise.all([
@@ -327,15 +417,43 @@ export const channelPlugin: ChannelPluginFactory = {
             await closeClient(current);
           }
         }
+        const before = await store.loadSecrets(context);
         const changedClientSecret =
           action.config.auth.mode === 'oauth' &&
           action.secrets?.oauthClientSecret !== undefined &&
-          action.secrets.oauthClientSecret !== (await store.loadSecrets(context)).oauthClientSecret;
+          action.secrets.oauthClientSecret !== before.oauthClientSecret;
         if (!sameMcpTarget(previous, action.config) || changedClientSecret) {
           await oauth.revoke(key, context, 'feishu-project', connectionId);
           await store.clearSecrets(context);
         } else await oauth.reset(key);
-        await store.saveConfig(context, action.config);
+        // A new target, authentication setting or credential can change what the
+        // server returns, so the next poll starts from a quiet baseline.
+        const authorizationChanged =
+          !previous ||
+          !isDeepStrictEqual(previous.transport, action.config.transport) ||
+          !isDeepStrictEqual(previous.auth, action.config.auth) ||
+          secretsReplaced(action.secrets, before);
+        const authScopeId = authorizationChanged ? randomUUID() : previous?.authScopeId;
+        // The watch form owns the watch settings; this form only updates the
+        // connection fields so a stale snapshot cannot restore older values.
+        const watch = previous ?? action.config;
+        const {
+          watchedSpaces: _watchedSpaces,
+          syncEnabled: _syncEnabled,
+          syncIntervalSeconds: _syncIntervalSeconds,
+          syncToolName: _syncToolName,
+          authScopeId: _authScopeId,
+          ...connection
+        } = action.config;
+        const next: FeishuProjectConfig = {
+          ...connection,
+          watchedSpaces: watch.watchedSpaces,
+          syncEnabled: watch.syncEnabled,
+          syncIntervalSeconds: watch.syncIntervalSeconds,
+          ...(watch.syncToolName !== undefined ? { syncToolName: watch.syncToolName } : {}),
+          ...(authScopeId !== undefined ? { authScopeId } : {}),
+        };
+        await store.saveConfig(context, next);
         const secrets = action.secrets
           ? await store.mergeSecrets(context, action.secrets)
           : await store.loadSecrets(context);
@@ -358,7 +476,7 @@ export const channelPlugin: ChannelPluginFactory = {
         return {
           status: 200,
           body: {
-            ...store.toPublicView(action.config, secrets),
+            ...store.toPublicView(next, secrets),
             connected,
             ...(serverInfo ? { serverInfo: serverInfo as unknown as JsonValue } : {}),
             ...(lastError ? { lastError } : {}),
@@ -523,6 +641,9 @@ export const channelPlugin: ChannelPluginFactory = {
       }
       states.delete(key);
       await oauth.revoke(key, context, 'feishu-project', connectionId);
+      // Removing the credentials removes the authorization scope as well.
+      const cleared = await store.loadConfig(context);
+      if (cleared) await store.saveConfig(context, { ...cleared, authScopeId: randomUUID() });
       await store.clearSecrets(context);
       return { status: 200, body: { cleared: true } };
     }
@@ -531,6 +652,12 @@ export const channelPlugin: ChannelPluginFactory = {
       async begin(context, signal) {
         const config = await store.loadConfig(context);
         if (!config || config.auth.mode !== 'oauth') throw new ChannelError('unsupported');
+        // A new authorization can grant a different scope, so the next poll must
+        // establish a quiet baseline instead of diffing against the previous scope.
+        await withConnectionLock(stateKey(context), async () => {
+          const current = await store.loadConfig(context);
+          if (current) await store.saveConfig(context, { ...current, authScopeId: randomUUID() });
+        });
         const secrets = await store.loadSecrets(context);
         const broker = await oauth.resolve(
           stateKey(context),
@@ -597,19 +724,7 @@ export const channelPlugin: ChannelPluginFactory = {
                     if (!state.config?.syncEnabled || !state.client?.isConnected()) return [];
                     const config = state.config;
                     return config.watchedSpaces.map((space) => ({
-                      filter: createHash('sha256')
-                        .update(
-                          JSON.stringify([
-                            config.transport,
-                            config.userKey,
-                            config.syncToolName,
-                            space.onlyMine,
-                            space.workItemTypes,
-                            space.viewIds,
-                            space.mql,
-                          ]),
-                        )
-                        .digest('hex'),
+                      filter: watchSpaceFilter(config, space),
                       projectKey: space.projectKey,
                       ...(space.label ? { label: space.label } : {}),
                     }));

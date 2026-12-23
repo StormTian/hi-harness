@@ -14,6 +14,9 @@ import {
 } from '../dist/index.js';
 
 const MOCK_STDIO_SCRIPT = fileURLToPath(new URL('./fixtures/mock-stdio-mcp.mjs', import.meta.url));
+const PING_COLLISION_SCRIPT = fileURLToPath(
+  new URL('./fixtures/mock-stdio-ping-collision.mjs', import.meta.url),
+);
 
 async function startHttpServer(handler) {
   const server = createServer(handler);
@@ -740,4 +743,67 @@ it('keeps path-scoped OAuth issuers and refuses metadata that declares another i
       ),
     (error) => error instanceof ChannelError && error.code === 'unavailable',
   );
+});
+
+it('answers a server request that reuses a pending call id over stdio', async () => {
+  const client = createMcpClient({
+    transport: { type: 'stdio', command: process.execPath, args: [PING_COLLISION_SCRIPT] },
+  });
+  try {
+    await client.connect();
+    const result = await client.callTool('update_work_item', {}, { writeOperation: true });
+    assert.deepEqual(JSON.parse(result.content[0].text), { ok: true, pingAnswered: true });
+  } finally {
+    await client.close();
+  }
+});
+
+it('answers a server request that reuses a pending call id over HTTP/SSE', async () => {
+  const posted = [];
+  const client = createMcpClient({
+    transport: { type: 'streamable-http', url: 'https://example.invalid/mcp' },
+    async fetch(_url, options) {
+      const msg = JSON.parse(options.body);
+      posted.push(msg);
+      if (msg.method === 'initialize') {
+        return Response.json({
+          jsonrpc: '2.0',
+          id: msg.id,
+          result: { protocolVersion: '2025-03-26' },
+        });
+      }
+      if (msg.method === 'notifications/initialized') return new Response(null, { status: 202 });
+      if (msg.method === 'tools/call') {
+        const events = [
+          { jsonrpc: '2.0', id: msg.id, method: 'ping' },
+          {
+            jsonrpc: '2.0',
+            id: msg.id,
+            result: { content: [{ type: 'text', text: JSON.stringify({ ok: true }) }] },
+          },
+        ]
+          .map((event) => `event: message\ndata: ${JSON.stringify(event)}\n\n`)
+          .join('');
+        return new Response(events, { headers: { 'content-type': 'text/event-stream' } });
+      }
+      return new Response(null, { status: 202 });
+    },
+  });
+
+  try {
+    await client.connect();
+    const result = await client.callTool('update_work_item', {}, { writeOperation: true });
+    assert.deepEqual(JSON.parse(result.content[0].text), { ok: true });
+
+    const callId = posted.find((msg) => msg.method === 'tools/call').id;
+    const isReply = (msg) => msg.method === undefined && msg.id === callId;
+    for (let attempt = 0; attempt < 50 && !posted.some(isReply); attempt++) {
+      await new Promise((resolve) => setTimeout(resolve, 10));
+    }
+    const reply = posted.find(isReply);
+    assert.ok(reply, 'the client must answer the server ping');
+    assert.deepEqual(reply.result, {});
+  } finally {
+    await client.close();
+  }
 });

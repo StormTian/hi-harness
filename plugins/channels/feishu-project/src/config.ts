@@ -54,6 +54,12 @@ export const feishuProjectConfigSchema = z.strictObject({
   syncToolName: safeId.max(128).optional(),
   watchedSpaces: watchedSpacesSchema.default([]),
   requestTimeoutMs: z.number().int().min(2_000).max(120_000).optional(),
+  /**
+   * Non-secret identity of the current authorization scope. It changes only when
+   * credentials or authentication settings are explicitly replaced, so a routine
+   * access-token refresh keeps the saved baseline.
+   */
+  authScopeId: safeId.max(128).optional(),
 });
 
 export type FeishuProjectConfig = z.infer<typeof feishuProjectConfigSchema>;
@@ -222,6 +228,7 @@ export function createFeishuProjectStore(dataDirectory: string) {
         syncEnabled: config?.syncEnabled ?? true,
         syncIntervalSeconds: config?.syncIntervalSeconds ?? 120,
         ...(config?.syncToolName ? { syncToolName: config.syncToolName } : {}),
+        ...(config?.authScopeId ? { authScopeId: config.authScopeId } : {}),
         watchedSpaces: config?.watchedSpaces ?? [],
         secrets: {
           hasBearerToken: Boolean(secrets.bearerToken),
