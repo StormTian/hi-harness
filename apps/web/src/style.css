@@ -612,3 +612,111 @@ dd {
   border-radius: 14px;
   padding: 8px 12px;
 }
+
+.chat-markdown {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.chat-markdown :is(h1, h2, h3, h4, h5, h6) {
+  color: var(--inkStrong);
+  line-height: 1.4;
+  font-weight: 600;
+  margin: 16px 0 8px;
+}
+.chat-markdown h1 {
+  font-size: 22px;
+}
+.chat-markdown h3 {
+  font-size: 17px;
+}
+.chat-markdown h4 {
+  font-size: 16px;
+}
+.chat-markdown h5 {
+  font-size: 15px;
+}
+.chat-markdown h6 {
+  font-size: 14px;
+}
+.chat-markdown :where(p, blockquote, ul, ol, pre, .chat-table) {
+  margin: 10px 0;
+}
+.chat-markdown p {
+  color: inherit;
+}
+.chat-markdown :is(ol, ul) {
+  padding-inline-start: 1.8em;
+}
+.chat-markdown li + li {
+  margin-top: 4px;
+}
+.chat-markdown ul > .task-list-item {
+  list-style: none;
+}
+.chat-markdown input[type='checkbox'] {
+  width: 1em;
+  height: 1em;
+  margin-inline: 0 0.25em;
+  vertical-align: -0.12em;
+}
+.chat-markdown ul > .task-list-item > input[type='checkbox'],
+.chat-markdown ul > .task-list-item > p > input[type='checkbox'] {
+  margin-inline-start: -1.5em;
+}
+.chat-markdown blockquote {
+  padding-inline-start: 12px;
+  border-inline-start: 3px solid var(--calloutBar);
+  color: var(--inkSecondary);
+}
+.chat-markdown :is(hr, .footnotes) {
+  border: 0;
+  border-top: 1px solid var(--border);
+  margin: 16px 0;
+}
+.chat-markdown .footnotes {
+  font-size: 0.9em;
+}
+.chat-markdown a {
+  color: var(--calloutBar);
+  text-underline-offset: 3px;
+}
+.chat-markdown :not(pre) > code {
+  white-space: pre-wrap;
+}
+.chat-markdown code {
+  font: 0.9em/1.6 var(--font-mono);
+  padding: 2px 4px;
+  border-radius: 4px;
+  background: var(--inputBackground);
+}
+.chat-markdown pre {
+  background: var(--inputBackground);
+  padding: 12px;
+  border-radius: 10px;
+}
+.chat-markdown pre code {
+  padding: 0;
+}
+.chat-markdown :is(pre, .chat-table) {
+  overflow-x: auto;
+}
+.chat-markdown table {
+  width: 100%;
+  border-collapse: collapse;
+}
+.chat-markdown :is(th, td) {
+  text-align: start;
+  vertical-align: top;
+  min-width: 7em;
+  padding: 6px 10px;
+  border-bottom: 1px solid var(--border);
+}
+.chat-markdown th {
+  background: var(--surfaceSubtle);
+}
+.chat-markdown > :first-child {
+  margin-top: 0;
+}
+.chat-markdown > :last-child {
+  margin-bottom: 0;
+}

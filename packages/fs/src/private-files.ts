@@ -44,6 +44,19 @@ export async function ensurePrivateDirectory(directory: string): Promise<void> {
   )
     throw Error('unsafe_private_directory');
 }
+export async function writeReadOnlySnapshot(directory: string, text: string) {
+  await ensurePrivateDirectory(directory);
+  const path = join(directory, randomUUID() + '.txt');
+  const file = await open(path, 'wx', 0o400);
+  try {
+    await file.writeFile(text);
+    if (process.platform === 'win32') await file.chmod(0o400);
+  } finally {
+    await file.close();
+  }
+  return path;
+}
+
 export async function writePrivateExecutable(path: string, contents: string): Promise<void> {
   await writePrivateTextFile(path, contents);
   if (process.platform !== 'win32') await chmod(path, 0o700);

@@ -2,6 +2,7 @@ import { DesktopToastLayer, FeedbackToast } from '../src/renderer/ui/result-toas
 import { act, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { ChatView } from '../src/renderer/pages/chat/chat';
+import { ConversationDrafts } from '../src/renderer/pages/chat/composer-draft';
 import { client } from '../src/renderer/host/chat-client';
 import { SettingsDetailContext } from '../src/renderer/ui/components';
 import { initializeLanguage, t } from '../src/renderer/i18n/locale';
@@ -63,94 +64,6 @@ function ChatWithSettings({ initialChat = chat }) {
   );
 }
 
-const lightweightModels = [
-  {
-    selection: { configurationId: 'bfc42657-7687-44b4-b997-c983691fc8dd', model: 'flash' },
-    label: 'Saved Flash',
-  },
-  { selection: { profileId: 'codex', model: 'mini' }, label: 'Native Mini' },
-  { selection: { accountProviderId: 'edition', model: 'fast' }, label: 'Account Fast' },
-];
-let titleModel = null;
-let availableTitleModels = lightweightModels;
-let rejectTitleSave = false;
-const titleWrites = [];
-client.sidechatTitleSettings = async () => ({ model: titleModel });
-client.outputReviewModels = async () => ({ options: availableTitleModels, incomplete: false });
-client.saveSidechatTitleSettings = async (input) => {
-  if (rejectTitleSave) {
-    rejectTitleSave = false;
-    throw Error('unavailable');
-  }
-  titleWrites.push(input);
-  titleModel = input.model;
-  return input;
-};
-
-async function verifyTitleModel(language) {
-  localStorage.setItem('hh.desktop.language', language);
-  initializeLanguage();
-  client.profiles = async () => [{ profileId: 'codex', kind: 'codex', availability: 'ready' }];
-  client.models = async () => [];
-  client.watch = () => ({ close: noop, refresh: noop });
-  const label = language === 'en' ? 'Side chat title model' : '旁聊标题模型';
-  const follow = language === 'en' ? 'Use the first-turn model' : '使用首轮对话的模型';
-  const root = createRoot(document.querySelector('#root'));
-  const press = (element) => act(async () => element.click());
-  async function open() {
-    await press(document.querySelector('#open-settings'));
-    await press(
-      [...document.querySelectorAll('dialog[open] nav button')].find(
-        (button) => button.textContent === t('settings.nav.models'),
-      ),
-    );
-    const row = [...document.querySelectorAll('dialog[open] .settings-form-row')].find(
-      (item) => item.querySelector('h3')?.textContent === label,
-    );
-    if (!row) throw Error('Missing ' + label + ' under Settings → Models');
-    const select = row.querySelector('select');
-    if (!select) throw Error('Missing model selector');
-    return select;
-  }
-  async function selectOption(select, optionLabel) {
-    const choice = [...select.options].find((option) => option.text === optionLabel);
-    if (!choice) throw Error('Missing title model choice ' + optionLabel);
-    await act(async () => {
-      select.value = choice.value;
-      select.dispatchEvent(new Event('change', { bubbles: true }));
-    });
-  }
-  try {
-    await act(async () => root.render(<ChatWithSettings />));
-    const select = await open();
-    if (select.selectedOptions[0]?.text !== follow) throw Error('Missing first-turn model default');
-    for (const model of lightweightModels) await selectOption(select, model.label);
-    await press(document.querySelector('dialog[open] .settings-heading-actions button'));
-    const reopened = await open();
-    if (reopened.selectedOptions[0]?.text !== 'Account Fast')
-      throw Error('Title model was not restored');
-    rejectTitleSave = true;
-    await selectOption(reopened, follow);
-    if (reopened.selectedOptions[0]?.text !== 'Account Fast')
-      throw Error('Unconfirmed save changed the persisted choice');
-    await press(document.querySelector('dialog[open] .settings-heading-actions button'));
-    availableTitleModels = [];
-    const unavailable = await open();
-    if (unavailable.selectedOptions[0]?.text !== 'fast')
-      throw Error('Missing saved choice when the catalog is empty');
-    await selectOption(unavailable, follow);
-    const expected = [
-      ...lightweightModels.map(({ selection }) => ({ model: selection })),
-      { model: null },
-    ];
-    if (JSON.stringify(titleWrites.splice(0)) !== JSON.stringify(expected))
-      throw Error('Incorrect title model save or reset');
-  } finally {
-    availableTitleModels = lightweightModels;
-    await act(async () => root.unmount());
-  }
-}
-
 async function verify(language, replyAt) {
   window.__hhDesktopLanguage = language;
   localStorage.setItem('hh.desktop.language', language);
@@ -184,10 +97,17 @@ async function verify(language, replyAt) {
     await click('#open-settings');
     if (document.activeElement !== document.querySelector('#settings-title'))
       throw new Error('Settings should focus its title on open');
+    await navigate(t('settings.nav.models'));
+    const card = document.querySelector('dialog[open] .runtime-conversation-models');
+    const manage = card?.querySelector('button.settings-navigation-row');
+    if (!manage?.textContent.includes(t('settings.modelSettings.customModels')) || manage.disabled)
+      throw new Error('Expected custom model management in model settings');
+    if (card.querySelector('.settings-form-row, select'))
+      throw new Error('Unexpected conversation model selector in main chat settings');
+  }
+  async function navigate(label) {
     const buttons = document.querySelectorAll('.settings-sidebar nav button');
-    await act(async () =>
-      [...buttons].find((button) => button.textContent === t('settings.nav.models')).click(),
-    );
+    await act(async () => [...buttons].find((button) => button.textContent === label).click());
   }
   try {
     await act(async () =>
@@ -209,7 +129,11 @@ async function verify(language, replyAt) {
       await openModels();
     }
     if (replyAt !== 'after-close') {
+      expectAlerts(settingsAlert, []);
+      await navigate(t('settings.nav.runtime'));
       expectAlerts(settingsAlert, [warning]);
+      await navigate(t('settings.nav.models'));
+      expectAlerts(settingsAlert, []);
       await close();
     }
     if (document.querySelector('dialog[open]')) throw new Error('Settings is still open');
@@ -217,7 +141,7 @@ async function verify(language, replyAt) {
     await click('.stop-execution');
     expectAlerts(chatAlert, [stopError]);
     await openModels();
-    expectAlerts(settingsAlert, [warning]);
+    expectAlerts(settingsAlert, []);
     await close();
     expectAlerts(chatAlert, [stopError]);
   } finally {
@@ -231,7 +155,10 @@ async function verifyChatFeedback(language) {
   client.profiles = async () => [{ profileId: 'codex', kind: 'codex', availability: 'ready' }];
   client.models = async () => [{ id: 'fixture', name: 'Fixture' }];
   client.watch = () => ({ close: noop, refresh: noop });
-  client.send = async () => {
+  const drafts = new ConversationDrafts();
+  const sent = [];
+  client.send = async (_, text) => {
+    sent.push(text);
     throw Error('fixture');
   };
   const messages = [
@@ -255,6 +182,7 @@ async function verifyChatFeedback(language) {
             agentName="Fixture"
             initialChat={{ ...chat, messages }}
             draftAddition={{ text: 'One more thing' }}
+            composerDrafts={drafts}
             onOpenSettings={noop}
             harnessRevision={0}
             modelSettingsRevision={0}
@@ -263,13 +191,36 @@ async function verifyChatFeedback(language) {
         </>,
       ),
     );
-    const send = document.querySelector('.composer button[type="submit"]:not(:disabled)');
-    if (
-      !send ||
-      send.textContent !== t('desktop.chat.addInstructions') ||
-      document.querySelector('.connection-hint')
-    )
-      throw Error('A running chat should offer Add instructions without extra guidance');
+    function expectAction(icon) {
+      const action = icon === 'arrow' ? 'send' : 'stopRun';
+      const buttons = document.querySelectorAll(
+        '.composer button[type="submit"], .composer .stop-execution',
+      );
+      const [button] = buttons;
+      if (
+        buttons.length !== 1 ||
+        button.disabled ||
+        button.textContent ||
+        !button.querySelector(`svg[data-icon="${icon}"]`) ||
+        button.getAttribute('aria-label') !== t('desktop.chat.' + action) ||
+        button.dataset.uiTooltip !==
+          t('desktop.chat.' + (icon === 'arrow' ? 'sendEnter' : action)) ||
+        document.querySelector('.connection-hint')
+      )
+        throw Error('Expected only the ' + icon + ' action');
+      return button;
+    }
+    const setDraft = (text, attachments = []) =>
+      act(async () => drafts.set(chat.conversationId, { text, attachments, references: [] }));
+    expectAction('arrow');
+    await setDraft('  ');
+    expectAction('stop');
+    await setDraft('', [{ name: 'notes.txt', path: '/tmp/notes.txt', kind: 'file' }]);
+    expectAction('arrow');
+    await act(async () => document.querySelector('.attachment-draft button').click());
+    expectAction('stop');
+    await setDraft('One more thing');
+    const send = expectAction('arrow');
     const accepted =
       language === 'zh-CN'
         ? '助手已接纳追加要求'
@@ -288,6 +239,12 @@ async function verifyChatFeedback(language) {
     const failure = t('desktop.chat.deliveryUnconfirmed');
     if (statuses().at(-1) !== failure || document.body.textContent.split(failure).length !== 2)
       throw Error('The send error should only appear on the message');
+    await setDraft('Follow up with Enter');
+    const input = document.querySelector('.composer [role="textbox"]');
+    const enter = new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true });
+    await act(async () => input.dispatchEvent(enter));
+    if (sent.length !== 2 || sent[0] !== 'One more thing' || sent[1] !== 'Follow up with Enter')
+      throw Error('Click and Enter should each send one follow-up to the running chat');
   } finally {
     await act(async () => root.unmount());
   }
@@ -408,7 +365,6 @@ window.IS_REACT_ACT_ENVIRONMENT = true;
 await verifyModelDialogBackdropAndFocus();
 await verifyToastLifetime();
 for (const language of ['zh-CN', 'en']) {
-  await verifyTitleModel(language);
   for (const replyAt of ['chat', 'settings', 'after-close']) await verify(language, replyAt);
   await verifyMissingRuntime(language);
   await verifyChatFeedback(language);

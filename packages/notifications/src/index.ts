@@ -11,6 +11,7 @@ export {
   classifyImageTarget,
   scanProgressInlineImages,
   scanChatInlineImages,
+  chatFileLinkAt,
   projectChatInlineImages,
   projectProgressMarkdownForClient,
   projectProgressPreviewText,

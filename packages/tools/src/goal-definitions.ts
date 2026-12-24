@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import {
+  goalTitleLimit,
   TaskConfirmationInputSchema,
   TaskTimeInputSchema,
   type JsonValue,
@@ -74,7 +75,7 @@ const progressCoverInput = z.union([
 /** 工具入参的唯一定义：invoke 用它校验并补默认值，对外 JSON Schema 也由它生成。 */
 export const goalToolInputs = {
   goals_create: z.strictObject({
-    title: text.describe('目标名称。'),
+    title: text.max(goalTitleLimit).describe('目标名称。'),
     description: text.describe(
       'Write short, clear sentences that make sense without the chat history. State the Goal’s purpose and scope. Name known people, departments, and projects, and say who is responsible for what. For an ongoing role, add the current holder in parentheses if known. Make clear which events belong to this Goal.',
     ),
@@ -128,7 +129,7 @@ export const goalToolInputs = {
     expectedRevision: revision,
     patch: z
       .strictObject({
-        title: text.optional(),
+        title: text.max(goalTitleLimit).optional(),
         description: text.optional(),
         domain: z.string().nullable().optional().describe('null 清空领域。'),
         rules: listEdit.optional(),

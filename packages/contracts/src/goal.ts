@@ -140,3 +140,5 @@ export type GoalSummary = Pick<
   Goal,
   'goalId' | 'title' | 'description' | 'kind' | 'domain' | 'state' | 'revision'
 >;
+
+export const goalTitleLimit = 120;

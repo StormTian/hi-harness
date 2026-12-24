@@ -1,8 +1,19 @@
+import { canEditGoal } from './task-status.js';
 import { FeedbackToast } from '../../ui/result-toast.js';
-import { t } from '../../i18n/locale.js';
+import { desktopAgentName, t } from '../../i18n/locale.js';
+import { GoalRuleFields, type RuleRow } from './goal-rule-fields.js';
 import { LoadingLabel } from '../../ui/loading.js';
-import { useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
-import type { GoalSummary } from '@hi-harness/contracts';
+import {
+  useEffect,
+  useId,
+  useContext,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type ComponentProps,
+  type ReactNode,
+} from 'react';
+import { goalTitleLimit, type GoalSummary } from '@hi-harness/contracts';
 import { Button } from '@heroui/react/button';
 import { Input } from '@heroui/react/input';
 import { TextArea } from '@heroui/react/textarea';
@@ -12,6 +23,8 @@ import { TopicIcon } from '../../ui/topic-icon.js';
 import { UiEmptyState } from '../../ui/ui-empty-state.js';
 import './goal-page.css';
 
+import { WideGoalLayout } from './goal-heading.js';
+
 const goalSidebarResizeQuery = '(width > 680px)';
 
 export function GoalActions({
@@ -20,6 +33,8 @@ export function GoalActions({
   onOpenChat,
   onEdit,
   onManage,
+  onHistory,
+  historyOpen,
   onToggle,
   onEnd,
 }: {
@@ -28,6 +43,8 @@ export function GoalActions({
   onOpenChat?: () => void;
   onEdit(): void;
   onManage?: () => void;
+  onHistory?: () => void;
+  historyOpen?: boolean;
   onToggle(): void;
   onEnd(): void;
 }) {
@@ -35,7 +52,14 @@ export function GoalActions({
   const actionsId = useId();
   const actions = useRef<HTMLDivElement>(null);
   const trigger = useRef<HTMLButtonElement>(null);
-  const canEdit = goal.state === 'active' || goal.state === 'paused';
+  const canEdit = canEditGoal(goal.state);
+  const inDetail = Boolean(onManage || onHistory);
+  const wasReadingHistory = useRef(false);
+  useLayoutEffect(() => {
+    if (wasReadingHistory.current && !historyOpen && document.activeElement === document.body)
+      trigger.current?.focus({ preventScroll: true });
+    wasReadingHistory.current = Boolean(historyOpen);
+  }, [historyOpen]);
 
   useEffect(() => {
     if (!open) return;
@@ -60,6 +84,7 @@ export function GoalActions({
     <div
       ref={actions}
       className="goal-actions tab-card-body"
+      data-detail-actions={inDetail ? '' : undefined}
       onBlur={(event) => {
         if (event.relatedTarget && !event.currentTarget.contains(event.relatedTarget))
           setOpen(false);
@@ -71,6 +96,12 @@ export function GoalActions({
         closeAndRestoreFocus();
       }}
     >
+      {onManage && canEdit && (
+        <button type="button" className="goal-inline-edit" onClick={onEdit}>
+          <Icon name="edit" />
+          {t('desktop.goal.edit')}
+        </button>
+      )}
       <IconButton
         ref={trigger}
         className="goal-more"
@@ -96,6 +127,11 @@ export function GoalActions({
             {t('desktop.goal.openConversation')}
           </button>
         )}
+        {onHistory && (
+          <button type="button" disabled={historyOpen} onClick={() => runAction(onHistory)}>
+            {t('desktop.chat.runHistory')}
+          </button>
+        )}
         {onManage && (
           <button type="button" onClick={() => runAction(onManage)}>
             {t('desktop.goal.details')}
@@ -103,9 +139,11 @@ export function GoalActions({
         )}
         {canEdit && (
           <>
-            <button type="button" onClick={() => runAction(onEdit)}>
-              {t('desktop.goal.edit')}
-            </button>
+            {!inDetail && (
+              <button type="button" onClick={() => runAction(onEdit)}>
+                {t('desktop.goal.edit')}
+              </button>
+            )}
             <button type="button" disabled={busy} onClick={() => runAction(onToggle)}>
               {goal.state === 'paused' ? t('desktop.goal.resume') : t('desktop.goal.pause')}
             </button>
@@ -124,7 +162,58 @@ export function GoalActions({
   );
 }
 
+export function GoalDetailFrame({
+  inline,
+  fromItems,
+  ...props
+}: ComponentProps<typeof Drawer> & { inline: boolean; fromItems?: boolean }) {
+  const wide = useContext(WideGoalLayout);
+  const back = useRef<HTMLButtonElement>(null);
+  useLayoutEffect(() => {
+    if (inline && props.onBack) back.current?.focus();
+  }, [inline, Boolean(props.onBack)]);
+  if (!inline) return <Drawer {...props} />;
+  return (
+    <section
+      className="goal-page-main goal-page-detail goal-detail-dialog"
+      aria-label={props.title}
+      onKeyDown={(event) => {
+        if (
+          event.key !== 'Escape' ||
+          event.defaultPrevented ||
+          !(event.target instanceof HTMLElement) ||
+          !event.currentTarget.contains(event.target) ||
+          event.target.closest(
+            'input,textarea,[contenteditable=true],dialog,[role=dialog],[role=menu],[aria-expanded=true]',
+          )
+        )
+          return;
+        if (props.onBack) props.onBack();
+        else if (!wide || fromItems) props.onClose();
+        else return;
+        event.preventDefault();
+      }}
+    >
+      {props.onBack && (
+        <header className="goal-task-navigation">
+          <button ref={back} type="button" className="workspace-return" onClick={props.onBack}>
+            <Icon name="back" />
+            {props.backLabel ?? t('settings.detail.back')}
+          </button>
+          <h2>{props.title}</h2>
+        </header>
+      )}
+      {props.children}
+    </section>
+  );
+}
+
 export function GoalPage({
+  selectedId,
+  unreadIds = [],
+  listCollapsed = false,
+  onListResize,
+  detail,
   goals,
   loaded,
   error,
@@ -135,6 +224,11 @@ export function GoalPage({
   starters,
   onMore,
 }: {
+  selectedId?: string;
+  unreadIds?: readonly string[];
+  listCollapsed?: boolean;
+  onListResize?: (wide: boolean) => void;
+  detail?: ReactNode;
   goals: readonly GoalSummary[];
   loaded: boolean;
   error: string;
@@ -145,9 +239,20 @@ export function GoalPage({
   starters?: ReactNode;
   onMore?: (() => void) | undefined;
 }) {
+  const trigger = useRef<HTMLButtonElement>(null);
+  const hasDetail = Boolean(detail);
+  useLayoutEffect(() => {
+    if (hasDetail) return;
+    trigger.current?.focus({ preventScroll: true });
+    trigger.current = null;
+  }, [hasDetail]);
   const [wide, setWide] = useState(() => matchMedia(goalSidebarResizeQuery).matches);
+  useLayoutEffect(() => {
+    onListResize?.(wide);
+  }, [wide, onListResize]);
+  const collapsed = wide && hasDetail && listCollapsed;
   const { column, handle, width } = useResizableColumn<HTMLElement>({
-    enabled: wide,
+    enabled: wide && !collapsed,
     storageKey: 'hh.goalListWidth',
     defaultWidth: (available) => Math.min(272, Math.max(208, available * 0.24)),
     controlsId: 'goal-page-sidebar',
@@ -162,11 +267,11 @@ export function GoalPage({
     // 背景画板位于滚动区外，与目标列表和手柄读取同一宽度。
     const main = column.current?.closest<HTMLElement>('.app-main');
     if (!main) return;
-    main.style.setProperty('--goal-page-sidebar-width', `${width}px`);
+    main.style.setProperty('--goal-page-sidebar-width', collapsed ? '0px' : `${width}px`);
     return () => {
       main.style.removeProperty('--goal-page-sidebar-width');
     };
-  }, [column, width]);
+  }, [column, collapsed, width]);
 
   const active = goals.filter((goal) => goal.state === 'active');
   const paused = goals.filter((goal) => goal.state === 'paused');
@@ -174,8 +279,25 @@ export function GoalPage({
   const groups = [
     { label: 'desktop.task.inProgress', items: active, initiallyOpen: true },
     { label: 'desktop.task.paused', items: paused, initiallyOpen: true },
-    { label: 'desktop.goal.ended', items: ended, initiallyOpen: false },
+    {
+      label: 'desktop.goal.ended',
+      items: ended,
+      initiallyOpen: ended.some((goal) => goal.goalId === selectedId),
+    },
   ] as const;
+  const firstId = groups.find((group) => group.items.length)?.items[0]?.goalId;
+  // Open once on entry. A deliberate Back must still expose the list on narrow screens.
+  const opened = useRef(false);
+  useLayoutEffect(() => {
+    if (selectedId) opened.current = true;
+    else if (!firstId) opened.current = false;
+    else if (loaded && (!opened.current || wide)) {
+      opened.current = true;
+      trigger.current = column.current?.querySelector<HTMLButtonElement>('.goal-page-row') ?? null;
+      onOpen(firstId);
+    }
+  }, [loaded, firstId, selectedId, onOpen, column, wide]);
+  const empty = loaded && !error && !goals.length && !selectedId;
   function list(items: readonly GoalSummary[]) {
     return (
       <ul className="goal-page-list" role="list">
@@ -184,13 +306,26 @@ export function GoalPage({
             <button
               type="button"
               className="goal-page-row tab-card-hit"
-              aria-haspopup="dialog"
-              onClick={() => onOpen(goal.goalId)}
+              aria-current={goal.goalId === selectedId ? true : undefined}
+              title={goal.title}
+              onClick={(event) => {
+                trigger.current = event.currentTarget;
+                onOpen(goal.goalId);
+              }}
             >
               <span className="goal-page-body tab-card-body">
                 <TopicIcon kind="goal" size="compact" />
                 <span className="goal-page-copy">
-                  <strong className="goal-page-title">{goal.title}</strong>
+                  <strong className="goal-page-title">
+                    {unreadIds.includes(goal.goalId) && (
+                      <span
+                        className="unread-dot"
+                        role="img"
+                        aria-label={t('settings.App.unreadMessages2')}
+                      />
+                    )}
+                    {goal.title}
+                  </strong>
                   {goal.description && (
                     <span className="goal-page-description">{goal.description}</span>
                   )}
@@ -204,11 +339,13 @@ export function GoalPage({
     );
   }
   return (
-    <section className="page goal-page card-tab">
+    <section className="page goal-page card-tab" data-detail={detail ? '' : undefined}>
       <div className="goal-page-scroll">
         <aside
           ref={column}
           id="goal-page-sidebar"
+          inert={collapsed}
+          aria-hidden={collapsed || undefined}
           className="goal-page-sidebar"
           aria-labelledby="goal-page-title"
         >
@@ -232,7 +369,7 @@ export function GoalPage({
                 <LoadingLabel>{t('desktop.goal.loading')}</LoadingLabel>
               </p>
             )}
-            {loaded && !active.length && !paused.length && (
+            {empty && (
               <UiEmptyState size="sm" title={t('desktop.goal.empty')} media={<Icon name="goals" />}>
                 <Button
                   type="button"
@@ -268,18 +405,23 @@ export function GoalPage({
             )}
           </div>
         </aside>
-        <section className="goal-page-main" aria-labelledby="goal-starters-title">
-          <div className="goal-starters">
-            <header className="goal-starters-heading">
-              <TopicIcon kind="goal" />
-              <h2 id="goal-starters-title">{t('desktop.goal.create')}</h2>
-              <p>{t('desktop.goal.createDescription')}</p>
-            </header>
-            {starters && <div className="card-tab-grid idea-card-grid">{starters}</div>}
-          </div>
-        </section>
+        <WideGoalLayout.Provider value={wide}>
+          {detail ||
+            (empty && (
+              <section className="goal-page-main" aria-labelledby="goal-starters-title">
+                <div className="goal-starters">
+                  <header className="goal-starters-heading">
+                    <TopicIcon kind="goal" />
+                    <h2 id="goal-starters-title">{t('desktop.goal.create')}</h2>
+                    <p>{t('desktop.goal.createDescription')}</p>
+                  </header>
+                  {starters && <div className="card-tab-grid idea-card-grid">{starters}</div>}
+                </div>
+              </section>
+            ))}
+        </WideGoalLayout.Provider>
       </div>
-      {handle}
+      {!collapsed && handle}
     </section>
   );
 }
@@ -288,61 +430,84 @@ export function CreateGoalDialog({
   onClose,
   preparing,
   error,
+  direct,
+  agentName = desktopAgentName(),
   onCompose,
 }: {
   onClose(): void;
   preparing: boolean;
   error: string;
-  onCompose(title: string, description: string): void;
+  direct: boolean;
+  agentName?: string | undefined;
+  onCompose(title: string, description: string, rules: string[]): void;
 }) {
   const [title, setTitle] = useState('');
   const [description, setDescription] = useState('');
+  const [rules, setRules] = useState<RuleRow[]>([]);
+  const nameField = useRef<HTMLInputElement>(null);
+  useLayoutEffect(() => {
+    nameField.current?.focus();
+  }, []);
+  const valid = !preparing && !!title.trim() && !!description.trim();
   return (
     <Drawer
-      title={t('desktop.goal.create')}
-      className="prd-dialog goal-form-dialog"
-      focusTitleOnOpen
+      title={t('desktop.goal.new')}
+      className="prd-dialog goal-edit-dialog goal-new-dialog"
+      focusTitleOnOpen={false}
+      placement="center"
       onClose={onClose}
     >
       <form
         className="goal-create-form"
         onSubmit={(event) => {
           event.preventDefault();
-          if (title.trim() && description.trim()) onCompose(title.trim(), description.trim());
+          if (valid)
+            onCompose(
+              title.trim(),
+              description.trim(),
+              rules.map((row) => row.value.trim()).filter(Boolean),
+            );
         }}
       >
-        <label>
-          {t('desktop.goal.outcome')}
-          <Input
-            variant="secondary"
-            fullWidth
-            value={title}
-            onChange={(event) => setTitle(event.target.value)}
-            maxLength={100}
-            required
-          />
-        </label>
-        <label>
-          {t('desktop.goal.assistance')}
-          <TextArea
-            variant="secondary"
-            fullWidth
-            value={description}
-            onChange={(event) => setDescription(event.target.value)}
-            maxLength={1600}
-            required
-            rows={4}
-          />
-        </label>
-        {error && <FeedbackToast tone="danger">{error}</FeedbackToast>}
+        <div className="goal-edit-fields">
+          <label>
+            {t('desktop.goal.name')}
+            <Input
+              ref={nameField}
+              variant="secondary"
+              fullWidth
+              value={title}
+              placeholder={t('desktop.goal.outcome')}
+              onChange={(event) => setTitle(event.target.value)}
+              maxLength={goalTitleLimit}
+              disabled={preparing}
+              required
+            />
+          </label>
+          <label>
+            {t('desktop.goal.description')}
+            <TextArea
+              variant="secondary"
+              fullWidth
+              value={description}
+              placeholder={t('desktop.goal.assistance', { agent: agentName })}
+              onChange={(event) => setDescription(event.target.value)}
+              maxLength={1600}
+              disabled={preparing}
+              required
+              rows={3}
+            />
+          </label>
+          {direct && <GoalRuleFields rows={rules} change={setRules} disabled={preparing} />}
+          {error && <FeedbackToast tone="danger">{error}</FeedbackToast>}
+        </div>
         <footer>
-          <button
-            type="submit"
-            className="pill primary"
-            disabled={preparing || !title.trim() || !description.trim()}
-          >
-            {t('desktop.goal.reviewInMainChat')}
-          </button>
+          <Button type="button" variant="ghost" onPress={onClose} isDisabled={preparing && !error}>
+            {t('desktop.action.cancel')}
+          </Button>
+          <Button type="submit" className="pill primary" variant="primary" isDisabled={!valid}>
+            {t(direct ? 'desktop.goal.create' : 'desktop.goal.reviewInMainChat')}
+          </Button>
         </footer>
       </form>
     </Drawer>

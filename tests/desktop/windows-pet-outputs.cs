@@ -415,16 +415,119 @@ using var readScope = new CancellationTokenSource();
 PetAttention readFeed = null!;
 readFeed = new PetAttention(ToastRequest, Toast, () => viewing == null,
     _ => readFeed.MarkViewed(viewing, Mark), readScope.Token, UnexpectedSessionCheck);
-currentFrame = Frame(Offer("goal", 1, silent: true, chat: "goal"), Offer("other", 1, silent: true, chat: "other"));
+// Settings may replace a queued chat before a recycled WebView is ready.
+// The new page can then report manual selections without the unsent token.
+var context = new PetConversationContext();
+// A missing ready reply must not re-open an unconsumed import over a later selection.
+Check(!context.Ready && context.MarkReady() && context.Ready);
+context.QueueNavigation("user", id => id, replayUntilHandled: false);
+context.DidDispatch();
+context.QueueNavigation("user", id => id);
+var chosen = context.QueuedMessage;
+context.DidDispatch();
+Check(!context.MarkReady() && context.QueuedMessage == null);
+Check(context.Report("user", "chosen", chosen) && context.Viewed("user", true) == "chosen");
+context.DocumentChanged();
+Check(!context.Ready && context.MarkReady() && !context.MarkReady());
+context.QueueNavigation("user", id => id);
+var unsent = context.QueuedMessage;
+context.DocumentChanged();
+context.ClearUnless("user");
+Check(unsent != null && context.QueuedMessage == unsent && !context.Report("user", "previous", null));
+string DispatchSettings()
+{
+    context.ClearUnless(null);
+    context.QueueNavigation("user", id => id, replayUntilHandled: false);
+    var settings = context.QueuedMessage!;
+    context.DidDispatch();
+    return settings;
+}
+// Dispatch is not acknowledgement. The old document can disappear before
+// an async lookup ends, or send a late pagehide, visibility report or ack.
+context.DidDispatch();
+Check(context.Report("user", null, unsent));
+context.Acknowledge("other", unsent);
+context.DocumentChanged();
+var replay = context.QueuedMessage;
+Check(replay != null && replay != unsent && !context.Report("user", "previous", null));
+context.Acknowledge("user", replay);
+context.DidDispatch();
+context.Acknowledge("user", unsent);
+Check(!context.Report("user", "previous", unsent) && !context.Report("user", "previous", null));
+context.DocumentChanged();
+var lastDelivery = context.QueuedMessage;
+Check(lastDelivery != null && lastDelivery != replay);
+context.DidDispatch();
+context.Acknowledge("user", lastDelivery);
+Check(context.Viewed("user", true) == null && !context.Report("user", "previous", replay));
+context.DocumentChanged();
+Check(context.QueuedMessage == null && !context.Report("user", "old", lastDelivery));
+context.QueueNavigation("user", id => id);
+context.DidDispatch();
+context.ClearUnless("another-user");
+context.DocumentChanged();
+Check(context.QueuedMessage == null);
+var settingsId = DispatchSettings();
+Check(context.QueuedMessage == null && !context.Report("user", "stale", unsent));
+Check(context.Report("user", "manual", settingsId) && context.Viewed("user", true) == "manual");
+context.QueueNavigation("user", id => id);
+context.ClearUnless("other");
+Check(context.QueuedMessage == null && context.Viewed("user", true) == null);
+
+// The previous chat has both an unread reply and an approval. Its visibility
+// events must not resume reads after dispatch, even if settings open next.
+Check(context.Report("user", "other", null));
+Check(context.Viewed("user", false) == null && context.Viewed("user", true) == "other");
+currentFrame = Frame(Offer("goal", 1, silent: true, chat: "goal"), Offer("other", 1, silent: true, chat: "other"),
+    new { key = "previous-approval", kind = "approval", conversationId = "other", title = "Check", summary = "Check",
+        createdAt = "2026-12-01T00:00:00Z", requiresAction = true, systemNotification = false });
 await readFeed.Refresh();
-Check(!readFeed.MarkViewed(null, Mark) && localReads.Count == 0);
-Check(readFeed.MarkViewed("goal", Mark) && !readFeed.MarkViewed("goal", Mark));
+bool Activate() => readFeed.MarkViewed(context.Viewed("user", true), Mark);
+// Directly opening settings activates the window before the overlay mounts.
+// The previously visible chat has an unread reply and an approval.
+settingsId = DispatchSettings();
+Check(!Activate() && localReads.Count == 0);
+Check(!context.Report("user", "other", null) && !Activate() && localReads.Count == 0);
+context.QueueNavigation("user", id => id);
+var firstClick = context.QueuedMessage;
+context.DidDispatch();
+var nextSettings = DispatchSettings();
+Check(!Activate() && !context.Report("user", "other", null));
+Check(!context.Report("user", "other", settingsId) && !Activate());
+Check(!context.Report("user", "other", firstClick) && !Activate());
+context.ClearUnless("user");
+Check(!Activate() && localReads.Count == 0);
+// Failed lookups cannot acknowledge a different click, even for the same destination.
+context.QueueNavigation("user", id => id);
+var retry = context.QueuedMessage;
+context.DidDispatch();
+Check(!context.Report("user", "goal", firstClick));
+Check(!context.Report("another-user", "goal", retry) && !Activate());
+Check(context.Report("user", "goal", retry));
+Check(context.Viewed("user", false) == null && context.Viewed("another-user", true) == null);
+Check(Activate() && !Activate() && localReads.SetEquals(new[] { "goal" }));
+Check(!context.Report("user", null, firstClick) && context.Viewed("user", true) == "goal");
+var restoredSettings = DispatchSettings();
+Check(context.Viewed("user", true) == null && !context.Report("user", "other", firstClick));
+Check(!context.Report("user", "other", nextSettings) && !Activate());
+Check(!context.Report("user", "other", retry) && !Activate() && localReads.SetEquals(new[] { "goal" }));
+Check(context.Report("user", "goal", restoredSettings) && context.Viewed("user", true) == "goal");
+Check(!context.Report("user", null, retry) && context.Viewed("user", true) == "goal");
+Check(context.Report("user", null, restoredSettings) && !Activate());
+context.DocumentChanged();
+Check(!context.Report("user", "goal", retry));
+Check(context.Report("another-user", "other", null) && !Activate());
+context.ClearUnless(null);
+Check(context.Viewed("another-user", true) == null);
 viewing = "chat";
 currentFrame = Frame(Offer("main", 1, silent: true), Offer("other", 1, silent: true, chat: "other"),
     new { key = "approval", kind = "approval", conversationId = "chat", title = "Check", summary = "Check",
         createdAt = "2026-12-01T00:00:00Z", requiresAction = true, systemNotification = false });
 await readFeed.Refresh();
-Check(localReads.SetEquals(new[] { "goal", "main" }));
+Check(localReads.SetEquals(new[] { "goal", "main", "approval" }));
+var viewedAction = currentFrame.GetProperty("items").EnumerateArray().Last();
+Check(PetSnapshot.IsSeen(viewedAction, null, ["approval"]) && !PetSnapshot.IsResultRead(viewedAction));
+Check(!PetSnapshot.IsSeen(viewedAction, ["approval"], null));
 viewing = null;
 currentFrame = Frame(Offer("main", 2), Offer("goal", 2, chat: "goal"), Offer("other", 1, chat: "other"));
 await readFeed.Refresh();

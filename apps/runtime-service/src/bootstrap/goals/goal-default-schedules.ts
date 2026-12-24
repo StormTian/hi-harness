@@ -137,7 +137,9 @@ export function createGoalDefaultSchedules(deps: {
     );
     if (!schedule || (schedule.state !== 'active' && schedule.state !== 'paused')) return;
     const useNewTimes =
-      schedule.rule.kind === 'cron' && schedule.rule.expression === legacyDaytimeCheckinCron;
+      schedule.rule.kind === 'cron' &&
+      !schedule.rule.additionalExpressions &&
+      schedule.rule.expression === legacyDaytimeCheckinCron;
     const conversationId = schedule.source.conversationId;
     const useNewText = await isLegacyGoalCheckinInstruction(
       schedule.instruction,

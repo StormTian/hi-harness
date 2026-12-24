@@ -424,9 +424,11 @@ export function createPlanningPlanners(deps: PlanningPlannerDeps): PlannedPlanni
         const doneWhen = patch.doneWhen
           ? applyStringListEdits(current.doneWhen, patch.doneWhen)
           : current.doneWhen;
-        const rules = patch.rules
-          ? applyStringListEdits(current.rules, patch.rules)
-          : current.rules;
+        const rules = !patch.rules
+          ? current.rules
+          : 'set' in patch.rules
+            ? patch.rules.set
+            : applyStringListEdits(current.rules, patch.rules);
         if (!doneWhen || !rules) return { status: 'invalid_item_number' };
 
         const domain = patch.domain === undefined ? current.domain : patch.domain;
@@ -589,6 +591,14 @@ export function createPlanningPlanners(deps: PlanningPlannerDeps): PlannedPlanni
         }
         if (task.state !== 'awaiting_confirmation') {
           return { status: 'invalid_transition' };
+        }
+        // Check the goal under the same planning lock as the write, after idempotent replays.
+        if (task.goalId) {
+          const goal = await reader.getGoal(scope, task.goalId);
+          if (!goal || goal.ownerPrincipalId !== input.principalId) return { status: 'not_found' };
+          if (goal.state !== 'active' && goal.state !== 'paused') {
+            return { status: 'invalid_transition' };
+          }
         }
         if (task.confirmation.inputPrompt && !input.feedback.trim()) {
           return { status: 'invalid_input' };
@@ -848,9 +858,11 @@ export function createPlanningPlanners(deps: PlanningPlannerDeps): PlannedPlanni
               }
             : (current.confirmation ?? null);
 
-        const doneWhenList = patch.doneWhen
-          ? applyStringListEdits(current.doneWhen, patch.doneWhen)
-          : current.doneWhen;
+        const doneWhenList = !patch.doneWhen
+          ? current.doneWhen
+          : 'set' in patch.doneWhen
+            ? patch.doneWhen.set
+            : applyStringListEdits(current.doneWhen, patch.doneWhen);
         if (!doneWhenList) return { status: 'invalid_item_number' };
 
         const dependsOnList = patch.dependsOn ?? current.dependsOn;

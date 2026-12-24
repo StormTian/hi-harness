@@ -342,6 +342,7 @@ internal sealed class DesktopWindow : Window
             toast.Click += (_, _) => notifications?.SetToastEnabled(!toast.Checked);
         }
         Activated += (_, _) => {
+            if (!IsMainForeground) return;
             // A system toast may be in flight even if the pet window is hidden.
             Pets?.InterruptDelivery();
             Pets?.RefreshViewedConversation();
@@ -376,32 +377,45 @@ internal sealed class DesktopWindow : Window
 
     private WindowsLink? pendingLink;
     private PetPage? pendingPage;
-    private string? pendingAttention;
-    private bool petPageReady;
     internal void QueueLink(WindowsLink link)
     {
         bool chat = link is { PetId: null, LocalPath: null };
         pendingLink = chat ? null : link;
         OpenPetPage(chat ? PetPage.MainChat : PetPage.Settings);
     }
-    internal void OpenPetPage(PetPage page)
+    internal void OpenPetPage(PetPage page, Action? placeWindow = null)
     {
-        pendingAttention = null;
+        if (page == PetPage.MainChat && Pets?.Identity is { } identity) {
+            OpenPetAttention(null, identity, placeWindow);
+            return;
+        }
+        // Invalidate the previous view before restoring the window. The
+        // current account may still be loading for a cold-start app link.
+        companionContext.ClearUnless(null);
+        notifications?.ClearContext();
         pendingPage = page;
-        if (IsLoaded) RestoreWindow();
         DispatchPetPage();
+        placeWindow?.Invoke();
+        if (IsLoaded) RestoreWindow();
     }
-    internal void OpenPetAttention(JsonElement item, string identity)
+
+    internal void OpenPetAttention(JsonElement? item, string identity, Action? placeWindow = null)
     {
-        string? Field(string name) => item.TryGetProperty(name, out var value) ? value.GetString() : null;
-        pendingAttention = JsonSerializer.Serialize(new { petAttention = new {
-            identity, kind = Field("kind"), conversationId = Field("conversationId"),
+        // A replay can outlive the snapshot that owned this JsonElement.
+        var reminder = item?.Clone();
+        string? Field(string name) => reminder is { } target && target.TryGetProperty(name, out var value) ? value.GetString() : null;
+        // Even moving a minimized window between screens can activate it.
+        companionContext.QueueNavigation(identity, deliveryId => JsonSerializer.Serialize(new { petAttention = new {
+            identity, deliveryId, kind = Field("kind"), conversationId = Field("conversationId"),
             conversationPurpose = Field("conversationPurpose"), goalId = Field("goalId"),
             runId = Field("runId"), messageId = Field("messageId"), approvalId = Field("approvalId")
-        } });
-        pendingPage = PetPage.MainChat;
-        if (IsLoaded) RestoreWindow();
+        } }));
+        notifications?.ClearContext();
+        pendingPage = null;
+        // Queue the renderer's read suspension before any focus events.
         DispatchPetPage();
+        placeWindow?.Invoke();
+        if (IsLoaded) RestoreWindow();
     }
     internal void OnLaunchContentReady()
     {
@@ -417,17 +431,29 @@ internal sealed class DesktopWindow : Window
     internal void OnPetPageReady()
     {
         OnLaunchContentReady();
-        if (!petPageReady && !File.Exists(Path.Combine(petData, "pet-hidden"))) SetPetVisibility(true);
-        petPageReady = true;
-        if (pendingLink != null) pendingPage ??= PetPage.Settings;
+        if (companionContext.MarkReady()) {
+            if (!File.Exists(Path.Combine(petData, "pet-hidden"))) SetPetVisibility(true);
+            // Recover an unconsumed link once per document, never over a newer selection.
+            if (pendingLink != null && companionContext.QueuedMessage == null)
+                pendingPage ??= PetPage.Settings;
+        }
+        ReportPetPanel();
         DispatchPetPage();
     }
     private void DispatchPetPage()
     {
-        if (!petPageReady || pendingPage == null || PetCore == null) return;
-        PetCore.PostWebMessageAsJson(pendingAttention ??
+        if (!companionContext.Ready || PetCore == null) return;
+        // A visibility report posted before opening settings can arrive after
+        // activation. Only the document returning from settings has this ID.
+        if (companionContext.QueuedMessage == null && pendingPage == PetPage.Settings &&
+            Pets?.Identity is { } identity)
+            companionContext.QueueNavigation(identity, deliveryId =>
+                JsonSerializer.Serialize(new { petOpen = true, deliveryId }), replayUntilHandled: false);
+        var message = companionContext.QueuedMessage;
+        if (message == null && pendingPage == null) return;
+        PetCore.PostWebMessageAsJson(message ??
             (pendingPage == PetPage.MainChat ? "{\"petOpenMain\":true}" : "{\"petOpen\":true}"));
-        pendingAttention = null;
+        companionContext.DidDispatch();
         pendingPage = null;
     }
     internal string? TakeLink()
@@ -446,25 +472,31 @@ internal sealed class DesktopWindow : Window
     }
     private void ClearHiddenDraft(bool disconnected)
     {
-        hiddenDraft = null; pendingLink = null; pendingPage = null; pendingAttention = null;
-        ClearCompanionConversation();
+        hiddenDraft = null; pendingLink = null; pendingPage = null;
+        companionContext.ClearUnless(null);
     }
 
-    private string? companionIdentity, companionConversation;
-    internal void ClearCompanionConversation() => companionIdentity = companionConversation = null;
-    internal void ClearCompanionConversationUnless(string? identity)
+    private readonly PetConversationContext companionContext = new();
+
+    internal void ClearCompanionConversation() => companionContext.DocumentChanged();
+
+    internal void ClearCompanionConversationUnless(string? identity) => companionContext.ClearUnless(identity);
+
+    internal void AcknowledgeCompanionNavigation(string? identity, string? deliveryId)
     {
-        if (companionIdentity != identity) ClearCompanionConversation();
+        if (companionContext.Ready) companionContext.Acknowledge(identity, deliveryId);
     }
-    internal void SetCompanionConversation(string? identity, string? conversation)
+
+    internal bool SetCompanionConversation(string? identity, string? conversation, string? deliveryId)
     {
-        companionIdentity = identity;
-        companionConversation = conversation is { Length: > 0 and <= 160 } ? conversation : null;
+        // The outgoing document can still post a pagehide report after
+        // NavigationStarting has invalidated its delivery token.
+        if (!companionContext.Ready || !companionContext.Report(identity, conversation, deliveryId)) return false;
         Pets?.RefreshViewedConversation();
+        return true;
     }
-    internal string? ViewedCompanionConversation =>
-        IsMainForeground && companionIdentity != null && companionIdentity == Pets?.Identity
-            ? companionConversation : null;
+
+    internal string? ViewedCompanionConversation => companionContext.Viewed(Pets?.Identity, IsMainForeground);
 
     internal bool PetVisible => pet?.IsVisible == true;
     internal void NotificationConnectionChanged(bool disconnected) => notifications?.Reset(disconnected);
@@ -497,7 +529,14 @@ internal sealed class DesktopWindow : Window
     }
 
     private bool Hidden => !IsVisible || WindowState == WindowState.Minimized;
-    internal bool IsMainForeground => !Hidden && IsActive;
+    // A non-activating WPF popup can own keyboard input while both IsActive
+    // and WebView2 document.hasFocus() still describe the underlying window.
+    internal bool IsMainForeground => !Hidden && IsActive && pet?.PanelOpen != true;
+    internal void ReportPetPanel()
+    {
+        if (!closed && companionContext.Ready)
+            PetCore?.PostWebMessageAsJson(JsonSerializer.Serialize(new { petPanelOpen = pet?.PanelOpen == true }));
+    }
     private void UpdateDeadline()
     {
         visibilityRevision++;
@@ -529,7 +568,6 @@ internal sealed class DesktopWindow : Window
 
     private void DisposeWebView()
     {
-        petPageReady = false;
         actions?.OnNavigation();
         actions = null;
         transport?.Dispose();
@@ -573,7 +611,7 @@ internal sealed class DesktopWindow : Window
                     try { System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(link.AbsoluteUri) { UseShellExecute = true })?.Dispose(); }
                     catch (Win32Exception) { Console.Error.WriteLine("link_browser_unavailable"); }
                 }
-                if (!args.Cancel) { petPageReady = false; pageActions.OnNavigation(); transport?.Reset(); }
+                if (!args.Cancel) { pageActions.OnNavigation(); transport?.Reset(); }
             };
             await core.AddScriptToExecuteOnDocumentCreatedAsync($$"""
                 if (window === window.top && location.origin === {{JsonSerializer.Serialize(entry.GetLeftPart(UriPartial.Authority))}} &&

@@ -1487,6 +1487,7 @@ export function createMemoryService(
             (m) => !base.state.removed[m.memoryId] && !base.state.superseded[m.memoryId],
           ),
           operations?.suggested ?? new Map(),
+          operations?.visibleIds,
         );
         const deletedIds = new Set(forgottenIds);
         if (options.onTrace && forgottenIds.size > 0) {

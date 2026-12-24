@@ -4,28 +4,29 @@ import {
   ApplicationError,
   runtimeKinds,
   type RequestContext,
+  type RuntimePermission,
+  type SidechatHandoff,
   type SidechatSummary,
   type ToolDefinition,
   type ToolService,
 } from '@hi-harness/contracts';
-import type { ChatService } from '@hi-harness/conversations';
+import {
+  sidechatResultRef,
+  type ChatService,
+  type ConversationService,
+} from '@hi-harness/conversations';
 
 export interface SidechatDispatchDeps {
   historySources: ChatService['historySources'];
   createDraft: ChatService['createHistoryDraft'];
   rename(context: RequestContext, conversationId: string, name: string): Promise<void>;
   mainConversation: ChatService['mainConversation'];
-  getSnapshot?(
-    context: RequestContext,
-    conversationId: string,
-  ): Promise<{
-    status: string;
-    messages: readonly { role: 'user' | 'assistant'; text: string }[];
-  } | null>;
+  getSnapshot?: ConversationService['dispatchedSidechatResult'];
   notifyMainOnComplete?(
     context: RequestContext,
     input: {
       sidechatId: string;
+      turnId: string;
       title: string;
       harness: string;
       status: string;
@@ -37,7 +38,7 @@ export interface SidechatDispatchDeps {
   append(
     context: RequestContext,
     input: { conversationId: string; clientMessageId: string; text: string },
-    permission: import('@hi-harness/contracts').RuntimePermission | null,
+    permission: RuntimePermission | null,
   ): Promise<unknown>;
   sidechats(
     context: RequestContext,
@@ -55,6 +56,60 @@ const TERMINAL_WORKER_STATUSES = new Set([
   'cancelled',
   'error',
 ]);
+
+/** Carry a finished worker's result to Main Chat, tied to the turn that produced it. */
+export function createSidechatResultDelivery(deps: {
+  conversations(): Pick<
+    ConversationService,
+    'deliver' | 'main' | 'sidechatHandoff' | 'dispatchedSidechatResult'
+  >;
+}): Required<Pick<SidechatDispatchDeps, 'append' | 'getSnapshot' | 'notifyMainOnComplete'>> {
+  return {
+    append: (context, input, permission) =>
+      deps
+        .conversations()
+        .deliver(
+          context,
+          { ...input, wake: 'now', steer: false, sidechatDispatch: true },
+          permission,
+        ),
+    getSnapshot: (context, conversationId) =>
+      deps.conversations().dispatchedSidechatResult(context, conversationId),
+    async notifyMainOnComplete(context, done) {
+      const conversations = deps.conversations();
+      const { sidechatId, title, harness, status, replyText, turnId } = done;
+      // The receipt commits with the message, so a retry after a lost response stops here.
+      const saved = await conversations.sidechatHandoff(context, sidechatId);
+      if (saved && saved.status !== 'pending' && saved.turnId === turnId) return;
+      const ref = sidechatResultRef(turnId);
+      const summary = replyText
+        ? `旁聊「${title}」（${harness}，ID: ${sidechatId}）已执行完成（状态：${status}）。请基于以下结果直接向用户清晰汇报（包含「${title}」以便展示下钻索引，如有图片或文件路径请一并附给用户）：\n\n${replyText}`
+        : `旁聊「${title}」（${harness}，ID: ${sidechatId}）已结束（状态：${status}），请简要向用户同步结果并附上「${title}」以便下钻查看。`;
+      const main = await conversations.main(context);
+      await conversations.deliver(context, {
+        conversationId: main.conversationId,
+        clientMessageId: ref,
+        text: `${summary}\n\n用 request_output 汇报这项结果时，在 evidenceRefs 中填写 "${ref}"。顺带提及或仍在等待时不要填写。`,
+        displayText: '',
+        wake: 'now',
+        sidechatResult: { conversationId: sidechatId, turnId },
+      });
+    },
+  };
+}
+
+/** Tell a dispatched sidechat what is recorded about its result, without Main Chat content. */
+export function sidechatHandoffReminder(handoff: SidechatHandoff) {
+  const status =
+    handoff.status === 'pending'
+      ? 'No result from this side chat is recorded in the main chat. If asked whether it was reported back, say you cannot verify that the main chat received it.'
+      : `The main chat received the result of the original dispatched task at ${handoff.receivedAt}. ` +
+        (handoff.status === 'reported'
+          ? `The main chat wrote its own report of that result at ${handoff.reportedAt}.`
+          : 'No report of that result by the main chat is recorded, so say you cannot verify one.') +
+        ' This record covers only that task, not follow-up questions.';
+  return `\n\n<system-reminder>\nHandoff status recorded by hi harness: ${status} This record does not show whether the user saw or read anything. Mention it only when relevant.\n</system-reminder>`;
+}
 
 const dispatchInput = z.strictObject({
   harness: z.enum(runtimeKinds).optional().describe('Preferred worker harness. Defaults to Codex.'),
@@ -76,7 +131,8 @@ const definitions: ToolDefinition[] = [
   },
   {
     name: 'sidechat_list',
-    description: 'List recent sidechat workers with their status and available activity details.',
+    description:
+      'List recent sidechat workers and handoffs. When reporting a received result to the user, include its resultRef in request_output.evidenceRefs. Do not cite a result just to mention the worker.',
     inputSchema: z.toJSONSchema(listInput, { target: 'draft-7' }) as ToolDefinition['inputSchema'],
   },
 ];
@@ -106,6 +162,10 @@ export function createSidechatDispatchToolService(deps: SidechatDispatchDeps): T
             repo: s.repo ?? null,
             branch: s.branch ?? null,
             status: s.status ?? 'done',
+            handoff: s.handoff ?? null,
+            ...(s.handoff?.status === 'received' && {
+              resultRef: sidechatResultRef(s.handoff.turnId),
+            }),
             toolCount: s.toolCount ?? null,
             patchedFileCount: s.patchedFileCount ?? null,
             summaryLine: s.summaryLine ?? null,
@@ -189,19 +249,17 @@ export function createSidechatDispatchToolService(deps: SidechatDispatchDeps): T
               scheduleNext();
               return;
             }
-            if (!TERMINAL_WORKER_STATUSES.has(snap.status)) {
+            if (!TERMINAL_WORKER_STATUSES.has(snap.status) || !snap.turnId) {
               scheduleNext();
               return;
             }
-            const lastReply =
-              [...snap.messages].reverse().find((m) => m.role === 'assistant' && m.text.trim())
-                ?.text ?? '';
             await notifyMain(context, {
               sidechatId: conversationId,
+              turnId: snap.turnId,
               title,
               harness: profile.kind,
               status: snap.status,
-              replyText: lastReply.slice(0, 4000),
+              replyText: snap.replyText.slice(0, 4000),
             });
             delivered = true;
             if (timer) clearTimeout(timer);

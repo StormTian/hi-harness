@@ -55,7 +55,7 @@ export function ModelPickerRail({
   profiles,
   active,
   tab,
-  history,
+  availableProfiles,
   loading = false,
   browse,
   preload,
@@ -64,7 +64,7 @@ export function ModelPickerRail({
   profiles: ChatProfile[];
   active: string;
   tab: string | null;
-  history: boolean;
+  availableProfiles: readonly { profileId: string }[];
   loading?: boolean;
   browse(id: string | null): void;
   preload?(id: string): void;
@@ -85,7 +85,7 @@ export function ModelPickerRail({
       </span>
       {profiles.map(({ profileId, kind }) => {
         const current = profileId === active;
-        const locked = history && !current;
+        const locked = !current && !availableProfiles.some((p) => p.profileId === profileId);
         const name =
           runtimeLabel(kind) +
           (profiles.some((p) => p.kind === kind && p.profileId !== profileId)
@@ -111,7 +111,7 @@ export function ModelPickerRail({
           </span>
         );
       })}
-      {loading && !history && (
+      {loading && (
         <span
           className="model-picker-rail-loading"
           role="status"

@@ -16,6 +16,8 @@ import { CreateGoalDialog } from '../goals/goal-page.js';
 import { client } from '../../host/chat-client.js';
 import { Drawer, Icon, IconButton, type IconName } from '../../ui/components.js';
 import { TopicIcon, isTopicIconKind } from '../../ui/topic-icon.js';
+import { IdeaPreview, type IdeaActions } from './idea-preview.js';
+import { IdeaDrawing } from './idea-drawing.js';
 import '../chat/followups.css';
 
 // 优化既有点子图标的展示语义，沿用已发布的插件图标字段。
@@ -26,6 +28,9 @@ const ideaIcons: Readonly<Partial<Record<string, IconName>>> = {
 };
 
 export const ideaGroupOrder = [
+  'featured',
+  'tracking',
+  'sources',
   'suggested',
   'getting-started',
   'projects',
@@ -35,6 +40,9 @@ export const ideaGroupOrder = [
 export type IdeaGroupSection = (typeof ideaGroupOrder)[number];
 
 const ideaGroupTitleKeys: Record<IdeaGroupSection, Parameters<typeof t>[0]> = {
+  featured: 'desktop.ideas.featured',
+  tracking: 'desktop.ideas.tracking',
+  sources: 'desktop.ideas.sources',
   suggested: 'desktop.ideas.groupSuggested',
   'getting-started': 'desktop.ideas.groupGettingStarted',
   projects: 'desktop.ideas.groupProjects',
@@ -42,7 +50,87 @@ const ideaGroupTitleKeys: Record<IdeaGroupSection, Parameters<typeof t>[0]> = {
   more: 'desktop.ideas.groupMore',
 };
 
-export function ideaGroupFor(idea: Pick<IdeaView, 'group'>): IdeaGroupSection {
+type GalleryEntry = {
+  group: IdeaGroupSection;
+  title?: Parameters<typeof t>[0];
+  description?: Parameters<typeof t>[0];
+};
+const gallery: Partial<Record<string, GalleryEntry>> = {
+  'daily-plan': {
+    group: 'featured',
+    title: 'desktop.ideas.dailyPlanTitle',
+    description: 'desktop.ideas.dailyPlanCaption',
+  },
+  projects: {
+    group: 'featured',
+    title: 'desktop.ideas.projectsTitle',
+    description: 'desktop.ideas.projectsCaption',
+  },
+  'weekly-report': {
+    group: 'featured',
+    title: 'desktop.ideas.weeklyReportTitle',
+    description: 'desktop.ideas.weeklyReportCaption',
+  },
+  messages: {
+    group: 'tracking',
+    title: 'desktop.ideas.messagesTitle',
+    description: 'desktop.ideas.messagesCaption',
+  },
+  meetings: {
+    group: 'tracking',
+    title: 'desktop.ideas.meetingsTitle',
+    description: 'desktop.ideas.meetingsCaption',
+  },
+  'industry-watch': {
+    group: 'tracking',
+    title: 'desktop.ideas.industryWatchTitle',
+    description: 'desktop.ideas.industryWatchCaption',
+  },
+  deadlines: {
+    group: 'tracking',
+    title: 'desktop.ideas.deadlinesTitle',
+    description: 'desktop.ideas.deadlinesCaption',
+  },
+  'clean-backlog': {
+    group: 'sources',
+    title: 'desktop.ideas.cleanBacklogTitle',
+    description: 'desktop.ideas.cleanBacklogCaption',
+  },
+  'sync-memory': {
+    group: 'sources',
+    title: 'desktop.ideas.syncMemoryTitle',
+    description: 'desktop.ideas.syncMemoryCaption',
+  },
+  'intro-work': {
+    group: 'sources',
+    title: 'desktop.ideas.introWorkTitle',
+    description: 'desktop.ideas.introWorkCaption',
+  },
+  'connect-apps': {
+    group: 'sources',
+    title: 'desktop.ideas.connectAppsTitle',
+    description: 'desktop.ideas.connectAppsCaption',
+  },
+  'github-pr-review': { group: 'tracking' },
+};
+const galleryOrder = Object.keys(gallery);
+function galleryEntry(idea: Pick<IdeaView, 'pluginId' | 'id'>) {
+  return idea.pluginId === 'hh-ideas' && Object.hasOwn(gallery, idea.id)
+    ? gallery[idea.id]
+    : undefined;
+}
+export function compareGalleryIdeas(a: IdeaView, b: IdeaView) {
+  const rank = (idea: IdeaView) =>
+    galleryEntry(idea) ? galleryOrder.indexOf(idea.id) : galleryOrder.length;
+  return rank(a) - rank(b);
+}
+
+export function ideaGroupFor(
+  idea: Pick<IdeaView, 'group' | 'pluginId' | 'id'>,
+  placement: 'ideas' | 'inspiration',
+): IdeaGroupSection {
+  const entry = placement === 'ideas' && galleryEntry(idea);
+  if (entry) return entry.group;
   const group: IdeaGroup | undefined = idea.group;
   return group ?? 'more';
 }
@@ -63,7 +151,8 @@ function interpolateAgent(value: string, agentName?: string): string {
   return agentName ? value.replaceAll('{agent}', agentName) : value;
 }
 
-function localizedIdea(idea: IdeaView, agentName?: string) {
+function localizedIdea(idea: IdeaView, agentName?: string, inGallery = false) {
+  const entry = inGallery ? galleryEntry(idea) : undefined;
   const locale = desktopLanguage();
   const translation = locale !== idea.defaultLocale ? idea.translations?.[locale] : undefined;
   const includes =
@@ -72,11 +161,12 @@ function localizedIdea(idea: IdeaView, agentName?: string) {
       ? translation.includes
       : (idea.copy.includes ?? []);
   return {
-    title: interpolateAgent(translation?.title?.trim() || idea.copy.title, agentName),
-    description: interpolateAgent(
-      translation?.description?.trim() || idea.copy.description,
-      agentName,
-    ),
+    title: entry?.title
+      ? t(entry.title)
+      : interpolateAgent(translation?.title?.trim() || idea.copy.title, agentName),
+    description: entry?.description
+      ? t(entry.description)
+      : interpolateAgent(translation?.description?.trim() || idea.copy.description, agentName),
     starterTitle:
       translation?.starterTitle?.trim() || idea.copy.starterTitle
         ? interpolateAgent(
@@ -111,22 +201,27 @@ export function IdeaChoice({
   busy?: boolean;
   onChoose(): void;
 }) {
-  const copy = localizedIdea(idea, agentName);
+  const inGallery = placement === 'ideas';
+  const copy = localizedIdea(idea, agentName, inGallery);
   const starter = placement === 'starters';
   const inspiration = placement === 'inspiration';
-  const isNavigate = idea.action?.kind === 'navigate';
+
   const topic = idea.pluginId === 'hh-ideas' && isTopicIconKind(idea.id) ? idea.id : undefined;
   return (
     <button
       type="button"
-      className={inspiration ? 'idea-row' : 'idea-row tab-card'}
-      aria-haspopup={ideaOpensDialog(idea) ? 'dialog' : undefined}
+      className={starter ? 'idea-row tab-card' : 'idea-row'}
+      data-idea={inGallery ? idea.id : undefined}
+      aria-haspopup={!inspiration || ideaOpensDialog(idea) ? 'dialog' : undefined}
       aria-busy={busy || undefined}
       data-busy={busy ? 'true' : undefined}
       disabled={busy}
       onClick={onChoose}
     >
-      {topic ? (
+      {inGallery &&
+      (topic === 'projects' || topic === 'daily-plan' || topic === 'weekly-report') ? (
+        <IdeaDrawing id={topic} />
+      ) : topic ? (
         <TopicIcon kind={topic} size={inspiration ? 'menu' : 'card'} />
       ) : (
         <span className="idea-icon" aria-hidden="true">
@@ -135,18 +230,11 @@ export function IdeaChoice({
           </span>
         </span>
       )}
-      <span className="idea-copy">
+      <span className={inGallery ? 'idea-caption' : 'idea-copy'}>
         <strong>{starter ? (copy.starterTitle ?? copy.title) : copy.title}</strong>
         <span>{copy.description}</span>
       </span>
-      {placement === 'ideas' && (
-        <span
-          className={isNavigate ? 'idea-choice-action is-navigate' : 'idea-choice-action'}
-          aria-hidden="true"
-        >
-          <Icon name={isNavigate ? 'arrow' : 'plus'} />
-        </span>
-      )}
+      {inGallery && galleryEntry(idea)?.group !== 'featured' && <Icon name="chevron" />}
     </button>
   );
 }
@@ -156,7 +244,9 @@ export function IdeaDialog({
   agentName,
   onClose,
   onCompose,
+  direct,
 }: {
+  direct?: IdeaActions | undefined;
   idea: IdeaView;
   agentName?: string;
   onClose(): void;
@@ -169,7 +259,14 @@ export function IdeaDialog({
   const [schedule, setSchedule] = useState(() => t('desktop.ideas.reviewScheduleDefault'));
   const [reviewLanguage, setReviewLanguage] = useState('en');
   const [notificationLanguage, setNotificationLanguage] = useState('zh-CN');
-  const error = failed ? t('desktop.ideas.draftUnavailable') : '';
+  const [fields, setFields] = useState<JsonValue>();
+  const [uncertain, setUncertain] = useState(false);
+  const creating = useRef(false);
+  const error = uncertain
+    ? t('desktop.ideas.checkCreated')
+    : failed
+      ? t('desktop.ideas.draftUnavailable')
+      : '';
   const preparation = useRef(0);
   useEffect(
     () => () => {
@@ -178,7 +275,26 @@ export function IdeaDialog({
     [],
   );
   const requestId = useRef(crypto.randomUUID());
+  async function create(title: string, description: string, rules: string[]) {
+    if (!direct || creating.current) return;
+    creating.current = true;
+    const request = ++preparation.current;
+    setPreparing(true);
+    try {
+      const created = await client.followGoal({ title, description, rules });
+      if (request === preparation.current) direct.onCreated(created);
+    } catch {
+      if (request === preparation.current) {
+        setUncertain(true);
+        setPreparing(false);
+      }
+    }
+  }
   async function start(selection: JsonValue = {}) {
+    if (direct) {
+      setFields(selection);
+      return;
+    }
     if (preparing) return;
     const request = ++preparation.current;
     setPreparing(true);
@@ -194,18 +310,36 @@ export function IdeaDialog({
       if (request === preparation.current) setPreparing(false);
     }
   }
-  const { title, description, includes, how } = localizedIdea(idea, agentName);
+  const { title, description, includes, how } = localizedIdea(idea, agentName, !!direct);
   if (idea.form === 'goal')
     return (
       <CreateGoalDialog
-        onClose={onClose}
-        preparing={preparing}
+        onClose={() => {
+          if (!preparing) onClose();
+        }}
+        preparing={preparing || uncertain}
         error={error}
-        onCompose={(goalTitle, goalDescription) =>
-          void start({ title: goalTitle, description: goalDescription })
-        }
+        direct={!!direct}
+        agentName={agentName}
+        onCompose={(goalTitle, goalDescription, rules) => {
+          if (direct) void create(goalTitle, goalDescription, rules);
+          else void start({ title: goalTitle, description: goalDescription });
+        }}
       />
     );
+  if (direct && (!idea.form || fields)) {
+    return (
+      <IdeaPreview
+        idea={idea}
+        title={title}
+        description={description}
+        selection={fields}
+        actions={direct}
+        onClose={onClose}
+        onBack={fields ? () => setFields(undefined) : undefined}
+      />
+    );
+  }
   if (idea.form === 'github-pr-review') {
     const repositoryValid = githubRepositorySchema.safeParse(repository).success;
     const valid = repositoryValid && ideaScheduleSchema.safeParse(schedule).success;
@@ -293,6 +427,8 @@ export function IdeaDialog({
             <button type="submit" className="pill primary" disabled={preparing || !valid}>
               {preparing ? (
                 <LoadingLabel>{t('desktop.ideas.preparingDraft')}</LoadingLabel>
+              ) : direct ? (
+                t('desktop.ideas.previewMessage')
               ) : (
                 t('desktop.goal.reviewInMainChat')
               )}
@@ -352,25 +488,21 @@ export type IdeaGroupSectionView = {
 };
 
 export function IdeasPanel({
-  agentName,
   groups,
   extra,
   error,
 }: {
-  agentName: string;
   groups: readonly IdeaGroupSectionView[];
   extra?: ReactNode;
   error?: string;
 }) {
   const visibleGroups = groups.filter((group) => group.count > 0);
-  const showGroupHeaders = visibleGroups.length > 1;
 
   return (
     <section className="page card-tab ideas-page">
-      <div className="card-tab-surface">
+      <div className="card-tab-surface idea-library">
         <header className="card-tab-header">
           <h1>{t('desktop.ideas.title')}</h1>
-          <p>{t('desktop.ideas.guidance', { agent: agentName })}</p>
         </header>
         {error && (
           <div className="ideas-feedback">
@@ -380,16 +512,13 @@ export function IdeasPanel({
         <div className="idea-groups">
           {extra && <div className="card-tab-grid idea-card-grid ideas-extra-grid">{extra}</div>}
           {visibleGroups.map((group) => (
-            <section key={group.id} className="idea-group" aria-label={ideaGroupTitle(group.id)}>
-              {showGroupHeaders && (
-                <header className="idea-group-header">
-                  <h2 className="idea-group-title">{ideaGroupTitle(group.id)}</h2>
-                  <span className="idea-group-count" aria-hidden="true">
-                    {group.count}
-                  </span>
-                </header>
-              )}
-              <div className="card-tab-grid idea-card-grid">{group.content}</div>
+            <section
+              key={group.id}
+              className={group.id === 'featured' ? 'idea-favorites' : 'idea-collection'}
+              aria-label={ideaGroupTitle(group.id)}
+            >
+              {group.id !== 'featured' && <h2>{ideaGroupTitle(group.id)}</h2>}
+              <div className="idea-set idea-card-grid">{group.content}</div>
             </section>
           ))}
         </div>

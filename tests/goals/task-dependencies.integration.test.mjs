@@ -24,6 +24,48 @@ async function fixture(t) {
   return { root, storage };
 }
 
+test('desktop replaces criteria and edits task fields in a single revision and notification', async (t) => {
+  const { createDesktopGoals } = await import(
+    '../../apps/runtime-service/dist/bootstrap/goals/desktop-goals.js'
+  );
+  const { storage } = await fixture(t);
+  const goal = await storage.goals.create(testScope, goalInput);
+  const owner = { goalId: goal.goalId };
+  const { task } = await storage.tasks.create(testScope, {
+    owner,
+    title: 'Check',
+    description: 'Initial',
+    doneWhen: ['A', 'B'],
+  });
+  const notices = [];
+  const api = createDesktopGoals(
+    storage,
+    {
+      goal: async () => ({ conversationId: 'target' }),
+      deliver: async (_, notice) => {
+        notices.push(notice);
+      },
+    },
+    { refresh: async () => {} },
+    {},
+  )({ scope: testScope, principalId: goalInput.ownerPrincipalId, requestId: 'atomic' });
+  const edit = (doneWhen, expectedRevision = task.revision) =>
+    api.editTask('update', owner, {
+      taskId: task.taskId,
+      expectedRevision,
+      patch: { description: 'Revised', doneWhen },
+    });
+  assert.equal((await edit({ set: [' '] })).isError, true);
+  assert.equal((await edit({ set: [], append: ['C'] })).isError, true);
+  const result = await edit({ set: ['B', 'C', 'D'] });
+  assert.equal(result.output.revision, task.revision + 1);
+  assert.deepEqual(result.output.doneWhen, ['B', 'C', 'D']);
+  assert.equal(result.output.description, 'Revised');
+  assert.equal((await edit({ set: [] })).isError, true);
+  assert.equal(notices.length, 2);
+  assert.deepEqual((await edit({ set: [] }, result.output.revision)).output.doneWhen, []);
+});
+
 test('Dependency edits reject transitive cycles and invalid links; reopening blocks again', async (t) => {
   const { storage } = await fixture(t);
   const goal = await storage.goals.create(testScope, goalInput);
@@ -140,6 +182,54 @@ test('Progress is durable, scoped and deduplicated across connections; paging lo
       .items.length,
     3,
   );
+});
+
+test('the progress feed filters goals before paging and scopes cursors and new writes', async (t) => {
+  const { storage } = await fixture(t);
+  const { goalId } = await storage.goals.create(testScope, goalInput);
+  const other = await storage.goals.create(testScope, goalInput);
+  async function write(id, summary) {
+    const result = await storage.goalProgress.append(testScope, {
+      subject: { type: 'goal', id },
+      operationId: summary,
+      summary,
+      content: 'release check',
+      actor: { type: 'agent', id: 'synthetic-agent' },
+      runId: summary,
+      evidenceRefs: [],
+    });
+    assert.equal(result.status, 'created');
+  }
+  const read = (options, owner = goalInput.ownerPrincipalId) =>
+    storage.goalProgress.feedV2(testScope, owner, { limit: 1, ...options });
+  await write(goalId, 'first');
+  await write(goalId, 'second');
+  await write(other.goalId, 'different');
+  const latest = await read({ goalId });
+  assert.equal(latest.items[0].progress.summary, 'second');
+  assert.equal(latest.totalCount, 2);
+  assert.equal((await read({})).totalCount, undefined);
+  assert.ok(latest.nextCursor);
+  const earlier = await read({ goalId, cursor: latest.nextCursor });
+  assert.equal(earlier.items[0].progress.summary, 'first');
+  assert.equal(earlier.totalCount, undefined);
+  assert.equal(earlier.nextCursor, undefined);
+  await assert.rejects(read({ goalId: other.goalId, cursor: latest.nextCursor }), {
+    code: 'invalid_request',
+  });
+  const unauthorized = await read({ goalId }, 'another-principal');
+  assert.equal(unauthorized.items.length, 0);
+  assert.equal(unauthorized.totalCount, 0);
+  await write(other.goalId, 'outside');
+  await write(goalId, 'third');
+  const delta = await read({ goalId, afterSeq: latest.latestSeq });
+  assert.equal(delta.totalCount, undefined);
+  assert.equal((await read({ goalId })).totalCount, 3);
+  assert.deepEqual(
+    delta.items.map((row) => row.progress.summary),
+    ['third'],
+  );
+  assert.equal(delta.hasMoreNewer, undefined);
 });
 
 const testScope = { tenantId: 'default', accountId: 'default', agentId: 'default' };

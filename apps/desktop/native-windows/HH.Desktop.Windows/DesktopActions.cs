@@ -245,8 +245,13 @@ internal sealed class DesktopActions(DesktopWindow owner, Uri entry, InstalledRu
                     using var context = JsonDocument.Parse(value);
                     var payload = context.RootElement;
                     if (payload.ValueKind != JsonValueKind.Object) { error = "invalid_request"; break; }
-                    if (ReadString(payload, "method") == "companionContext")
-                        owner.SetCompanionConversation(ReadString(payload, "identity"), ReadString(payload, "conversationId"));
+                    if (ReadString(payload, "method") == "companionNavigationHandled") {
+                        owner.AcknowledgeCompanionNavigation(ReadString(payload, "identity"), ReadString(payload, "deliveryId"));
+                        break;
+                    }
+                    if (ReadString(payload, "method") == "companionContext"
+                        && !owner.SetCompanionConversation(ReadString(payload, "identity"),
+                            ReadString(payload, "conversationId"), ReadString(payload, "deliveryId"))) break;
                     notifications?.SetContext(payload);
                 } catch (JsonException) { error = "invalid_request"; }
                 break;

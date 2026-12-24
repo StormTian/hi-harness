@@ -238,8 +238,8 @@ export function withMemoryIdeaSuggestions(
     async startIdea(context, pluginId, ideaId, body) {
       if (pluginId !== ideasPluginId || !ideaId.startsWith(idPrefix))
         return host.startIdea(context, pluginId, ideaId, body);
-      if (!startIdeaSchema.safeParse(body).success)
-        throw new ApplicationError('invalid_request', 'Invalid idea selection');
+      const parsed = startIdeaSchema.safeParse(body);
+      if (!parsed.success) throw new ApplicationError('invalid_request', 'Invalid idea selection');
       return deps.storage.transaction(context, async (tx) => {
         const saved = await tx.get<SuggestionState>(collection, stateId);
         const suggestion = saved?.value.suggestions.find(
@@ -247,6 +247,7 @@ export function withMemoryIdeaSuggestions(
         );
         if (!saved || !suggestion)
           throw new ApplicationError('not_found', 'Suggested idea not found');
+        if (parsed.data.previewOnly) return { draft: suggestion.draft };
         // A started suggestion is not shown again.
         await tx.put<SuggestionState>(collection, {
           id: stateId,

@@ -46,12 +46,25 @@ export function useGoalVersions(identity: string) {
   return versions;
 }
 
+// An in-flight page may predate a successful manual edit.
+export function preserveNewerGoals<T extends { goalId: string; revision: number }>(
+  current: readonly T[],
+  incoming: readonly T[],
+) {
+  const saved = new Map(current.map((goal) => [goal.goalId, goal]));
+  return incoming.map((goal) => {
+    const local = saved.get(goal.goalId);
+    return local && local.revision > goal.revision ? local : goal;
+  });
+}
+
 export function useGoalPages<T>(
   read: (
     cursor?: string,
   ) => Promise<{ items: readonly T[]; nextCursor?: string; version?: string }>,
   observedVersion: string | undefined,
   active = true,
+  reconcile?: (current: readonly T[], incoming: readonly T[]) => readonly T[],
 ) {
   const [items, setItems] = useState<readonly T[]>([]);
   const [cursor, setCursor] = useState<string>();
@@ -97,7 +110,7 @@ export function useGoalPages<T>(
     void read()
       .then((page) => {
         if (id !== generation.current) return;
-        setItems(page.items);
+        setItems((current) => (reconcile ? reconcile(current, page.items) : page.items));
         setCursor(page.nextCursor);
         setFailed(false);
         comparableVersion.current = page.version === version ? version : undefined;
@@ -121,7 +134,7 @@ export function useGoalPages<T>(
       clearTimeout(retry);
       generation.current++;
     };
-  }, [active, read, refresh, version, reload]);
+  }, [active, read, refresh, version, reload, reconcile]);
   async function more() {
     if (busy.current || !active || !cursor) return;
     busy.current = true;

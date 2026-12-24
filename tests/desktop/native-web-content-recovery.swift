@@ -105,6 +105,43 @@ import WebKit
         navigation.enqueue(.budget)
         navigation.dispatched(navigation.beginDelivery()!.0, succeeded: true)
         precondition(navigation.beginDelivery() == nil)
+        navigation.pageEnded()
+        navigation.ready = true
+        navigation.reportConversation("chat-1", deliveryId: nil)
+        precondition(navigation.visibleConversationId == "chat-1")
+        navigation.enqueue(.attention(item))
+        navigation.reportConversation("chat-1", deliveryId: nil)
+        precondition(navigation.visibleConversationId == nil)
+        let (oldChat, _) = navigation.beginDelivery()!
+        navigation.dispatched(oldChat, succeeded: true)
+        navigation.reportConversation("chat-1", deliveryId: nil)
+        precondition(navigation.visibleConversationId == nil)
+        navigation.reportConversation("chat-2", deliveryId: oldChat.uuidString)
+        precondition(navigation.visibleConversationId == "chat-2")
+        navigation.enqueue(.petSettings)
+        navigation.acknowledge(oldChat)
+        precondition(navigation.visibleConversationId == nil)
+        let (oldSettings, _) = navigation.beginDelivery()!
+        navigation.pageEnded()
+        navigation.reportConversation("chat-1", deliveryId: nil)
+        navigation.dispatched(oldSettings, succeeded: true)
+        precondition(navigation.visibleConversationId == nil && navigation.beginDelivery() == nil)
+        navigation.ready = true
+        guard case let (settings, .petSettings)? = navigation.beginDelivery() else {
+            preconditionFailure("The new page lost the request to open pet settings")
+        }
+        navigation.reportConversation("chat-1", deliveryId: nil)
+        navigation.dispatched(settings, succeeded: true)
+        for stale in [nil, oldChat.uuidString, oldSettings.uuidString] {
+            navigation.reportConversation("chat-1", deliveryId: stale)
+            precondition(navigation.visibleConversationId == nil)
+        }
+        precondition(navigation.beginDelivery() == nil)
+        navigation.reportConversation("chat-2", deliveryId: settings.uuidString)
+        navigation.reportConversation(nil, deliveryId: oldChat.uuidString)
+        precondition(navigation.visibleConversationId == "chat-2")
+        navigation.pageEnded()
+        precondition(navigation.visibleConversationId == nil)
         print("Web content recovery passed")
     }
 }

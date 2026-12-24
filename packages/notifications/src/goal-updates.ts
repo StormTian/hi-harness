@@ -216,6 +216,7 @@ export function createGoalUpdateService(deps: GoalUpdateServiceDeps) {
       );
       return {
         items: await mapPage(page.items, feedItem),
+        ...(page.totalCount !== undefined ? { totalCount: page.totalCount } : {}),
         ...(page.nextCursor ? { nextCursor: page.nextCursor } : {}),
         latestSeq: page.latestSeq,
         ...(page.hasMoreNewer ? { hasMoreNewer: true } : {}),

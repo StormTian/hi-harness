@@ -1,6 +1,11 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { canScrollVertically, forwardRailWheel, normalizeWheelDeltaY } from './chat-scroll.js';
+import {
+  openingScroll,
+  canScrollVertically,
+  forwardRailWheel,
+  normalizeWheelDeltaY,
+} from './chat-scroll.js';
 
 test('normalizeWheelDeltaY handles pixel, line, and page wheel modes', () => {
   assert.equal(normalizeWheelDeltaY(32, 0, 500), 32);
@@ -195,4 +200,10 @@ test('forwards wheel from outer rail blank area even when navigation can scroll,
     false,
   );
   assert.equal(scroller.scrollTop, 150);
+});
+
+test('only a mounted unread question overrides bottom following on open', () => {
+  assert.equal(openingScroll(undefined, false), 'bottom');
+  assert.equal(openingScroll('q', false), 'bottom');
+  assert.equal(openingScroll('q', true), 'question');
 });

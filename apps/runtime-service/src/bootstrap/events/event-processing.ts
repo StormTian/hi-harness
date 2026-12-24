@@ -36,7 +36,11 @@ export function createScheduledConversationRouting(
     async validateTarget(context, target) {
       if (target.type === 'goal_session') {
         const goal = await storage.goals.getBySession(context.scope, target.id);
-        if (goal?.ownerPrincipalId === context.principalId) return;
+        if (
+          goal?.ownerPrincipalId === context.principalId &&
+          (goal.state === 'active' || goal.state === 'paused')
+        )
+          return;
       }
       const main = await conversations.main(context);
       if (target.type === 'main_session' && target.id === main.conversationId) return;

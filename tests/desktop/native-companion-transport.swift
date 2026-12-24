@@ -38,6 +38,10 @@ private final class CompanionTestApplication: NSApplication {
         let app = CompanionTestApplication.shared
         app.setActivationPolicy(.accessory)
         Task { @MainActor in
+            if CommandLine.arguments[1] == "--bell" {
+                verifyBell(app)
+                exit(0)
+            }
             let config = CollectorConfig(url: CommandLine.arguments[1], queuePath: CommandLine.arguments[2] + "/queue.sqlite")
             let accounts = DesktopAccounts(config: config, requiresLogin: false)
             let model = DesktopCompanion(accounts: accounts, config: config)
@@ -75,7 +79,7 @@ private final class CompanionTestApplication: NSApplication {
             precondition(!model.petVisible && !app.windows.contains { $0.title == DesktopLanguage.text("hi harness 桌宠", "hi harness pet") && $0.isVisible })
             model.togglePanel()
             let panel = app.windows.first { $0.title == DesktopLanguage.text("hi harness 桌宠消息", "hi harness pet messages") }!
-            // Hover is driven explicitly below. Physical pointer movement must not open the usage card.
+            // Ignore external pointer movement while dispatching test events directly.
             panel.ignoresMouseEvents = true
             do {
                 try await until("hidden pet opens the messages panel") { panel.isVisible && panel.isKeyWindow }
@@ -94,7 +98,13 @@ private final class CompanionTestApplication: NSApplication {
                 let reopened = DesktopPets(accounts: accounts, config: config)
                 await reopened.refresh()
                 precondition(reopened.notice == installed.notice && !FileManager.default.fileExists(atPath: startup.path))
-                try await until { model.pendingCount == 1 && model.resultCount == 2 }
+                // WebSocket authentication can race the first HTTP read. Drive
+                // the fixture from the observed baseline, never from a socket callback.
+                try await until("initial history snapshot") { model.items.map(\.key) == ["history"] }
+                _ = try await accounts.request("/fixture/advance", post: true)
+                try await until("first approval and foreground reply") {
+                    model.pendingCount == 1 && model.resultCount == 2
+                }
                 let approval = model.items.first(where: { $0.key == "approval" })!
                 precondition(model.showBubblePreviews && !model.showNotificationPreviews)
                 precondition(model.canEditBubblePreviews)
@@ -110,12 +120,22 @@ private final class CompanionTestApplication: NSApplication {
                 precondition(model.items.contains { $0.key == "fresh" })
                 precondition(model.items.contains { $0.key == "history" })
                 precondition(model.speech == nil)
+                pressBell(pet)
+                try await until("bell opens messages only") {
+                    model.surface == .messages && panel.isVisible && panel.isKeyWindow
+                }
+                model.dismissPanel()
                 model.chat.draft = "keep this draft"
-                model.togglePanel()
-                try await until("show the panel for the main chat shortcut") { panel.isVisible && panel.isKeyWindow }
-                pressMainShortcut(panel)
+                press(pet, at: NSPoint(x: pet.frame.width / 2 - 19, y: 16))
+                try await until("pen opens only the composer") {
+                    model.surface == .composer && panel.isKeyWindow && panel.frame.size == CompanionPanelView.composerSize
+                }
+                let work = app.windows.first { $0.title == DesktopLanguage.text("hi harness 桌宠提醒", "hi harness pet reminder") }!
+                precondition(model.speech == nil && work.isVisible && model.composingWork?.goalId == "weekly")
+                precondition(!work.frame.intersects(panel.frame) && !pet.frame.intersects(panel.frame))
+                model.open()
                 try await until("open main chat without targeting an item") { mainOpens == 1 && !panel.isVisible }
-                precondition(model.chat.draft == "keep this draft")
+                precondition(model.chat.draft == "keep this draft" && !work.isVisible)
                 model.chat.draft = ""
                 model.openNotice("approval")
                 precondition(opened == "approval" && model.pendingCount == 1)
@@ -128,6 +148,10 @@ private final class CompanionTestApplication: NSApplication {
                 try await Task.sleep(nanoseconds: 5_500_000_000)
                 precondition(model.speech == nil)
                 foreground = false
+                model.toggleComposer()
+                try await until("composer accepts incoming reminders") {
+                    panel.isKeyWindow && model.surface == .composer && model.deliveryChannel == .bubble
+                }
                 _ = try await accounts.request("/fixture/advance", post: true)
                 try await until { model.speech?.items.count == 2 }
                 let reminder = app.windows.first { $0.title == DesktopLanguage.text("hi harness 桌宠提醒", "hi harness pet reminder") }!
@@ -135,14 +159,29 @@ private final class CompanionTestApplication: NSApplication {
                 precondition(reminder.isVisible && reminderFrame.size == CompanionSpeechView.size)
                 precondition(pet.screen!.visibleFrame.contains(reminderFrame) && !reminderFrame.intersects(pet.frame))
                 precondition(model.speech!.items.allSatisfy { $0.kind == "result" })
-                precondition(model.speech!.headline(previews: true) == (english ? "2 new messages" : "有 2 条新消息"))
+                precondition(model.speech!.groupLabel == (english ? "2 new messages" : "有 2 条新消息"))
                 precondition(model.speech!.detail(previews: true) == "Most recent reply")
                 precondition(model.speech!.detail(previews: false) == (english ? "View all messages" : "查看全部消息"))
-                model.openSpeech()
+                let group = model.speech!
+                model.dismissSpeech()
+                precondition(work.isVisible && model.composingWork?.goalId == "weekly" && panel.isKeyWindow)
+                model.dismissPanel()
+                precondition(!work.isVisible)
+                precondition(model.showSpeech(group.items))
+                model.toggleComposer()
+                try await until("keep the folded preview above the editor") { panel.isKeyWindow && reminder.isVisible }
+                precondition(model.speech?.items.count == 2 && !panel.frame.intersects(reminder.frame))
+                press(reminder, at: NSPoint(x: 102, y: 36))
                 precondition(model.speech == nil && model.resultCount == 2 && model.unreadCount == 2)
                 precondition(opened == "approval")
-                try await until("grouped speech opens the messages panel") { panel.isVisible && app.keyWindow === panel }
-                model.openNotice("result-a")
+                try await until("grouped speech opens the messages panel") {
+                    model.surface == .stack(group) && model.deliveryChannel == .bubble && panel.isVisible &&
+                        app.keyWindow === panel && panel.frame.height >= 112
+                }
+                precondition(model.panelItems.count == 2 && model.panelItems.allSatisfy { $0.kind == "result" })
+                precondition(pet.screen!.visibleFrame.contains(panel.frame) && !panel.frame.intersects(pet.frame))
+                press(panel, at: NSPoint(x: 90, y: 28))
+                try await until("open the older reply from the expanded stack") { opened == "result-a" && !panel.isVisible }
                 precondition(opened == "result-a" && model.resultCount == 2)
                 seen.insert("result-a"); model.viewingDidChange()
                 precondition(model.resultCount == 1 && model.items.contains { $0.key == "result-b" })
@@ -235,11 +274,15 @@ private final class CompanionTestApplication: NSApplication {
                     requiresAction: false, systemNotification: false)
                 precondition(CompanionSpeech([legacy])!.headline(previews: true) == nil)
                 precondition(CompanionSpeech([legacy])!.detail(previews: true) == "主聊原文")
-                precondition(CompanionSpeech([mainReply, legacy])!.headline(previews: true) == (english ? "2 new messages" : "有 2 条新消息"))
+                precondition(CompanionSpeech([mainReply, legacy])!.headline(previews: true) == nil)
+                precondition(CompanionSpeech([mainReply, legacy])!.headline(previews: false) == (english ? "2 new messages" : "有 2 条新消息"))
                 let renamed = CompanionItem(key: "other", kind: "result", conversationId: "main", goalId: nil,
                     runId: nil, approvalId: nil, title: "Custom title", summary: "Hello", createdAt: "",
                     requiresAction: false, systemNotification: false)
                 precondition(CompanionSpeech([renamed])!.headline(previews: true) == nil)
+                legacy.summary = "[PR #527](https://example.com/pull/527) 还有\n两项"
+                precondition(legacy.replyTitle == nil && legacy.replyExcerpt == "PR #527 还有 两项")
+                precondition(legacy.summary.contains("https://"))
                 legacy.conversationPurpose = "history"
                 precondition(CompanionSpeech([legacy])!.headline(previews: true) == "主聊")
                 mainReply.summary = "  \n"
@@ -270,7 +313,12 @@ private final class CompanionTestApplication: NSApplication {
                 // Opening a foreground conversation reads all of its items, including
                 // off-screen history and Goal reports, without reading other conversations.
                 var openedConversation: String? = "second-chat"
-                model.isViewing = { foreground && openedConversation == $0.conversationId }
+                var viewedNewGoalReply = false
+                model.isViewing = { item in
+                    let viewing = foreground && openedConversation == item.conversationId
+                    if viewing && item.key == "goal-b-new" { viewedNewGoalReply = true }
+                    return viewing
+                }
                 _ = try await accounts.request("/fixture/advance", post: true)
                 try await until { model.resultCount == 7 }
                 model.viewingDidChange()
@@ -284,9 +332,10 @@ private final class CompanionTestApplication: NSApplication {
                 openedConversation = "goal-b-chat"; model.viewingDidChange()
                 precondition(model.unread == CompanionUnread(main: false, goalIds: []))
                 precondition(model.unreadCount == 1 && model.pendingCount == 3)
-                let updates = unreadChanges.count
+                // Focus changes also publish unread counts. Wait for this snapshot's
+                // specific reply to reach the foreground read check before navigating.
                 _ = try await accounts.request("/fixture/advance", post: true)
-                try await until { unreadChanges.count > updates }
+                try await until("incoming reply read in the open goal") { viewedNewGoalReply }
                 precondition(model.unreadCount == 1 && model.resultCount == 1)
                 precondition(model.items.contains { $0.key == "side-chat-result" })
                 openedConversation = "side-chat"; model.viewingDidChange()
@@ -330,30 +379,24 @@ private final class CompanionTestApplication: NSApplication {
                 try await until { model.pendingCount == 2 && model.confirming == nil }
                 precondition(!model.items.contains(request) && opened == previous)
                 let usage = model.usage
-                precondition(usage.mode == .closed && usage.profiles == nil)
-                usage.hover(true)
-                try await until("usage preview") { usage.updatedAt != nil }
-                precondition(usage.mode == .preview && usage.profiles?.last?.limits.isEmpty == true)
+                precondition(usage.profiles == nil)
+                model.showUsage()
+                try await until("usage from pet menu") { usage.updatedAt != nil }
+                precondition(model.surface == .usage && usage.profiles?.last?.limits.isEmpty == true)
                 let weekly = usage.profiles!.first!.limits[1]
                 precondition(weekly.remainingPercent == 12 && weekly.title == (english ? "Weekly" : "每周"))
                 precondition(weekly.resetText(at: Date(timeIntervalSince1970: 1893451200)) == (english ? "Resets in 1h 20m" : "1 小时 20 分钟后重置"))
-                usage.hover(false)
-                usage.hover(true)
-                usage.toggle()
-                usage.hover(false)
-                try await Task.sleep(for: .milliseconds(240))
-                precondition(usage.mode == .pinned, "Pinned usage was dismissed; panel visible=\(panel.isVisible), key=\(panel.isKeyWindow)")
-                model.dismissUsageOrPanel()
-                precondition(usage.mode == .closed && usage.profiles == nil && panel.isVisible)
-                usage.toggle()
-                try await until("pinned usage") { usage.updatedAt != nil }
+                model.togglePanel()
+                precondition(model.surface == .messages && usage.profiles == nil && panel.isVisible)
+                model.showUsage()
+                try await until("reopen usage") { usage.updatedAt != nil }
                 // Transfer focus to a known window before reopening. Ordering out the only
                 // key panel can asynchronously deactivate the app during the next send.
                 let other = NSPanel(contentRect: NSRect(x: 0, y: 0, width: 100, height: 60),
                     styleMask: [.titled, .nonactivatingPanel], backing: .buffered, defer: false)
                 other.makeKeyAndOrderFront(nil)
                 try await until("close usage and panel") { !panel.isVisible && other.isKeyWindow }
-                precondition(usage.mode == .closed && usage.profiles == nil)
+                precondition(model.surface != .usage && usage.profiles == nil)
                 // Direct transport failures need no key window. Open it separately for real keyboard input.
                 model.chat.draft = "   "
                 precondition(!model.chat.canSend)
@@ -378,8 +421,8 @@ private final class CompanionTestApplication: NSApplication {
                 model.chat.send()
                 try await until { !model.chat.sending }
                 precondition(model.chat.error == .unconfirmed && model.chat.draft == "  你好 / hello ")
-                model.togglePanel()
-                precondition(usage.mode == .closed && usage.profiles == nil)
+                model.toggleComposer()
+                precondition(model.surface != .usage && usage.profiles == nil)
                 try await focusComposer(panel, draft: model.chat.draft)
                 pressReturn(panel)
                 try await until("retry confirmed and editor ready for a follow-up") {
@@ -395,7 +438,7 @@ private final class CompanionTestApplication: NSApplication {
                 other.makeKeyAndOrderFront(nil)
                 try await until("dismiss on blur") { !panel.isVisible && other.isKeyWindow }
                 // Hold the server response until the panel really lost focus.
-                model.togglePanel()
+                model.toggleComposer()
                 try await focusComposer(panel, draft: "")
                 try await typeAndSend("switch away", in: panel, chat: model.chat)
                 try await until("send pending") { model.chat.sending }
@@ -459,7 +502,14 @@ private final class CompanionTestApplication: NSApplication {
                 try await until {
                     model.items.contains { $0.outputRequestId == "fast" && $0.outputChannels == ["companion_bubble"] }
                 }
-                precondition(model.speech?.items.contains { $0.outputRequestId == "fast" } == true)
+                let claimed = model.speech!
+                let approved = claimed.items.first { $0.outputRequestId == "fast" }!
+                var stale = model.items.first { $0.outputRequestId == "fast" }!
+                stale.summary = "removed action"
+                stale.outputChannels = []
+                precondition(claimed.expanded(in: [stale]).first?.summary == approved.summary)
+                stale.outputOffer = 2
+                precondition(claimed.expanded(in: [stale]).isEmpty && claimed.retaining([stale], seen: []) == nil)
                 _ = try await accounts.request("/fixture/resolve", post: true)
                 try await until { model.speech?.lead.key == "live" && model.pendingCount == 0 }
                 _ = try await accounts.request("/fixture/release/slow", post: true, timeout: 5)
@@ -473,6 +523,7 @@ private final class CompanionTestApplication: NSApplication {
                 model.viewingDidChange()
                 _ = try await accounts.request("/fixture/release/interrupted", post: true, timeout: 5)
                 precondition(model.speech == nil)
+                try await verifyWindowFocus(model: model, accounts: accounts, panel: panel, reminder: reminder)
                 // An authenticated chat remains usable when only notifications return 503.
                 _ = try await accounts.request("/fixture/offline", post: true)
                 try await until { model.connection == "offline" }
@@ -482,10 +533,26 @@ private final class CompanionTestApplication: NSApplication {
                 try await until { !model.chat.sending && model.chat.draft.isEmpty }
                 precondition(model.chat.error == nil)
                 model.close()
+
+                // The standalone preview changes scenes without a live feed.
+                let demo = DesktopCompanion(preview: true)
+                demo.show()
+                demo.setPreview("idle")
+                demo.togglePanel()
+                precondition(demo.surface == .messages)
+                demo.toggleComposer()
+                demo.setPreview("working")
+                let demoBubble = app.windows.first {
+                    $0.title == DesktopLanguage.text("hi harness 桌宠提醒", "hi harness pet reminder") && $0.isVisible
+                }
+                precondition(demo.composingWork?.goalId == "preview-todo" && demoBubble != nil)
+                demo.setPreview("idle")
+                precondition(demo.composingWork == nil && demoBubble?.isVisible == false)
+                demo.close()
                 print("native companion transport passed (\(DesktopLanguage.languageTag))")
                 exit(0)
             } catch {
-                let state = "visible=\(panel.isVisible) key=\(panel.isKeyWindow) editor=\(panel.firstResponder is NSTextView) sending=\(model.chat.sending) usage=\(model.usage.mode) connection=\(model.connection)"
+                let state = "visible=\(panel.isVisible) key=\(panel.isKeyWindow) editor=\(panel.firstResponder is NSTextView) sending=\(model.chat.sending) surface=\(String(describing: model.surface)) connection=\(model.connection) items=\(model.items.map(\.key))"
                 FileHandle.standardError.write(Data("native companion transport failed (\(DesktopLanguage.languageTag)) \(error) \(state)\n".utf8))
                 model.close()
                 exit(1)
@@ -494,10 +561,153 @@ private final class CompanionTestApplication: NSApplication {
         app.run()
     }
 
-    // Hit the label under the pet name, independent of desktop position and display scale.
-    @MainActor static func pressMainShortcut(_ panel: NSWindow) {
+    @MainActor static func verifyWindowFocus(
+        model: DesktopCompanion, accounts: DesktopAccounts, panel: NSWindow, reminder: NSWindow
+    ) async throws {
+        // Use the production focus binding. A nonactivating panel can make NSApp
+        // active while the visible main window is not receiving keyboard input.
+        let main = NSWindow(contentRect: NSRect(x: 40, y: 40, width: 180, height: 100),
+                            styleMask: [.titled], backing: .buffered, defer: false)
+        main.ignoresMouseEvents = true
+        // Finish the asynchronous app activation before transferring key status.
+        // A nonactivating panel alone can satisfy NSApp.isActive while the OS
+        // is still handing keyboard focus to the main window.
+        main.makeKeyAndOrderFront(nil)
+        NSApp.activate(ignoringOtherApps: true)
+        defer { main.orderOut(nil) }
+        try await until("main window owns system focus before the first transfer") {
+            NSRunningApplication.current.isActive && NSApp.isActive &&
+                main.isMainWindow && main.isKeyWindow && NSApp.keyWindow === main
+        }
+        var navigation = CompanionNavigation()
+        navigation.ready = true
+        navigation.reportConversation("second-chat", deliveryId: nil)
+        model.bindMainWindow(main) { navigation.visibleConversationId }
+        model.chat.draft = "unsent draft"
+        model.toggleComposer()
+        try await focusComposer(panel, draft: "unsent draft")
+        try await until("pet editor active over a visible main chat") {
+            NSApp.isActive && main.isVisible && !main.isKeyWindow && panel.isKeyWindow
+        }
+        for index in 1...3 {
+            let id = "focus\(index)"
+            _ = try await accounts.request("/fixture/focus/" + id, post: true)
+            try await until("bubble \(index) with the field editor focused") {
+                reminder.isVisible && model.speech?.items.count == index && model.speech?.lead.outputRequestId == id
+            }
+            precondition(panel.isKeyWindow && panel.firstResponder is NSTextView && !main.isKeyWindow)
+            precondition(model.unreadCount == index && model.chat.draft == "unsent draft")
+        }
+        main.makeKeyAndOrderFront(nil)
+        try await until("main window receives keyboard focus") {
+            NSApp.isActive && main.isKeyWindow && !panel.isVisible
+        }
+        try await until("main chat clears its unread and closes the bubble") {
+            !reminder.isVisible && model.speech == nil && model.unreadCount == 0
+        }
+        _ = try await accounts.request("/fixture/focus/suppressed", post: true)
+        try await until("another chat remains unread in the foreground") {
+            model.unreadCount == 1 && model.items.first?.outputRequestId == "suppressed"
+        }
+        precondition(model.speech == nil)
+        model.toggleComposer()
+        try await focusComposer(panel, draft: "unsent draft")
+        precondition(NSApp.keyWindow === panel && !main.isKeyWindow)
+        _ = try await accounts.request("/fixture/focus/resumed", post: true)
+        try await until("only the new reply alerts after focus returns") {
+            reminder.isVisible && model.speech?.items.map(\.outputRequestId) == ["resumed"] && model.unreadCount == 2
+        }
+        precondition(panel.isKeyWindow && model.chat.draft == "unsent draft")
+        model.dismissSpeech()
+
+        // Manage Pets activates the same main window, but covers the previous chat.
+        model.onManagePets = {
+            navigation.enqueue(.petSettings)
+            main.makeKeyAndOrderFront(nil)
+        }
+        defer { model.onManagePets = nil }
+        model.managePets()
+        try await until("settings activate the main window") {
+            main.isKeyWindow && NSApp.isActive && !panel.isVisible
+        }
+        guard case let (id, .petSettings)? = navigation.beginDelivery() else {
+            preconditionFailure("Missing pet settings target")
+        }
+        navigation.reportConversation("second-chat", deliveryId: nil)
+        navigation.dispatched(id, succeeded: true)
+        navigation.reportConversation("second-chat", deliveryId: nil)
+        model.viewingDidChange()
+        precondition(navigation.visibleConversationId == nil && model.unreadCount == 2)
+        _ = try await accounts.request("/fixture/focus/settings", post: true)
+        try await until("covered replies and approvals stay unread in settings") {
+            model.items.contains { $0.key == "covered-approval" } &&
+                model.items.contains { $0.outputRequestId == "settings" } && model.unreadCount == 4
+        }
+        precondition(model.speech == nil && model.chat.draft == "unsent draft")
+        navigation.reportConversation("second-chat", deliveryId: id.uuidString)
+        model.viewingDidChange()
+        precondition(model.unreadCount == 1 && model.items.contains { $0.outputRequestId == "suppressed" })
+    }
+
+    @MainActor static func verifyBell(_ app: NSApplication) {
+        // Seed the regular pet with local scenes, without a network session or a preview-only click handler.
+        let model = DesktopCompanion()
+        model.show()
+        defer { model.close() }
+        let pet = app.windows.first { $0.title == DesktopLanguage.text("hi harness 桌宠", "hi harness pet") }!
+        var mainOpens = 0
+        model.onOpen = { item in
+            precondition(item == nil)
+            mainOpens += 1
+        }
+        model.chat.draft = "unsent"
+        model.setPreview("idle")
+        precondition(model.bellActionTitle == DesktopLanguage.text("打开主会话", "Open Main Chat"))
+        pressBell(pet)
+        precondition(mainOpens == 1 && model.surface == nil && model.chat.draft == "unsent")
+        precondition(!app.windows.contains { $0.title == DesktopLanguage.text("hi harness 桌宠消息", "hi harness pet messages") })
+
+        for scene in ["result", "working", "offline"] {
+            model.setPreview(scene)
+            precondition(model.bellActionTitle == DesktopLanguage.text("打开伙伴消息面板", "Open pet messages"))
+            pressBell(pet)
+            precondition(mainOpens == 1 && model.surface == .messages)
+            model.dismissPanel()
+        }
+        model.setPreview("attention")
+        model.isViewing = { _ in true }
+        model.viewingDidChange()
+        precondition(model.unreadCount == 0 && model.pendingCount == 1)
+        pressBell(pet)
+        precondition(model.surface == .messages && mainOpens == 1)
+        model.dismissPanel()
+        model.setPreview("result")
+        model.markResultsRead()
+        pressBell(pet)
+        precondition(mainOpens == 2 && model.surface == nil)
+    }
+
+    // Exercise the native hover tracking area without moving the physical pointer.
+    @MainActor static func pressBell(_ pet: NSWindow) {
+        let hoverTarget = findSprite(in: pet.contentView!)!
+        let center = NSPoint(x: pet.frame.width / 2, y: pet.frame.height / 2)
+        hoverTarget.mouseEntered(with: NSEvent.enterExitEvent(with: .mouseEntered, location: center,
+            modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime,
+            windowNumber: pet.windowNumber, context: nil, eventNumber: 0, trackingNumber: 0, userData: nil)!)
+        pet.contentView?.layoutSubtreeIfNeeded()
+        press(pet, at: NSPoint(x: center.x + 19, y: 16))
+    }
+
+    @MainActor static func findSprite(in view: NSView) -> CompanionSpriteView? {
+        if let sprite = view as? CompanionSpriteView { return sprite }
+        for child in view.subviews {
+            if let result = findSprite(in: child) { return result }
+        }
+        return nil
+    }
+
+    @MainActor static func press(_ panel: NSWindow, at point: NSPoint) {
         panel.displayIfNeeded()
-        let point = NSPoint(x: 80, y: panel.frame.height - 46)
         for type in [NSEvent.EventType.leftMouseDown, .leftMouseUp] {
             panel.sendEvent(NSEvent.mouseEvent(with: type, location: point, modifierFlags: [],
                 timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: panel.windowNumber,

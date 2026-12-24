@@ -1,4 +1,4 @@
-import type { ZodType } from 'zod';
+import { z, type ZodType } from 'zod';
 import {
   ApplicationError,
   type JsonValue,
@@ -13,6 +13,7 @@ import {
   type GoalMutationHooks,
   createGoalTaskService,
   notifyGoalEdit,
+  notifyConversationTaskState,
   type GoalWorkspace,
 } from '@hi-harness/goals';
 import type { SqliteStorageHandle } from '@hi-harness/storage';
@@ -20,6 +21,25 @@ import type { ConversationService } from '@hi-harness/conversations';
 import { goalToolInputs } from '@hi-harness/tools';
 
 const desktopCreateInput = goalToolInputs.goals_create.omit({ homeConversationId: true });
+
+const detailsPatch = desktopCreateInput.pick({ title: true, description: true }).extend({
+  rules: z.strictObject({ set: desktopCreateInput.shape.rules.unwrap() }),
+});
+const desktopEditInput = goalToolInputs.goals_edit.extend({
+  patch: z.union([goalToolInputs.goals_edit.shape.patch, detailsPatch]),
+});
+
+// Desktop can replace the complete criteria list in the same revision as other fields.
+// Keep the numbered list operations and the agent tool schema unchanged.
+const desktopTaskEdit = goalToolInputs.tasks_edit.extend({
+  patch: z.union([
+    goalToolInputs.tasks_edit.shape.patch,
+    z.strictObject({
+      ...goalToolInputs.tasks_edit.shape.patch.shape,
+      doneWhen: z.strictObject({ set: goalToolInputs.tasks_create.shape.doneWhen.unwrap() }),
+    }),
+  ]),
+});
 
 const ok = (data: unknown) => ({ isError: false, output: data as JsonValue });
 const fail = (error: string) => ({ isError: true, output: { error } as JsonValue });
@@ -59,6 +79,20 @@ export function createDesktopGoals(
   hooks: GoalMutationHooks,
   ops = createGoalTaskService(storage),
 ) {
+  // Reserve the order before the write. A slow workspace hook must not let a
+  // later revision reach the same session first. Independent goals stay parallel.
+  const pending = new Map<string, Promise<void>>();
+  function ordered<T>(context: RequestContext, owner: TaskOwner, work: () => Promise<T>) {
+    const { tenantId, accountId, agentId } = context.scope;
+    const key = JSON.stringify([tenantId, accountId, agentId, context.principalId, owner]);
+    const result = (pending.get(key) ?? Promise.resolve()).then(work);
+    const release = () => {
+      if (pending.get(key) === tail) pending.delete(key);
+    };
+    const tail: Promise<void> = result.then(release, release);
+    pending.set(key, tail);
+    return result;
+  }
   return (context: RequestContext) => ({
     taskCounts: (goalId?: string) => ops.taskCounts(context, goalId),
     versions: () => ops.versions(context),
@@ -134,90 +168,107 @@ export function createDesktopGoals(
         return result ? ok({ ...result, version }) : fail('not_found');
       })(raw);
     },
-    updateGoal: checked(goalToolInputs.goals_edit, async ({ patch, ...input }) => {
-      const result = await ops.updateGoal(context, { ...input, patch: defined(patch) });
-      if (result.status !== 'updated') return fail(result.status);
-      const warnings = await changeWarnings(hooks.onGoalChanged, context, input.goalId);
-      void workspace.refresh(context.scope, input.goalId);
-      const output = { ...result.goal, ...(warnings.length ? { warnings } : {}) };
-      const notification = await notifyGoalEdit(
-        conversations,
-        context,
-        result.before,
-        'goals_edit',
-        { ...input, patch } as JsonValue,
-        output as unknown as JsonValue,
-      );
-      return ok({ ...output, ...notification });
-    }),
+    updateGoal: checked(desktopEditInput, ({ patch, ...input }) =>
+      ordered(context, { goalId: input.goalId }, async () => {
+        const result = await ops.updateGoal(context, { ...input, patch: defined(patch) });
+        if (result.status !== 'updated') return fail(result.status);
+        if (result.goal.revision === result.before.revision)
+          return ok({ ...result.goal, notificationWarnings: [], notificationUnconfirmed: [] });
+        const warnings = await changeWarnings(hooks.onGoalChanged, context, input.goalId);
+        void workspace.refresh(context.scope, input.goalId);
+        const output = { ...result.goal, ...(warnings.length ? { warnings } : {}) };
+        const notification = await notifyGoalEdit(
+          conversations,
+          context,
+          result.before,
+          'goals_edit',
+          { ...input, patch } as JsonValue,
+          output as unknown as JsonValue,
+        );
+        return ok({ ...output, ...notification });
+      }),
+    ),
     async editTask(
       action: 'create' | 'update' | 'delete',
       owner: TaskOwner,
       raw: Record<string, JsonValue>,
     ) {
-      const goal = 'goalId' in owner ? await ops.getGoal(context, owner.goalId) : null;
-      if ('goalId' in owner && !goal) return fail('not_found');
-      async function saved(
-        name: 'tasks_create' | 'tasks_edit' | 'tasks_delete',
-        id: string,
-        output: Record<string, unknown>,
-        before?: Task,
-        dependents?: readonly Pick<Task, 'taskId' | 'dependsOn'>[],
-      ) {
-        const warnings = await changeWarnings(hooks.onTaskChanged, context, id);
-        const receipt = warnings.length
-          ? { ...output, warnings: [...((output['warnings'] as string[]) ?? []), ...warnings] }
-          : output;
-        if (!goal) return ok(receipt);
-        void workspace.refresh(context.scope, goal.goalId);
-        const notification = await notifyGoalEdit(
-          conversations,
-          context,
-          goal,
-          name,
-          { ...raw, goalId: goal.goalId },
-          receipt as JsonValue,
-          before,
-          dependents,
-        );
-        return ok({ ...receipt, ...notification });
-      }
-      if (action === 'delete')
-        return checked(goalToolInputs.tasks_delete, async (data) => {
-          const result = await ops.deleteTask(
+      return ordered(context, owner, async () => {
+        const goal = 'goalId' in owner ? await ops.getGoal(context, owner.goalId) : null;
+        if ('goalId' in owner && !goal) return fail('not_found');
+        async function saved(
+          name: 'tasks_create' | 'tasks_edit' | 'tasks_delete',
+          id: string,
+          output: (Task | { status: 'deleted'; taskId: string; goalId: string | null }) & {
+            warnings?: readonly string[];
+          },
+          before?: Task,
+          dependents?: readonly Pick<Task, 'taskId' | 'dependsOn'>[],
+        ) {
+          const warnings = await changeWarnings(hooks.onTaskChanged, context, id);
+          const receipt = warnings.length
+            ? { ...output, warnings: [...(output.warnings ?? []), ...warnings] }
+            : output;
+          if (!goal) {
+            if (!before || !('state' in output)) return ok(receipt);
+            const notification = await notifyConversationTaskState(
+              conversations,
+              context,
+              before,
+              output,
+            );
+            return ok({ ...receipt, ...notification });
+          }
+          void workspace.refresh(context.scope, goal.goalId);
+          const notification = await notifyGoalEdit(
+            conversations,
             context,
-            { ...data, includeDependents: !!goal },
-            owner,
+            goal,
+            name,
+            { ...raw, goalId: goal.goalId },
+            receipt as unknown as JsonValue,
+            before,
+            dependents,
           );
-          return result.status === 'deleted'
-            ? saved(
-                'tasks_delete',
-                data.taskId,
-                { status: 'deleted', taskId: data.taskId, goalId: result.before.goalId },
-                result.before,
-                result.dependents,
-              )
-            : fail(result.status);
+          return ok({ ...receipt, ...notification });
+        }
+        if (action === 'delete')
+          return checked(goalToolInputs.tasks_delete, async (data) => {
+            const result = await ops.deleteTask(
+              context,
+              { ...data, includeDependents: !!goal },
+              owner,
+            );
+            return result.status === 'deleted'
+              ? saved(
+                  'tasks_delete',
+                  data.taskId,
+                  { status: 'deleted', taskId: data.taskId, goalId: result.before.goalId },
+                  result.before,
+                  result.dependents,
+                )
+              : fail(result.status);
+          })(raw);
+        if (action === 'create')
+          return checked(goalToolInputs.tasks_create, async (data) => {
+            const result = await ops.createTask(context, { ...defined(data), owner });
+            if (result.status !== 'created') return fail(result.status);
+            return saved('tasks_create', result.task.taskId, {
+              ...result.task,
+              ...(await ops.taskSummary(context, result.task, owner, true)),
+            });
+          })(raw);
+        return checked(desktopTaskEdit, async ({ patch, ...input }) => {
+          const result = await ops.updateTask(context, { ...input, patch: defined(patch) }, owner);
+          if (result.status !== 'updated') return fail(result.status);
+          return saved(
+            'tasks_edit',
+            result.task.taskId,
+            { ...result.task, ...(await ops.taskSummary(context, result.task, owner, false)) },
+            result.before,
+          );
         })(raw);
-      if (action === 'create')
-        return checked(goalToolInputs.tasks_create, async (data) => {
-          const result = await ops.createTask(context, { ...defined(data), owner });
-          if (result.status !== 'created') return fail(result.status);
-          return saved('tasks_create', result.task.taskId, {
-            ...result.task,
-            ...(await ops.taskSummary(context, result.task, owner, true)),
-          });
-        })(raw);
-      return checked(goalToolInputs.tasks_edit, async ({ patch, ...input }) => {
-        const result = await ops.updateTask(context, { ...input, patch: defined(patch) }, owner);
-        if (result.status !== 'updated') return fail(result.status);
-        return saved(
-          'tasks_edit',
-          result.task.taskId,
-          { ...result.task, ...(await ops.taskSummary(context, result.task, owner, false)) },
-          result.before,
-        );
-      })(raw);
+      });
     },
   });
 }

@@ -136,6 +136,8 @@ export interface GoalUpdateV2FeedItem {
 }
 
 export interface GoalUpdateV2FeedPage {
+  /** All matching reports in the first goal-scoped history snapshot, before pagination. */
+  totalCount?: number;
   items: GoalUpdateV2FeedItem[];
   nextCursor?: string;
   latestSeq: number;

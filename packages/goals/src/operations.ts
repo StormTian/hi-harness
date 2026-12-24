@@ -1,6 +1,7 @@
 import { observeGoalEffect } from './mutation-effects.js';
 import {
   agentTaskLimits,
+  goalTitleLimit,
   ApplicationError,
   resolveTaskTime,
   type TaskTimeInput,
@@ -11,6 +12,7 @@ import {
 } from '@hi-harness/contracts';
 import type {
   GoalStore,
+  GoalUpdateResult,
   CreateStoredGoalInput,
   ListStoredGoalsQuery,
   ListStoredTasksQuery,
@@ -59,6 +61,17 @@ export function createGoalTaskService(storage: Pick<SqliteStorageHandle, 'goals'
   async function getTask(context: RequestContext, id: string) {
     const task = await storage.tasks.get(context.scope, id);
     return task?.goalId && !(await getGoal(context, task.goalId)) ? null : task;
+  }
+  function checkTitle(title: string | undefined) {
+    if (title && title.length > goalTitleLimit)
+      throw new ApplicationError('invalid_request', 'Goal title is too long');
+  }
+  async function requireWritableGoal(context: RequestContext, goalId: string | null) {
+    if (!goalId) return;
+    const goal = await getGoal(context, goalId);
+    if (!goal) throw new ApplicationError('not_found', 'Goal not found');
+    if (goal.state !== 'active' && goal.state !== 'paused')
+      throw new ApplicationError('conflict', 'Goal is closed');
   }
   function matches(task: Task, owner: TaskOwner | null) {
     return (
@@ -133,18 +146,21 @@ export function createGoalTaskService(storage: Pick<SqliteStorageHandle, 'goals'
   }
   return {
     createGoal(context: RequestContext, input: Definition) {
+      checkTitle(input.title);
       return storage.goals.create(context.scope, {
         ...input,
         ownerPrincipalId: context.principalId,
       });
     },
     createGoalWithCount(context: RequestContext, input: Definition) {
+      checkTitle(input.title);
       return storage.goals.createWithCount(context.scope, {
         ...input,
         ownerPrincipalId: context.principalId,
       });
     },
     createGoalIfEmpty(context: RequestContext, input: Definition & { operationId: string }) {
+      checkTitle(input.title);
       return storage.goals.createFirst(context.scope, {
         ...input,
         ownerPrincipalId: context.principalId,
@@ -184,12 +200,18 @@ export function createGoalTaskService(storage: Pick<SqliteStorageHandle, 'goals'
       const before = await getGoal(context, input.goalId);
       if (!before) return { status: 'not_found' } as const;
       if (before.revision !== input.expectedRevision) return { status: 'conflict' } as const;
+      if (before.state !== 'active' && before.state !== 'paused') {
+        const rejected: Extract<GoalUpdateResult, { status: 'invalid_transition' }> = {
+          status: 'invalid_transition',
+        };
+        return rejected;
+      }
+      checkTitle(input.patch.title);
       const result = await storage.goals.update(context.scope, input);
       return result.status === 'updated' ? { ...result, before } : result;
     },
     async createTask(context: RequestContext, input: CreateTask) {
-      if ('goalId' in input.owner && !(await getGoal(context, input.owner.goalId)))
-        return { status: 'not_found' } as const;
+      if ('goalId' in input.owner) await requireWritableGoal(context, input.owner.goalId);
       const { checkAt, dueAt, ...fields } = input;
       return storage.tasks.create(
         context.scope,
@@ -201,6 +223,7 @@ export function createGoalTaskService(storage: Pick<SqliteStorageHandle, 'goals'
       const before = await getTask(context, input.taskId);
       if (!before) return { status: 'not_found' } as const;
       if (!matches(before, owner)) return { status: 'task_owned_elsewhere' } as const;
+      await requireWritableGoal(context, before.goalId);
       const { checkAt, dueAt, ...fields } = input.patch;
       const result = await storage.tasks.update(
         context.scope,
@@ -221,6 +244,7 @@ export function createGoalTaskService(storage: Pick<SqliteStorageHandle, 'goals'
       const before = await getTask(context, input.taskId);
       if (!before) return { status: 'not_found' } as const;
       if (!matches(before, owner)) return { status: 'task_owned_elsewhere' } as const;
+      await requireWritableGoal(context, before.goalId);
       const result = await storage.tasks.delete(context.scope, input, context.principalId);
       return result.status === 'deleted' ? { ...result, before } : result;
     },

@@ -1,0 +1,384 @@
+.workspace-schedule {
+  container-type: inline-size;
+}
+.workspace-schedule .sheet-nav {
+  margin-bottom: 14px;
+}
+.workspace-schedule .schedule-detail-heading h3,
+.workspace-schedule .schedule-editor-state h3 {
+  font-size: 20px;
+  font-weight: 600;
+  margin: 0;
+}
+
+.workspace-schedule .schedule-timing {
+  flex-direction: column;
+  font-size: 13px;
+  line-height: 1.6;
+  gap: 6px;
+  margin-bottom: 20px;
+}
+.workspace-schedule .schedule-timing .workspace-timing {
+  align-items: center;
+  flex-wrap: wrap;
+  color: var(--muted);
+}
+.workspace-timing > svg {
+  width: 14px;
+  height: 14px;
+}
+.workspace-schedule-state {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding-inline-start: 10px;
+}
+.workspace-schedule-state::before {
+  content: '';
+  height: 6px;
+  width: 6px;
+  background: currentColor;
+  border-radius: 50%;
+}
+.workspace-schedule-state.active::before {
+  background: var(--success);
+}
+.workspace-schedule .schedule-next {
+  border: none;
+  padding: 0;
+}
+.workspace-schedule .schedule-next time {
+  color: var(--ink);
+}
+.workspace-schedule .schedule-next .schedule-timing-label {
+  color: var(--muted);
+  font-size: 13px;
+}
+.workspace-schedule .schedule-detail-section > h4 {
+  font-size: 14px;
+  padding-top: 18px;
+  font-weight: 550;
+}
+.workspace-schedule .schedule-detail-heading {
+  margin-bottom: 10px;
+  display: block;
+}
+.workspace-schedule .schedule-detail-heading h3 {
+  line-height: 1.5;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.workspace-schedule .schedule-summary {
+  display: -webkit-box;
+  -webkit-line-clamp: 3;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+.workspace-schedule .schedule-detail-heading button {
+  color: var(--accent);
+  font-size: 13px;
+  padding: 4px 0 0;
+}
+.workspace-schedule .schedule-runs > p {
+  margin-top: 12px;
+  font-size: 13px;
+  color: var(--muted);
+}
+.calendar-form {
+  container-type: inline-size;
+  display: flex;
+  flex: 1;
+  min-height: 0;
+  min-width: 0;
+  flex-direction: column;
+  gap: 0;
+  --control-edge: color-mix(in srgb, var(--ink) 14%, transparent);
+}
+.calendar-form .schedule-editor-state {
+  flex: none;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin: 0;
+  padding: 0 0 14px;
+}
+.calendar-form .schedule-editor-state h2 {
+  margin: 0;
+}
+.calendar-body {
+  min-inline-size: 0;
+  border: 0;
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  scrollbar-width: thin;
+  padding: 2px 3px 10px;
+  margin: 0 -3px;
+}
+.calendar-form .calendar-instruction {
+  display: block;
+  margin: 0 0 17px;
+  font-size: 14px;
+  font-weight: 550;
+  line-height: 1.5;
+}
+.calendar-form .calendar-instruction textarea {
+  background: var(--app);
+  display: block;
+  margin: 7px 0 0;
+  border: 1px solid var(--control-edge);
+  border-radius: 10px;
+  padding: 10px 12px;
+  line-height: 1.6;
+  width: 100%;
+  font-weight: 400;
+  font-size: 14px;
+  resize: vertical;
+  min-height: 70px;
+  max-height: 160px;
+}
+.calendar-row {
+  display: grid;
+  align-items: start;
+  grid-template-columns: 90px minmax(0, 1fr);
+  margin: 12px 0;
+  font-size: 14px;
+  line-height: 1.5;
+  gap: 10px;
+}
+.calendar-row > span {
+  line-height: 34px;
+  color: var(--muted);
+  font-size: 13px;
+}
+.calendar-form input[type='number'] {
+  border: 1px solid var(--control-edge);
+  color: var(--ink);
+  font: inherit;
+  border-radius: 9px;
+  height: 34px;
+  background: var(--app);
+  padding: 0 9px;
+  max-width: 100%;
+  min-width: 0;
+  width: fit-content;
+  font-variant-numeric: tabular-nums;
+}
+.calendar-form input[type='number']:hover,
+.time-choice:hover {
+  border-color: var(--muted);
+}
+.calendar-form .ui-select {
+  width: min(194px, 100%);
+  cursor: pointer;
+}
+.calendar-form :is(select, input, textarea, button):focus-visible {
+  outline: 2px solid var(--blue);
+  outline-offset: 1px;
+}
+.calendar-times {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+}
+.calendar-times :is(input[type='number'], .ui-select) {
+  width: 95px;
+}
+.time-choice {
+  display: inline-flex;
+  align-items: center;
+  border: 1px solid var(--control-edge);
+  border-radius: 9px;
+  max-width: 100%;
+  height: 34px;
+}
+.calendar-form .time-choice > button,
+.calendar-form .next-time {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0 6px;
+  font-size: 13px;
+  gap: 3px;
+  min-height: 28px;
+  color: var(--muted);
+  border-radius: 6px;
+}
+.calendar-form .next-time {
+  color: var(--blue);
+}
+.calendar-times svg {
+  width: 14px;
+  height: 14px;
+}
+.calendar-form .time-choice > button:hover,
+.calendar-form .next-time:hover {
+  background: var(--hover);
+  color: var(--ink);
+}
+.week-picker {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 5px;
+  width: min(100%, 310px);
+}
+.week-picker button {
+  border-radius: 8px;
+  min-height: 33px;
+  font-size: 13px;
+  background: var(--subtle);
+  color: var(--ink);
+}
+.week-picker button[aria-pressed='true'] {
+  color: var(--blue);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--blue) 40%, transparent);
+  background: color-mix(in srgb, var(--blue) 8%, transparent);
+}
+.calendar-extra {
+  margin: 8px 0 12px 100px;
+  font-size: 13px;
+}
+.calendar-extra label {
+  display: grid;
+  gap: 6px;
+  margin-top: 10px;
+}
+.calendar-extra textarea {
+  width: 100%;
+  font-family: monospace;
+}
+.calendar-form small {
+  margin-top: 6px;
+  color: var(--muted);
+  font-size: 12px;
+  display: block;
+}
+.calendar-preview {
+  flex: none;
+  max-height: 30%;
+  overflow: auto;
+  border-top: 1px solid var(--line);
+  margin: 0;
+  padding: 12px 0 4px;
+  font-size: 13px;
+  line-height: 1.65;
+  color: var(--muted);
+}
+.calendar-preview strong {
+  display: block;
+  font-size: 14px;
+  font-weight: 550;
+  color: var(--ink);
+  overflow-wrap: anywhere;
+}
+.calendar-preview > div {
+  margin-top: 6px;
+  display: flex;
+  gap: 10px;
+}
+.calendar-preview > div > span {
+  flex: none;
+}
+.calendar-preview time {
+  display: inline-block;
+  margin-right: 14px;
+  font-variant-numeric: tabular-nums;
+}
+.calendar-preview [role='alert'] {
+  color: var(--danger);
+  margin: 0;
+}
+.calendar-form > .detail-actions {
+  margin: 0;
+  flex: none;
+  border-top: 0;
+  padding: 10px 0;
+  display: flex;
+  gap: 8px;
+  justify-content: flex-end;
+}
+@container (width < 445px) {
+  .calendar-row {
+    grid-template-columns: 1fr;
+    gap: 4px;
+  }
+  .calendar-row > span {
+    line-height: 1.4;
+  }
+  .calendar-extra {
+    margin-left: 0;
+  }
+}
+
+.calendar-form .switch__content {
+  display: flex;
+  flex-direction: row-reverse;
+  gap: 8px;
+  color: var(--muted);
+  font-size: 13px;
+}
+.calendar-extra textarea {
+  padding: 8px 10px;
+  border: 1px solid var(--control-edge);
+  border-radius: 9px;
+  resize: vertical;
+}
+.calendar-preview button {
+  color: var(--blue);
+  margin-left: 8px;
+}
+.calendar-form .hh-date-input {
+  max-width: 100%;
+  width: 150px;
+}
+.calendar-form .time-choice .hh-date-input {
+  width: 96px;
+  height: 32px;
+  border: 0;
+  box-shadow: none;
+  background: transparent;
+}
+.calendar-form .time-choice .hh-date-input-value {
+  height: 32px;
+  border: none;
+  background: transparent;
+}
+dialog.drawer[open].prd-dialog.schedule-detail-dialog:has(.calendar-form) {
+  width: min(560px, var(--hh-dialog-available-width));
+  height: auto;
+  overflow: hidden;
+}
+.schedule-detail-dialog.drawer > .detail-panel:has(.calendar-form) {
+  height: auto;
+  display: flex;
+  flex-direction: column;
+  max-height: calc(var(--hh-dialog-available-height) - 2px);
+}
+.schedule-detail-dialog .calendar-form {
+  flex: 1 1 auto;
+}
+.schedule-detail-dialog .calendar-body {
+  flex: 1 1 auto;
+}
+.schedule-detail dd code {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.schedule-detail-dialog .schedule-editor-state {
+  justify-content: flex-end;
+}
+
+.goal-side:has(.calendar-form) {
+  padding-bottom: 0;
+}
+.workspace-schedule:has(.calendar-form) {
+  height: 100%;
+  min-height: 320px;
+  display: flex;
+  flex-direction: column;
+}
+.workspace-schedule:has(.calendar-form) .sheet-nav {
+  flex: none;
+  margin-bottom: 9px;
+}

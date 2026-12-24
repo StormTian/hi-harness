@@ -314,6 +314,148 @@ test('forgetting retires the previous document, its sources, wiki, recall and gl
   assert.deepEqual(state.value.attentionSources, []);
 });
 
+for (const { name, clarification, quoteClarification, third, targets, kept } of [
+  {
+    name: 'respects the clarified target',
+    clarification: 'Only remove Pine. Keep Yew.',
+    targets: ['Pine'],
+    kept: ['Yew'],
+  },
+  { name: 'removes both selected records', targets: ['Pine', 'Yew'], kept: [] },
+  { name: 'removes all direct matches without suggestions', targets: [], kept: [] },
+  {
+    name: 'removes only two of three visible matches',
+    third: true,
+    targets: ['Pine', 'Yew'],
+    kept: ['Cedar'],
+  },
+  {
+    name: 'ignores a selection quoting the clarification instead of the request',
+    clarification: 'Only remove Pine. Keep Yew.',
+    quoteClarification: true,
+    targets: ['Pine'],
+    kept: [],
+  },
+]) {
+  test(`forgetting a shared title ${name}`, async (t) => {
+    let now = Date.parse(stamp);
+    t.mock.method(Date, 'now', () => now);
+    const { send, svc, setReply, list, user, store } = await setup(t);
+    const preference = { title: 'Weekly report', global: true };
+    await send('pine', 'Pine uses tables.', [preference]);
+    // Let each preference enter the resident index before the request.
+    now += 24 * 60 * 60 * 1000;
+    await send('yew', 'Yew uses lists.', [preference]);
+    if (third) {
+      now += 24 * 60 * 60 * 1000;
+      await send('cedar', 'Cedar uses charts.', [preference]);
+    }
+    const projects = third ? ['Cedar', 'Pine', 'Yew'] : ['Pine', 'Yew'];
+    async function assertVisible(expected) {
+      const records = await list();
+      const profile = await user();
+      assert.deepEqual(records.map((m) => m.content.split(' ')[0]).sort(), expected);
+      for (const query of projects) {
+        const visible = expected.includes(query);
+        assert.equal(profile.includes(query), visible, profile);
+        const hits = await store.recall(ctx, { query, mode: 'keyword', rerank: false });
+        assert.equal(hits.items.length, visible ? 1 : 0);
+      }
+      return records;
+    }
+    const records = await assertVisible(projects);
+    const request = 'Forget weekly report.';
+    const texts = clarification ? [request, clarification] : [request];
+    const messages = texts.map((text, i) => ({
+      sourceId: 'request-' + i,
+      role: 'user',
+      origin: 'session',
+      preferenceEligible: true,
+      sourceTime: stamp,
+      receivedAt: stamp,
+      timezone: 'UTC',
+      text,
+    }));
+    setReply(
+      targets.length
+        ? [
+            {
+              type: 'delete',
+              content: quoteClarification ? clarification : request,
+              confidence: 0.9,
+              global: true,
+              update_time: '2026-12-07 17:00:00',
+              target: targets.map((project) => {
+                const doc = records.find((m) => m.content.includes(project));
+                return {
+                  type: 'conflict',
+                  memory_path: doc.memoryId.replaceAll(':', '-') + '.md',
+                  global: true,
+                };
+              }),
+            },
+          ]
+        : [],
+    );
+    await svc.generate(ctx, {
+      environment: { now: stamp, timezone: 'UTC', goals: [], user: '' },
+      events: [],
+      sessions: [{ conversationId: 'one', messages }],
+    });
+    await assertVisible(kept);
+  });
+}
+
+async function assertReportRemoval({ send, list, user, store }, target) {
+  assert.equal((await list()).length, 2);
+  assert.match(await user(), /Pine/);
+  for (const query of ['Pine', 'Yew']) {
+    const hits = await store.recall(ctx, { query, mode: 'keyword', rerank: false });
+    assert.equal(hits.items.length, 1);
+  }
+  const request = 'Forget weekly report.';
+  await send('request', request, [
+    {
+      type: 'delete',
+      content: request,
+      confidence: 0.9,
+      global: true,
+      target: [{ type: 'conflict', ...target }],
+    },
+  ]);
+  assert.equal((await list()).length, 0);
+  assert.doesNotMatch(await user(), /Pine|Yew/);
+  for (const query of ['Pine', 'Yew']) {
+    const hits = await store.recall(ctx, { query, mode: 'keyword', rerank: false });
+    assert.equal(hits.items.length, 0);
+  }
+}
+
+test('forgetting removes exact matches omitted from the organizer context', async (t) => {
+  const f = await setup(t);
+  const title = 'Weekly report';
+  await f.send('pine', 'Pine uses tables.', [{ title, global: true }]);
+  // The nonresident record and its quoted evidence exceed the 48 KB context budget.
+  await f.send('yew', 'Yew uses lists. ' + '项目进展'.repeat(2200), [{ title }]);
+  await assertReportRemoval(f, { memory_path: 'M1', global: true });
+  assert.deepEqual(
+    f.calls.at(-1).existing_memories.map((m) => m.content),
+    ['Pine uses tables.'],
+  );
+});
+
+test('a grounded suggestion alone cannot suppress a visible exact match', async (t) => {
+  const f = await setup(t);
+  await f.send('pine', 'Pine uses tables.', [{ title: 'Weekly report', global: true }]);
+  await f.send('yew', 'Yew uses lists for the weekly report.', [{ title: 'Yew format' }]);
+  const weak = (await f.list()).find((m) => m.title === 'Yew format');
+  await assertReportRemoval(f, {
+    memory_path: weak.memoryId.replaceAll(':', '-') + '.md',
+    global: false,
+  });
+  assert.equal(f.calls.at(-1).existing_memories.length, 2);
+});
+
 test('forget needs a direct, matching current-user request and protects unrelated and manual records', async (t) => {
   const { send, svc, list } = await setup(t);
   await send('a', 'I enjoy playing board games on rainy days.', [

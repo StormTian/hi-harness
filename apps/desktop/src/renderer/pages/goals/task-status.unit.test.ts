@@ -1,8 +1,9 @@
+import { itemSections } from './task-status.js';
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import { taskTimeChanges, taskTimeParts, taskUrgency } from './task-time.js';
 import { initializeLanguage } from '../../i18n/locale.js';
 import { assigneeLabel, matchesTaskFilter, taskProgressPreview } from './task-status.js';
-import { taskUrgency } from './task-time.js';
 
 test('needs-me includes unfinished human work and agent tasks waiting for a decision', () => {
   const tasks = [
@@ -10,10 +11,30 @@ test('needs-me includes unfinished human work and agent tasks waiting for a deci
     { id: 'delegate', worker: 'agent', state: 'in_progress' },
     { id: 'mine', worker: 'human', state: 'open' },
     { id: 'history', worker: 'human', state: 'done' },
+    { id: 'review', worker: 'human', state: 'awaiting_confirmation' },
   ] as const;
+  const totals = tasks.map((task) => ({ ...task, count: 1 }));
+  assert.deepEqual(itemSections('needs_me', totals), [
+    { state: 'awaiting_confirmation', count: 2 },
+    { state: 'open', count: 1 },
+  ]);
+  assert.deepEqual(
+    itemSections('agent', totals).map((row) => row.count),
+    [1, 0, 1, 0, 0],
+  );
+  assert.deepEqual(
+    itemSections('all', totals).map((row) => row.count),
+    [2, 1, 1, 1, 0],
+  );
+  assert.deepEqual(
+    itemSections('needs_me', [{ worker: 'human', state: 'in_progress', count: 3 }]).map(
+      (row) => row.count,
+    ),
+    [0, 0, 3],
+  );
   assert.deepEqual(
     tasks.filter((task) => matchesTaskFilter(task, 'needs_me')).map((task) => task.id),
-    ['decide', 'mine'],
+    ['decide', 'mine', 'review'],
   );
 });
 
@@ -80,4 +101,17 @@ test('active tasks distinguish upcoming reminders from warnings and overdue dead
   assert.equal(taskUrgency({ ...task, dueAt: at(1) }, now).tone, 'orange');
   assert.equal(taskUrgency({ ...task, checkAt: at(-1) }, now).tone, 'orange');
   assert.equal(taskUrgency({ ...task, dueAt: at(-1) }, now).tone, 'red');
+});
+
+test('editing task fields preserves precise instants and only clears a time explicitly', () => {
+  const original = { dueAt: '2026-10-25T01:30:57.404Z', checkAt: '2026-10-24T11:02:31.255Z' };
+  const fields = { dueAt: taskTimeParts(original.dueAt), checkAt: taskTimeParts(original.checkAt) };
+  assert.deepEqual(taskTimeChanges(original, fields), {});
+  const next = { date: '2027-02-14', time: '13:11' };
+  assert.deepEqual(taskTimeChanges(original, { ...fields, dueAt: next }), {
+    dueAt: { ...next, timezone: Intl.DateTimeFormat().resolvedOptions().timeZone },
+  });
+  assert.deepEqual(taskTimeChanges(original, { ...fields, checkAt: { date: '', time: '12:00' } }), {
+    checkAt: null,
+  });
 });

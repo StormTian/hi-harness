@@ -20,6 +20,7 @@ import { localHarnessEnvironment } from './launch/environment.js';
 import { withPrivateTempDirectory } from '@hi-harness/fs';
 import { referenceSource } from './session-reference-sources.js';
 import { createCodexInferenceConnection } from './codex-inference.js';
+import { bindCodexMemoryGet } from './bootstrap/memory/memory-get-description.js';
 import { completeHarnessInference, createNativeInference } from './native-inference.js';
 import type {
   RuntimeHarnessOptions,
@@ -297,6 +298,7 @@ function configureRuntimeProfile(
     async create({
       context,
       nativeSession,
+      nativeSessionId,
       ephemeral,
       extension,
       model,
@@ -505,7 +507,13 @@ function configureRuntimeProfile(
         }
       };
       try {
-        if (extension) harness.mount(extension);
+        if (extension) {
+          const mounted =
+            config.kind === 'codex' && nativeSession && nativeSessionId
+              ? await bindCodexMemoryGet(harness, nativeSessionId, extension)
+              : extension;
+          harness.mount(mounted);
+        }
       } catch (error) {
         await close();
         throw error;

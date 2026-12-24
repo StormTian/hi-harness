@@ -81,7 +81,9 @@ test('Ideas use the requesting desktop language through draft rendering and Main
         idea.id === 'github-pr-review'
           ? { repository: 'https://github.com/example/another-repo', timezone: 'America/New_York' }
           : {};
+      const preview = await client.previewIdea(idea, randomUUID(), selection, locale);
       const { draft } = await client.startIdea(idea, randomUUID(), selection, locale);
+      assert.equal(preview.draft, draft);
       if (idea.id === 'github-pr-review') {
         assert.ok(draft.includes(selection.repository));
         assert.ok(draft.includes('America/New_York'));

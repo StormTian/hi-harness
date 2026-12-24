@@ -1,4 +1,4 @@
-import type { ChatSnapshot, RuntimeEvent } from '@hi-harness/contracts';
+import type { ChatSnapshot } from '@hi-harness/contracts';
 import type { MessageKey } from '../../i18n/locale-messages.js';
 import { t } from '../../i18n/locale.js';
 import { skillName } from '../diagnostics/tool-diagnostics.js';
@@ -56,95 +56,22 @@ export function runToolLabel(name: string, input?: string) {
   return t(kindLabels[stepKind(name)]);
 }
 
-type ToolStart = Extract<RuntimeEvent, { type: 'tool_started' }>;
-type ToolResult = Extract<RuntimeEvent, { type: 'tool_completed' }> & { input?: string };
-type Activity =
-  | ToolResult
-  | Extract<RuntimeEvent, { type: 'tool_started' | 'text' | 'context_compacted' | 'retrying' }>;
-
-// Snapshots contain a bounded event window that can include several runs.
 export function currentRunProgress(
   events: ChatSnapshot['events'] | undefined,
   runId: string | undefined,
-  replyVisible = false,
 ) {
-  const pending = new Map<string, ToolStart>();
-  let lastStep: Activity | undefined;
-  let retry: Extract<Activity, { type: 'retrying' }> | undefined;
   let sequence: number | undefined;
+  let retrying = false;
   let ended = false;
   for (const row of events ?? []) {
     if (row.runId !== runId) continue;
     const event = row.event;
     sequence = event.sequence;
-    switch (event.type) {
-      case 'terminal':
-        ended = true;
-        break;
-      case 'started':
-        ended = false;
-        break;
-      case 'tool_started':
-        if (
-          !replyVisible ||
-          (event.name !== 'request_output' && event.name !== 'get_output_result')
-        )
-          pending.set(event.callId, event);
-        break;
-      case 'tool_completed': {
-        const input = pending.get(event.callId)?.input;
-        pending.delete(event.callId);
-        if (event.name === 'request_output' && !event.failed) {
-          lastStep = undefined;
-          break;
-        }
-        lastStep = input === undefined ? event : { ...event, input };
-        break;
-      }
-      case 'text':
-        if (event.text.trim()) lastStep = event;
-        break;
-      case 'context_compacted':
-        lastStep = event;
-        break;
-      case 'retrying':
-        retry = event.active ? event : undefined;
-        break;
+    if (event.type === 'retrying') retrying = event.active;
+    if (event.type === 'started' || event.type === 'terminal') {
+      ended = event.type === 'terminal';
+      retrying = false;
     }
   }
-  // Delivery receipts describe one message. A turn may deliver several before it ends.
-  return {
-    sequence,
-    ended,
-    activity: retry ?? [...pending.values()].at(-1) ?? (replyVisible ? undefined : lastStep),
-  };
-}
-
-export function progressLabel(
-  activity: Exclude<Activity, { type: 'retrying' }> | undefined,
-  { replyVisible = false, slow = false } = {},
-) {
-  if (!activity) {
-    if (slow) return t('desktop.chat.noNewProgress');
-    return t(replyVisible ? 'desktop.chat.runStillActive' : 'desktop.chat.processing');
-  }
-  const label = activityLabel(activity);
-  return slow ? t('desktop.chat.lastActivity', { activity: label }) : label;
-}
-
-function activityLabel(activity: Exclude<Activity, { type: 'retrying' }>) {
-  switch (activity.type) {
-    case 'tool_started':
-      return t('desktop.chat.activeAction', {
-        action: runToolLabel(activity.name, activity.input),
-      });
-    case 'tool_completed':
-      return t(activity.failed ? 'desktop.chat.failedAction' : 'desktop.chat.finishedAction', {
-        action: runToolLabel(activity.name, activity.input),
-      });
-    case 'text':
-      return t('desktop.chat.writingResponse');
-    case 'context_compacted':
-      return t('desktop.chat.compactedContext');
-  }
+  return { sequence, retrying, ended };
 }

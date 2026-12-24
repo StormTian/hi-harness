@@ -9,6 +9,8 @@ Native iOS and Android client for hi harness built with React Native and Expo (C
 - **UI Workbench (`src/workbench/`)**: Built-in development catalog to inspect primitives and domain components in light/dark mode and English/Simplified Chinese.
 - **CI isolation**: Root `pnpm check` verifies workspace boundaries, formatting, and TypeScript without requiring Xcode or the Android SDK. Mobile bundling and unit checks run via `pnpm mobile:check`.
 
+Markdown definitions belong to one reply. Link labels retain nested inline formatting. Escaped pipes in table code spans display as literal pipes. Nested lists, quotes and tables use the same reference links, and loose task lists render each checkbox once. Ordered tasks retain their numbers. Inline code preserves its spacing without adding spaces around the text. Local Windows file URLs match the drive paths of conversation artifacts.
+
 ## Commands
 
 ```sh

@@ -1,4 +1,4 @@
-import type { Task } from '@hi-harness/contracts';
+import type { Task, TaskTimeInput } from '@hi-harness/contracts';
 import { t } from '../../i18n/locale.js';
 
 /**
@@ -71,4 +71,35 @@ export function taskUrgency(
   if (isToday || (check !== null && check <= now)) return { tone: 'orange', label };
   const next = Math.min(due ?? Infinity, check ?? Infinity);
   return { tone: next - now <= 3 * dayMs ? 'blue' : 'muted', label };
+}
+
+export function taskTimeParts(iso: string | null): { date: string; time: string } {
+  if (!iso) return { date: '', time: '' };
+  const value = new Date(iso);
+  const pad = (part: number) => String(part).padStart(2, '0');
+  return {
+    date: `${value.getFullYear()}-${pad(value.getMonth() + 1)}-${pad(value.getDate())}`,
+    time: `${pad(value.getHours())}:${pad(value.getMinutes())}`,
+  };
+}
+
+export function taskTimeChanges(
+  original: Pick<Task, 'checkAt' | 'dueAt'> | undefined,
+  fields: Record<'checkAt' | 'dueAt', ReturnType<typeof taskTimeParts>>,
+) {
+  const patch: Partial<Record<'checkAt' | 'dueAt', TaskTimeInput | null>> = {};
+  for (const key of ['dueAt', 'checkAt'] as const) {
+    const { date, time } = fields[key];
+    const previous = taskTimeParts(original?.[key] ?? null);
+    // Unchanged instants can have seconds or an offset that the minute picker cannot represent.
+    if (date === previous.date && (!date || time === previous.time)) continue;
+    patch[key] = date
+      ? {
+          date,
+          timezone: Intl.DateTimeFormat().resolvedOptions().timeZone,
+          ...(time ? { time } : {}),
+        }
+      : null;
+  }
+  return patch;
 }

@@ -1,4 +1,5 @@
 import { createHash, randomUUID } from 'node:crypto';
+import { setImmediate } from 'node:timers/promises';
 import { dataScopeKey } from '@hi-harness/contracts';
 import type {
   RequestContext,
@@ -22,6 +23,7 @@ interface Job {
   handle?: RuntimeRunHandle;
   work: Promise<void>;
 }
+const eventSliceMs = 16;
 const collection = 'conversation-executions';
 const active = (run: Run) =>
   ['queued', 'starting', 'running', 'awaiting_approval', 'cancelling'].includes(run.state);
@@ -128,6 +130,7 @@ export function createExecutionService(options: ExecutionServiceOptions): Execut
               r.native = job.handle!;
             });
             const pendingApprovals = new Set<string>();
+            let yieldAt = performance.now() + eventSliceMs;
             for await (const event of job.adapter.observe(job.handle)) {
               if (event.type === 'approval_required') pendingApprovals.add(event.approvalRef);
               if (event.type === 'approval_resolved') pendingApprovals.delete(event.approvalRef);
@@ -143,6 +146,12 @@ export function createExecutionService(options: ExecutionServiceOptions): Execut
                 else if (event.type === 'approval_resolved')
                   r.run.state = pendingApprovals.size ? 'awaiting_approval' : 'running';
               });
+              // A buffered adapter and synchronous SQLite can drain entirely in microtasks.
+              // Give other turns' I/O and deadlines a chance between committed events.
+              if (event.type !== 'terminal' && performance.now() >= yieldAt) {
+                await setImmediate();
+                yieldAt = performance.now() + eventSliceMs;
+              }
             }
             if (!observedTerminal) throw new Error('execution_stream_ended_without_result');
           } catch {

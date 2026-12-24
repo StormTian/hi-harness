@@ -81,6 +81,7 @@ export function planForgetting(
   sources: MemorySource[],
   documents: MemoryDocument[],
   suggested: ReadonlyMap<string, Set<string>>,
+  visibleIds: ReadonlySet<string> | undefined,
 ) {
   const requests = sources.flatMap((source) => {
     const subject = forgetSubject(source);
@@ -90,13 +91,21 @@ export function planForgetting(
   const excluded = new Set<string>();
   for (const { source, subject } of requests) {
     excluded.add(source.sourceId);
+    const targets = suggested.get(source.sourceId);
+    const exact: MemoryDocument[] = [];
+    const selected: MemoryDocument[] = [];
     for (const doc of documents) {
       if (!inScope(doc, source)) continue;
-      // A model path alone never grants permission to remove a record. Require
-      // the requested subject in its text or a grounded quote as well.
-      const pointed = suggested.get(source.sourceId)?.has(doc.memoryId);
-      const anchored = pointed && groundedTarget(doc, subject);
-      if (!matches(doc, subject) && !anchored) continue;
+      if (matches(doc, subject)) exact.push(doc);
+      else if (targets?.has(doc.memoryId) && groundedTarget(doc, subject)) selected.push(doc);
+    }
+    // Only a direct selection can disambiguate the matches shown to the organizer.
+    const narrow = exact.some((doc) => visibleIds?.has(doc.memoryId) && targets?.has(doc.memoryId));
+    for (const doc of exact) {
+      if (!narrow || !visibleIds?.has(doc.memoryId) || targets?.has(doc.memoryId))
+        selected.push(doc);
+    }
+    for (const doc of selected) {
       forgottenIds.add(doc.memoryId);
       for (const old of doc.sources) excluded.add(old.sourceId);
     }

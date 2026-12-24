@@ -68,11 +68,14 @@ export function useChannelAuthorization() {
     label: string;
     choices: readonly { id: string; label: string }[];
   }>();
-  async function begin(connection: ChannelConnectionView, choice?: string) {
+  async function begin(
+    connection: ChannelConnectionView,
+    choice?: string,
+    prepare?: () => Promise<boolean>,
+  ) {
     if (pending.current) return;
     setSelection(undefined);
     setResult(undefined);
-    setBusyId(connection.connectionId);
     setContinueId('');
     setError('');
     // Reserve a browser window during the user gesture; async responses cannot bypass popup blockers.
@@ -87,6 +90,13 @@ export function useChannelAuthorization() {
     pending.current = attempt;
     if (browser) browser.opener = null;
     try {
+      // The busy page replaces the form. Keep it mounted until setup succeeds.
+      if (prepare && !(await prepare())) {
+        browser?.close();
+        pending.current = null;
+        return;
+      }
+      setBusyId(connection.connectionId);
       const result = await client.connectChannel(connection.connectionId, choice);
       await attempt.cancellation;
       if (!mounted.current || pending.current !== attempt) {

@@ -51,15 +51,33 @@ export async function defaultScheduleText(
   return text.trim();
 }
 
+function checkinTimezone(instruction: string) {
+  return /^(?:按计划时区 |Use the schedule's time zone \()([\w+./:-]+)(?:，|\)\.)/m.exec(
+    instruction,
+  )?.[1];
+}
+
+export async function retimeDefaultCheckin(
+  instruction: string,
+  conversationId: string,
+  goal: GoalScope,
+  timezone: string,
+) {
+  const original = checkinTimezone(instruction);
+  if (!original || original === timezone) return;
+  for (const kind of ['checkin', 'legacyCheckin'] as const)
+    for (const locale of ['zh-CN', 'en'] as const)
+      if (instruction === (await defaultScheduleText(kind, locale, conversationId, goal, original)))
+        return defaultScheduleText(kind, locale, conversationId, goal, timezone);
+}
+
 /** The time zone in a saved instruction can predate an edit to the schedule's time zone. */
 export async function isLegacyGoalCheckinInstruction(
   instruction: string,
   conversationId: string,
   goal: GoalScope,
 ) {
-  const timezone = /^(?:按计划时区 |Use the schedule's time zone \()([\w+./:-]+)(?:，|\)\.)/m.exec(
-    instruction,
-  )?.[1];
+  const timezone = checkinTimezone(instruction);
   if (!timezone) return false;
   for (const locale of ['zh-CN', 'en'] as const)
     if (

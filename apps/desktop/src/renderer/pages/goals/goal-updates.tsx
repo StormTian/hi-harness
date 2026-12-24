@@ -1,3 +1,5 @@
+import { findScrollParent } from '../../ui/scroll-loader.js';
+import { createPortal } from 'react-dom';
 import { useVisibleReceipts } from '../../host/use-visible-receipts.js';
 import { FeedbackToast } from '../../ui/result-toast.js';
 import { OverlayPresence } from '../../ui/overlay-presence.js';
@@ -6,7 +8,6 @@ import { LoadingLabel } from '../../ui/loading.js';
 import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import {
   dataScopeKey,
-  resolveProgressEmoji,
   type ArtifactPreview,
   type DataScope,
   type GoalUpdate,
@@ -21,7 +22,6 @@ import { client } from '../../host/chat-client.js';
 import { desktopIdentity } from '../../host/account-client.js';
 import { Button } from '@heroui/react/button';
 import { Tabs } from '@heroui/react/tabs';
-import { Chip } from '@heroui/react/chip';
 import { Icon, Drawer } from '../../ui/components.js';
 import { UiEmptyState } from '../../ui/ui-empty-state.js';
 import { MessageMarkdown } from '../chat/messages/message-markdown.js';
@@ -146,6 +146,61 @@ export function useCardCover(
 }
 
 /** Detail cover re-verifies on every modal open so recovery or source removal reflects immediately. */
+function ZoomableUpdateImage({
+  src,
+  alt,
+  inline = false,
+  onError,
+}: {
+  src: string;
+  alt: string;
+  inline?: boolean;
+  onError(): void;
+}) {
+  const [open, setOpen] = useState(false);
+  return (
+    <>
+      <button
+        type="button"
+        className={inline ? 'progress-inline-image' : 'update-detail-cover'}
+        aria-haspopup="dialog"
+        aria-label={t('desktop.attachments.openImagePreview', { name: alt })}
+        onClick={() => setOpen(true)}
+      >
+        <img
+          src={src}
+          alt={alt}
+          referrerPolicy="no-referrer"
+          loading={inline ? 'lazy' : 'eager'}
+          onError={onError}
+        />
+        <Icon name="zoom-in" />
+      </button>
+      {createPortal(
+        <OverlayPresence>
+          {open && (
+            <Drawer
+              placement="center"
+              className="prd-dialog progress-image-dialog"
+              title={alt}
+              onClose={() => setOpen(false)}
+            >
+              <img
+                className="progress-original"
+                src={src}
+                alt={alt}
+                referrerPolicy="no-referrer"
+                onError={onError}
+              />
+            </Drawer>
+          )}
+        </OverlayPresence>,
+        document.body,
+      )}
+    </>
+  );
+}
+
 function DetailCoverImage({
   updateId,
   alt,
@@ -190,16 +245,14 @@ function DetailCoverImage({
   }
   if (state.status !== 'ready' || !state.src) return null;
   return (
-    <figure className="update-detail-cover">
-      <img
-        src={state.src}
-        alt={alt}
-        onError={() => {
-          invalidateCardCover(`cover:${desktopIdentity() ?? ''}:${updateId}`);
-          setState({ status: 'failed' });
-        }}
-      />
-    </figure>
+    <ZoomableUpdateImage
+      src={state.src}
+      alt={alt}
+      onError={() => {
+        invalidateCardCover(`cover:${desktopIdentity() ?? ''}:${updateId}`);
+        setState({ status: 'failed' });
+      }}
+    />
   );
 }
 
@@ -256,8 +309,8 @@ function ProgressInlineImage({
   if (matchedNode) {
     if (state.status === 'ready' && state.src) {
       return (
-        <img
-          className="progress-inline-image"
+        <ZoomableUpdateImage
+          inline
           src={state.src}
           alt={fallbackText}
           onError={() => setState({ status: 'failed' })}
@@ -280,12 +333,10 @@ function ProgressInlineImage({
 
   if (isRemote && !remoteFailed) {
     return (
-      <img
-        className="progress-inline-image"
+      <ZoomableUpdateImage
+        inline
         src={src}
         alt={fallbackText}
-        referrerPolicy="no-referrer"
-        loading="lazy"
         onError={() => setRemoteFailed(true)}
       />
     );
@@ -392,7 +443,7 @@ function localDayKey(date: Date): string {
   return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
 }
 
-function formatDayDividerLabel(date: Date): string {
+export function formatDayDividerLabel(date: Date): string {
   const now = new Date();
   const startOfToday = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
   const startOfDate = new Date(date.getFullYear(), date.getMonth(), date.getDate()).getTime();
@@ -426,20 +477,14 @@ export function groupUpdatesByLocalDay(items: readonly GoalUpdateV2FeedItem[]) {
   return groups;
 }
 
-export function findScrollParent(node: HTMLElement | null): HTMLElement | Window {
-  let current = node?.parentElement ?? null;
-  while (current) {
-    const style = getComputedStyle(current);
-    if (/(auto|scroll)/.test(style.overflowY)) return current;
-    current = current.parentElement;
-  }
-  return window;
-}
-
 export function kindLabel(kind: ProgressKind) {
   if (kind === 'risk') return t('desktop.goal.kindRisk');
   if (kind === 'insight') return t('desktop.goal.kindInsight');
   return t('desktop.goal.kindUpdate');
+}
+
+export function ProgressKindLabel({ kind }: { kind: ProgressKind }) {
+  return <span className={'progress-kind is-' + kind}>{kindLabel(kind)}</span>;
 }
 
 function readUpdateIds(key: string): Set<string> {
@@ -525,9 +570,9 @@ export interface ProgressFeedDelta {
   items: readonly GoalUpdateV2FeedItem[];
 }
 
-export function useGoalUpdates(scope: DataScope, isOpen: boolean) {
-  const key = 'hh:goal-updates-read:v1:' + dataScopeKey(scope);
-  const [readIds, setReadIds] = useState(() => readUpdateIds(key));
+function useProgressFeed(key: string, goalId: string | undefined) {
+  const filter = goalId ? { goalId } : {};
+  const generation = useRef(0);
   const [items, setItems] = useState<GoalUpdateV2FeedItem[]>([]);
   const [latestDelta, setLatestDelta] = useState<ProgressFeedDelta>();
   const [cursor, setCursor] = useState<string>();
@@ -546,17 +591,12 @@ export function useGoalUpdates(scope: DataScope, isOpen: boolean) {
   const legacyModeRef = useRef(false);
   const legacyMapRef = useRef<Map<string, GoalUpdate>>(new Map());
 
-  useEffect(() => {
-    const syncReadIds = (event: StorageEvent) => {
-      if (event.key === key) setReadIds(readUpdateIds(key));
-    };
-    setReadIds(readUpdateIds(key));
-    window.addEventListener('storage', syncReadIds);
-    return () => window.removeEventListener('storage', syncReadIds);
-  }, [key]);
-
-  useEffect(() => {
+  useLayoutEffect(() => {
+    if (goalId === undefined) return;
     mounted.current = true;
+    generation.current++;
+    morePending.current = false;
+    setLoadingMore(false);
     let stopped = false;
     let timer: ReturnType<typeof setTimeout>;
     initializedRef.current = false;
@@ -626,7 +666,12 @@ export function useGoalUpdates(scope: DataScope, isOpen: boolean) {
           await refreshLegacy();
         } else if (!initializedRef.current) {
           try {
-            const page = await client.goalUpdatesFeedV2({ timezone, days: 2, limit: 30 });
+            const page = await client.goalUpdatesFeedV2({
+              ...filter,
+              timezone,
+              days: 2,
+              limit: 30,
+            });
             if (!stopped) {
               initializedRef.current = true;
               latestSeqRef.current = Math.max(latestSeqRef.current, page.latestSeq);
@@ -638,7 +683,8 @@ export function useGoalUpdates(scope: DataScope, isOpen: boolean) {
               setRefreshError('');
             }
           } catch (err) {
-            if (isNotFoundError(err)) {
+            if (stopped) return;
+            if (!goalId && isNotFoundError(err)) {
               legacyModeRef.current = true;
               await refreshLegacy();
             } else {
@@ -655,6 +701,7 @@ export function useGoalUpdates(scope: DataScope, isOpen: boolean) {
           while (keepGoing && batches < 10 && !stopped) {
             batches++;
             const delta = await client.goalUpdatesFeedV2({
+              ...filter,
               timezone,
               afterSeq: batchAfterSeq,
               limit: 30,
@@ -669,7 +716,12 @@ export function useGoalUpdates(scope: DataScope, isOpen: boolean) {
               if (merged.needsCursor) {
                 // A backfill created history below a previously complete first page.
                 // Fetch its opaque cursor without advancing the incremental watermark.
-                const anchor = await client.goalUpdatesFeedV2({ timezone, days: 2, limit: 30 });
+                const anchor = await client.goalUpdatesFeedV2({
+                  ...filter,
+                  timezone,
+                  days: 2,
+                  limit: 30,
+                });
                 if (stopped) break;
                 if (anchor.nextCursor) merged.nextCursor = anchor.nextCursor;
                 else merged.items = mergeUpdates(merged.items, anchor.items);
@@ -736,9 +788,10 @@ export function useGoalUpdates(scope: DataScope, isOpen: boolean) {
         document.removeEventListener('visibilitychange', onVisibilityChange);
       }
     };
-  }, [key]);
+  }, [key, goalId]);
 
   const more = useCallback(async () => {
+    const current = generation.current;
     if (morePending.current || !cursor) return;
     morePending.current = true;
     setLoadingMore(true);
@@ -746,7 +799,7 @@ export function useGoalUpdates(scope: DataScope, isOpen: boolean) {
     try {
       if (legacyModeRef.current) {
         const page = await client.goalUpdates(cursor);
-        if (mounted.current) {
+        if (mounted.current && current === generation.current) {
           hasLoadedOlderRef.current = true;
           for (const row of page.items) legacyMapRef.current.set(row.updateId, row);
           const merged = mergeUpdates(itemsRef.current, page.items.map(legacyToFeedItem));
@@ -759,12 +812,13 @@ export function useGoalUpdates(scope: DataScope, isOpen: boolean) {
       } else {
         // Older-page pagination MUST NEVER advance `latestSeqRef.current`!
         const page = await client.goalUpdatesFeedV2({
+          ...filter,
           cursor,
           timezone: boundTzRef.current,
           days: 2,
           limit: 30,
         });
-        if (mounted.current) {
+        if (mounted.current && current === generation.current) {
           hasLoadedOlderRef.current = true;
           const merged = mergeUpdates(itemsRef.current, page.items);
           itemsRef.current = merged;
@@ -775,19 +829,55 @@ export function useGoalUpdates(scope: DataScope, isOpen: boolean) {
         }
       }
     } catch {
-      if (mounted.current) setMoreError(t('desktop.goal.olderUpdatesFailed'));
+      if (mounted.current && current === generation.current)
+        setMoreError(t('desktop.goal.olderUpdatesFailed'));
     } finally {
-      morePending.current = false;
-      if (mounted.current) setLoadingMore(false);
+      if (current === generation.current) morePending.current = false;
+      if (mounted.current && current === generation.current) setLoadingMore(false);
     }
-  }, [cursor]);
+  }, [cursor, goalId]);
 
   const getLegacyDetail = useCallback((updateId: string): GoalUpdateV2Detail | undefined => {
     const found = legacyMapRef.current.get(updateId);
     return found ? legacyToDetail(found) : undefined;
   }, []);
 
-  const hasUnread = items.some((item) => !readIds.has(item.updateId));
+  return {
+    items,
+    latestDelta,
+    cursor,
+    loading,
+    loadingMore,
+    error: refreshError,
+    moreError,
+    more,
+    isLegacyMode: legacyModeRef.current,
+    getLegacyDetail,
+  };
+}
+
+export function useGoalUpdates(scope: DataScope, isOpen: boolean) {
+  const key = 'hh:goal-updates-read:v1:' + dataScopeKey(scope);
+  const [filter, setFilter] = useState<{ key: string; goalId: string }>();
+  const goalId = isOpen && filter?.key === key ? filter.goalId : '';
+  useEffect(() => {
+    if (!isOpen || filter?.key !== key) setFilter(undefined);
+  }, [isOpen, filter, key]);
+  // The global stream owns unread state and detail deltas. A filter has its own
+  // cursor and is subscribed only while that filter is displayed.
+  const all = useProgressFeed(key, '');
+  const filtered = useProgressFeed(key, goalId || undefined);
+  const [readIds, setReadIds] = useState(() => readUpdateIds(key));
+  useEffect(() => {
+    const syncReadIds = (event: StorageEvent) => {
+      if (event.key === key) setReadIds(readUpdateIds(key));
+    };
+    setReadIds(readUpdateIds(key));
+    window.addEventListener('storage', syncReadIds);
+    return () => window.removeEventListener('storage', syncReadIds);
+  }, [key]);
+
+  const hasUnread = all.items.some((item) => !readIds.has(item.updateId));
   const readProgress = useVisibleReceipts(key, isOpen, {
     kind: 'progress',
     onVisible(ids) {
@@ -803,37 +893,117 @@ export function useGoalUpdates(scope: DataScope, isOpen: boolean) {
   });
 
   return {
-    items,
-    latestDelta,
-    cursor,
-    loading,
-    loadingMore,
-    error: refreshError,
-    moreError,
-    more,
-    isLegacyMode: legacyModeRef.current,
-    getLegacyDetail,
+    ...(goalId ? filtered : all),
+    goalId,
+    filterByGoal: (id: string) => setFilter(id ? { key, goalId: id } : undefined),
+    latestDelta: all.latestDelta,
+    isLegacyMode: all.isLegacyMode,
     readProgress,
     hasUnread: !isOpen && hasUnread,
   };
 }
 
-/** Shared progress card used by both the global feed and per-task timeline. */
+function UpdateSource({
+  title,
+  task,
+  onVisit,
+  reader,
+}: {
+  title: string;
+  task?: boolean;
+  onVisit?: (() => void) | undefined;
+  reader?: boolean;
+}) {
+  const contents = (
+    <>
+      {task ? <Icon name="checklist" /> : <Icon name="goals" />}
+      <span>{title}</span>
+    </>
+  );
+  return onVisit ? (
+    <button type="button" className="update-goal-chip" data-ui-tooltip={title} onClick={onVisit}>
+      {contents}
+      {reader && <Icon name="chevron" />}
+    </button>
+  ) : (
+    <span className="update-goal-chip" title={title}>
+      {contents}
+    </span>
+  );
+}
+
+function WorkspaceSource({
+  item,
+  current,
+  open,
+}: {
+  item: Pick<GoalUpdateV2FeedItem, 'goalId' | 'taskId' | 'taskTitle'>;
+  current: boolean;
+  open: ((goalId: string, taskId: string, title: string) => void) | undefined;
+}) {
+  const { goalId, taskId, taskTitle } = item;
+  if (!taskId && !taskTitle)
+    return (
+      <span className="workspace-source overall">
+        <svg
+          viewBox="0 0 20 20"
+          fill="none"
+          stroke="currentColor"
+          strokeWidth="1.6"
+          aria-hidden="true"
+        >
+          {[8, 4, 1].map((radius) => (
+            <circle key={radius} cx="10" cy="10" r={radius} />
+          ))}
+        </svg>
+        <span>{t('desktop.goal.overall')}</span>
+      </span>
+    );
+  const label = taskTitle || t('desktop.goal.missingTask');
+  const content = (
+    <>
+      <Icon name="checklist" />
+      <span>{label}</span>
+    </>
+  );
+  if (current || !taskId || !taskTitle || !open)
+    return (
+      <span className="workspace-source" aria-current={current || undefined} title={label}>
+        {content}
+      </span>
+    );
+  return (
+    <button
+      type="button"
+      className="workspace-source"
+      title={label}
+      onClick={() => open(goalId, taskId, taskTitle)}
+    >
+      {content}
+      <Icon name="chevron" />
+    </button>
+  );
+}
+
 export function ProgressUpdateCard({
+  activeTaskId,
   item,
   timeId,
   registerRead,
   variant = 'feed',
   onOpenUpdate,
   onOpenGoal,
+  onOpenTask,
   onOpenAttachment,
 }: {
   item: GoalUpdateV2FeedItem;
   timeId: string;
   registerRead?: ReturnType<typeof useVisibleReceipts>;
-  variant?: 'feed' | 'task';
+  activeTaskId?: string;
+  variant?: 'feed' | 'task' | 'workspace';
   onOpenUpdate(item: GoalUpdateV2FeedItem): void;
   onOpenGoal?: ((goalId: string) => void) | undefined;
+  onOpenTask?: ((goalId: string, taskId: string, title: string) => void) | undefined;
   onOpenAttachment(item: GoalUpdateV2FeedItem, ref: string): void;
 }) {
   // Native and web previews fetch bytes through the authenticated client before an img exists.
@@ -851,25 +1021,8 @@ export function ProgressUpdateCard({
     return () => observer.disconnect();
   }, [hasCover]);
   const coverState = useCardCover(item.updateId, hasCover && nearby);
-  const hasVisibleCover = Boolean(item.cover && !coverState.failed);
   const hasBody = item.preview.trim().length > 0;
-  const inlineKind = item.kind === 'risk' || item.kind === 'insight' ? item.kind : undefined;
-  const titleEmoji = resolveProgressEmoji(item.kind, item.emoji);
   const isTask = variant === 'task';
-  const isCompact = isTask
-    ? !hasBody && !hasVisibleCover && !item.firstAttachment
-    : !hasBody && !hasVisibleCover;
-  const isFeature = hasVisibleCover;
-  const cardClasses = [
-    'tab-card',
-    'update-card',
-    isTask ? 'task-timeline-card' : '',
-    isCompact ? 'is-compact' : isFeature ? 'is-feature' : 'is-standard',
-    inlineKind === 'risk' ? 'is-risk-card' : '',
-  ]
-    .filter(Boolean)
-    .join(' ');
-
   const totalAttachments = item.firstAttachment ? 1 + item.extraAttachmentCount : 0;
   const hasActionRow = Boolean((!isTask && onOpenGoal) || item.firstAttachment);
 
@@ -878,16 +1031,14 @@ export function ProgressUpdateCard({
       className={`update-card-actions is-refs-bar${isTask ? ' task-timeline-card-actions' : ''}`}
     >
       {!isTask && onOpenGoal && (
-        <button
-          type="button"
-          className="update-goal-chip"
-          aria-haspopup="dialog"
-          data-ui-tooltip={item.goalTitle}
-          onClick={() => onOpenGoal(item.goalId)}
-        >
-          <GoalSourceIcon />
-          <span>{item.goalTitle}</span>
-        </button>
+        <UpdateSource title={item.goalTitle} onVisit={() => onOpenGoal(item.goalId)} />
+      )}
+      {variant === 'feed' && onOpenTask && item.taskTitle && item.taskId && (
+        <UpdateSource
+          task
+          title={item.taskTitle}
+          onVisit={() => onOpenTask(item.goalId, item.taskId!, item.taskTitle!)}
+        />
       )}
       {item.firstAttachment && (
         <div className="update-attachment-group">
@@ -920,75 +1071,77 @@ export function ProgressUpdateCard({
     </div>
   ) : null;
 
+  const alt = item.cover?.alt || item.title;
   return (
-    <article ref={card} className={cardClasses} data-update-id={item.updateId}>
-      <button
-        type="button"
-        className="tab-card-hit update-card-open"
-        aria-haspopup="dialog"
-        aria-label={t('desktop.goal.viewNamed', { title: item.title })}
-        aria-describedby={`${timeId}-${item.updateId}`}
-        onClick={() => onOpenUpdate(item)}
-      >
-        <span className="tab-card-body update-card-body">
-          <span className="update-card-heading">
-            <strong className="update-card-title">
-              <span className="update-title-emoji" aria-hidden="true">
-                {titleEmoji}
-              </span>
-              {inlineKind && (
-                <span className={`update-kind-inline is-${inlineKind}`}>
-                  {kindLabel(inlineKind)}
-                </span>
+    <article ref={card} className="progress-row" data-update-id={item.updateId}>
+      <div className="progress-when">
+        <time id={timeId + '-' + item.updateId} dateTime={item.publishedAt}>
+          {isTask && formatDayDividerLabel(new Date(item.publishedAt)) + ' '}
+          {formatUpdateClock(item.publishedAt)}
+        </time>
+        {(variant === 'feed' || item.kind !== 'update') && <ProgressKindLabel kind={item.kind} />}
+      </div>
+      {variant === 'workspace' && (
+        <WorkspaceSource
+          item={item}
+          current={!!activeTaskId && item.taskId === activeTaskId}
+          open={onOpenTask}
+        />
+      )}
+      <div className="progress-content">
+        <button
+          type="button"
+          className="progress-open"
+          aria-haspopup="dialog"
+          aria-describedby={timeId + '-' + item.updateId}
+          aria-label={t('desktop.goal.viewNamed', { title: item.title })}
+          onClick={(event) => {
+            const selection = window.getSelection();
+            if (
+              event.detail &&
+              selection &&
+              !selection.isCollapsed &&
+              selection.containsNode(event.currentTarget, true)
+            )
+              return;
+            onOpenUpdate(item);
+          }}
+        >
+          <strong>{item.title}</strong>
+          {(hasBody || item.hasDetail) && (
+            <span>
+              {item.preview}
+              {item.hasDetail && !isTask && (
+                <span className="progress-read">{t('desktop.goal.readUpdate')}</span>
               )}
-              <span>{item.title}</span>
-            </strong>
-            <time id={`${timeId}-${item.updateId}`} dateTime={item.publishedAt}>
-              {formatUpdateClock(item.publishedAt)}
-            </time>
-          </span>
-          {!isFeature && hasBody && <span className="update-card-preview">{item.preview}</span>}
-        </span>
-      </button>
-      {isFeature ? (
-        <div className={`update-feature-group${isTask ? ' task-timeline-feature-group' : ''}`}>
-          <div className="update-feature-copy">
-            {hasBody && (
-              <span className="update-card-preview is-feature-preview">{item.preview}</span>
-            )}
-            {sourceActions}
-          </div>
-          <span
-            className={`update-card-media${isTask ? ' task-timeline-media' : ''}`}
-            aria-hidden="true"
-          >
-            {coverState.src ? (
+            </span>
+          )}
+          {item.cover && coverState.src && (
+            <span className="progress-cover">
               <img
                 src={coverState.src}
+                alt={alt}
                 onError={() =>
-                  invalidateCardCover(`cover:${desktopIdentity() ?? ''}:${item.updateId}`)
+                  invalidateCardCover('cover:' + (desktopIdentity() ?? '') + ':' + item.updateId)
                 }
-                alt={item.cover?.alt ?? ''}
-                loading="lazy"
               />
-            ) : (
-              <span className="update-card-media-placeholder" />
-            )}
-          </span>
-        </div>
-      ) : (
-        sourceActions
-      )}
+            </span>
+          )}
+        </button>
+        {sourceActions}
+      </div>
     </article>
   );
 }
 
 export function useProgressOverlays({
   onGoal,
+  onTask,
   isLegacyMode,
   getLegacyDetail,
 }: {
   onGoal?: ((id: string) => boolean) | undefined;
+  onTask?: (goalId: string, taskId: string, title: string) => void;
   isLegacyMode?: boolean | undefined;
   getLegacyDetail?: ((updateId: string) => GoalUpdateV2Detail | undefined) | undefined;
 }) {
@@ -1165,10 +1318,7 @@ export function useProgressOverlays({
   const openGoal = useCallback(
     (id: string) => {
       if (!onGoal) return;
-      if (onGoal(id)) {
-        setSelectedItem(undefined);
-        setGoalError(false);
-      } else setGoalError(true);
+      setGoalError(!onGoal(id));
     },
     [onGoal],
   );
@@ -1189,128 +1339,136 @@ export function useProgressOverlays({
     [detail, detailOpenSession],
   );
 
+  const title = detail?.title ?? selectedItem?.title;
+  const taskTitle = detail?.taskTitle ?? selectedItem?.taskTitle;
+  const taskId = detail?.taskId ?? selectedItem?.taskId;
   const overlays = (
     <>
       <OverlayPresence>
         {selectedItem && (
           <Drawer
-            title={detail?.title ?? selectedItem.title}
+            title={t('settings.App.progressDetails')}
+            placement="center"
             className="prd-dialog update-detail-dialog"
             onClose={closeUpdate}
           >
-            <div className="update-detail-meta">
-              {selectedItem.kind === 'risk' || selectedItem.kind === 'insight' ? (
-                <Chip
-                  size="sm"
-                  variant="soft"
-                  color={selectedItem.kind === 'risk' ? 'warning' : 'success'}
-                >
-                  <Chip.Label>{kindLabel(selectedItem.kind)}</Chip.Label>
-                </Chip>
-              ) : null}
-              <time dateTime={selectedItem.publishedAt}>
-                {formatUpdateTime(selectedItem.publishedAt)}
-              </time>
-              {(detail?.taskTitle ?? selectedItem.taskTitle) && (
-                <span className="update-detail-task-ref">
-                  {t('desktop.goal.relatedTask', {
-                    title: (detail?.taskTitle ?? selectedItem.taskTitle)!,
-                  })}
-                </span>
-              )}
-            </div>
-            {detail?.cover && (
-              <DetailCoverImage
-                updateId={detail.updateId}
-                alt={detail.cover.alt ?? detail.title}
-                openSession={detailOpenSession}
-              />
-            )}
-            {detailLoading ? (
-              <p role="status">
-                <LoadingLabel>{t('desktop.goal.detailLoading')}</LoadingLabel>
-              </p>
-            ) : detailError ? (
-              <div className="update-attachment-error" role="alert">
-                <p className="update-attachment-error-text">{detailError}</p>
-                <button
-                  type="button"
-                  className="update-load-more-btn"
-                  onClick={() => setDetailOpenSession((s) => s + 1)}
-                >
-                  {t('desktop.task.timelineRetry')}
-                </button>
+            <article className="update-detail-body" tabIndex={0} aria-label={title}>
+              <h2>{title}</h2>
+              <div className="update-detail-meta">
+                {!onGoal && (
+                  <WorkspaceSource
+                    item={{ ...selectedItem, ...detail }}
+                    current={false}
+                    open={undefined}
+                  />
+                )}
+                <ProgressKindLabel kind={selectedItem.kind} />
+                <time dateTime={selectedItem.publishedAt}>
+                  {formatUpdateTime(selectedItem.publishedAt)}
+                </time>
               </div>
-            ) : detail ? (
-              <>
-                {detail.content.trim() && (
-                  <MessageMarkdown text={detail.content} renderImage={renderProgressImage} />
-                )}
-                {detail.card && (
-                  <div className="update-result">
-                    <UpdateMetrics card={detail.card} />
-                  </div>
-                )}
-                {detail.attachments.length > 0 && (
-                  <section
-                    className="update-detail-attachments"
-                    aria-label={t('desktop.goal.attachmentsLabel')}
+              {detail?.cover && (
+                <DetailCoverImage
+                  updateId={detail.updateId}
+                  alt={detail.cover.alt ?? detail.title}
+                  openSession={detailOpenSession}
+                />
+              )}
+              {detailLoading ? (
+                <p role="status">
+                  <LoadingLabel>{t('desktop.goal.detailLoading')}</LoadingLabel>
+                </p>
+              ) : detailError ? (
+                <div className="update-attachment-error" role="alert">
+                  <p className="update-attachment-error-text">{detailError}</p>
+                  <button
+                    type="button"
+                    className="update-load-more-btn"
+                    onClick={() => setDetailOpenSession((s) => s + 1)}
                   >
-                    <p className="update-detail-attachments-label">
-                      {detail.attachments.length === 1
-                        ? t('desktop.goal.attachmentsHeadingOne')
-                        : t('desktop.goal.attachmentsHeading', {
-                            count: String(detail.attachments.length),
-                          })}
-                    </p>
-                    <div className="update-detail-attachments-list">
-                      {detail.attachments.map((att, idx) => {
-                        const sizeLabel = formatByteSize(att.sizeBytes);
-                        const dupCount = detail.attachments.filter(
-                          (a) => a.name === att.name,
-                        ).length;
-                        const label = dupCount > 1 ? `${att.name} (#${idx + 1})` : att.name;
-                        return (
-                          <button
-                            type="button"
-                            key={att.ref}
-                            className="update-detail-attachment-row"
-                            aria-haspopup="dialog"
-                            onClick={() =>
-                              openAttachmentFromDetail(detail.updateId, detail.attachments, att.ref)
-                            }
-                          >
-                            <Icon name="paperclip" />
-                            <span className="update-detail-attachment-file">{label}</span>
-                            {sizeLabel && (
-                              <span className="update-detail-attachment-size">{sizeLabel}</span>
-                            )}
-                          </button>
-                        );
-                      })}
+                    {t('desktop.task.timelineRetry')}
+                  </button>
+                </div>
+              ) : detail ? (
+                <>
+                  {detail.content.trim() && detail.content.trim() !== title?.trim() && (
+                    <MessageMarkdown text={detail.content} renderImage={renderProgressImage} />
+                  )}
+                  {detail.card && (
+                    <div className="update-result">
+                      <UpdateMetrics card={detail.card} />
                     </div>
-                  </section>
+                  )}
+                  {detail.attachments.length > 0 && (
+                    <section
+                      className="update-detail-attachments"
+                      aria-label={t('desktop.goal.attachmentsLabel')}
+                    >
+                      <p className="update-detail-attachments-label">
+                        {detail.attachments.length === 1
+                          ? t('desktop.goal.attachmentsHeadingOne')
+                          : t('desktop.goal.attachmentsHeading', {
+                              count: String(detail.attachments.length),
+                            })}
+                      </p>
+                      <div className="update-detail-attachments-list">
+                        {detail.attachments.map((att, idx) => {
+                          const sizeLabel = formatByteSize(att.sizeBytes);
+                          const dupCount = detail.attachments.filter(
+                            (a) => a.name === att.name,
+                          ).length;
+                          const label = dupCount > 1 ? `${att.name} (#${idx + 1})` : att.name;
+                          return (
+                            <button
+                              type="button"
+                              key={att.ref}
+                              className="update-detail-attachment-row"
+                              aria-haspopup="dialog"
+                              onClick={() =>
+                                openAttachmentFromDetail(
+                                  detail.updateId,
+                                  detail.attachments,
+                                  att.ref,
+                                )
+                              }
+                            >
+                              <Icon name="paperclip" />
+                              <span className="update-detail-attachment-file">{label}</span>
+                              {sizeLabel && (
+                                <span className="update-detail-attachment-size">{sizeLabel}</span>
+                              )}
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </section>
+                  )}
+                  <EvidenceLinks refs={detail.evidenceRefs} />
+                </>
+              ) : null}
+              {goalError && (
+                <FeedbackToast tone="danger">{t('desktop.goal.openFailed')}</FeedbackToast>
+              )}
+              <footer className="update-card-actions is-refs-bar">
+                <UpdateSource
+                  reader
+                  title={detail?.goalTitle ?? selectedItem.goalTitle}
+                  onVisit={onGoal && (() => openGoal(selectedItem.goalId))}
+                />
+                {taskTitle && (
+                  <UpdateSource
+                    reader
+                    task
+                    title={taskTitle}
+                    onVisit={
+                      onTask && taskId
+                        ? () => onTask(selectedItem.goalId, taskId, taskTitle)
+                        : undefined
+                    }
+                  />
                 )}
-                <EvidenceLinks refs={detail.evidenceRefs} />
-              </>
-            ) : null}
-            {goalError && (
-              <FeedbackToast tone="danger">{t('desktop.goal.openFailed')}</FeedbackToast>
-            )}
-            {onGoal && (
-              <footer className="detail-actions">
-                <Button
-                  type="button"
-                  variant="secondary"
-                  className="pill"
-                  fullWidth
-                  aria-haspopup="dialog"
-                  onPress={() => openGoal(selectedItem.goalId)}
-                >
-                  {selectedItem.goalTitle}
-                </Button>
               </footer>
-            )}
+            </article>
           </Drawer>
         )}
       </OverlayPresence>
@@ -1498,15 +1656,22 @@ export function useProgressOverlays({
 
 export function GoalUpdatesPanel({
   feed,
+  filtered,
+  onTask,
   onGoal,
   onIdeas,
 }: {
   feed: ReturnType<typeof useGoalUpdates>;
+  filtered: boolean;
+  onTask(goalId: string, taskId: string, title: string): void;
   onGoal(id: string): boolean;
   onIdeas(): void;
 }) {
   useDesktopLanguage();
   const { items, cursor, loading, loadingMore, error, moreError, more } = feed;
+  function openTask(goalId: string, taskId: string, title: string) {
+    if (onGoal(goalId)) onTask(goalId, taskId, title);
+  }
   const [hasLoadedOlder, setHasLoadedOlder] = useState(false);
   const feedRef = useRef<HTMLDivElement>(null);
   const prevScrollTopRef = useRef(0);
@@ -1523,6 +1688,7 @@ export function GoalUpdatesPanel({
   const { openUpdate, openAttachmentFromCard, openGoal, goalError, overlays } = useProgressOverlays(
     {
       onGoal,
+      onTask: openTask,
       isLegacyMode: feed.isLegacyMode,
       getLegacyDetail: feed.getLegacyDetail,
     },
@@ -1614,10 +1780,16 @@ export function GoalUpdatesPanel({
 
   if (!loading && !items.length && !cursor && !error) {
     return (
-      <UiEmptyState title={t('desktop.goal.updatesEmpty')} media={<Icon name="progress-feed" />}>
-        <Button type="button" variant="secondary" className="ui-empty-action" onPress={onIdeas}>
-          {t('desktop.goal.startWithIdeas')}
-        </Button>
+      <UiEmptyState
+        className="progress-empty"
+        title={t(filtered ? 'desktop.goal.noMatchingUpdates' : 'desktop.goal.updatesEmpty')}
+        media={<Icon name="progress-feed" />}
+      >
+        {!filtered && (
+          <Button type="button" variant="secondary" className="ui-empty-action" onPress={onIdeas}>
+            {t('desktop.goal.startWithIdeas')}
+          </Button>
+        )}
       </UiEmptyState>
     );
   }
@@ -1645,7 +1817,7 @@ export function GoalUpdatesPanel({
               <div className="update-day-divider">
                 <span>{group.label}</span>
               </div>
-              <div className="card-tab-grid update-list">
+              <div className="progress-list">
                 {group.items.map((item) => (
                   <ProgressUpdateCard
                     key={item.updateId}
@@ -1655,6 +1827,7 @@ export function GoalUpdatesPanel({
                     variant="feed"
                     onOpenUpdate={openUpdate}
                     onOpenGoal={openGoal}
+                    onOpenTask={openTask}
                     onOpenAttachment={openAttachmentFromCard}
                   />
                 ))}

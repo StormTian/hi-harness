@@ -250,6 +250,8 @@ Channels that only need `create` keep their existing flow. With SDK 0.2.0 and Ru
 
 Use the desktop entry and file hashes described below. The entry's `mount(element, context)` returns an object with `unmount()`. Use `context.client.request('GET', '/profile')` and `context.client.request('POST', '/profile', changes)` from the tab. The same tab remains available after connecting. The host owns Connect and Disconnect. Implement `authorization.revoke` to clear the local grant. For polling diagnostics, declare `syncGroups` and report progress using the adapter context's `reportSyncStatus(status, 'poll')`.
 
+For a channel with `setupBeforeConnect`, put the form in the first plugin tab and return an async `beforeSubmit()` alongside `unmount()`. The desktop keeps this tab mounted while the user reads **Details**. When the user selects **Connect**, the desktop waits for the hook before starting authorization. Validate and save the form in the hook. If validation or saving fails, show the error with `context.showFeedback` and reject the promise. The form stays open for correction. Plugins without this hook can still save settings separately.
+
 ### Add a desktop settings page
 
 The repository includes an unpublished local test package in `tests/fixtures/clock`. In `package.json`, declare `contractVersion: 1`, `entries.desktop`, `files` and `contributions` under `hhPlugin.ui`. The browser JS entry exports `mount(element, context)`. List each file with its `path` relative to the package's `ui/` directory and its hex `sha256` digest. Update the digests when editing files. To add a settings page, use `kind: "page"`, `target: "app.navigation"` and `mode: "append"`. Only install trusted UI code, as it runs in the desktop WebView.

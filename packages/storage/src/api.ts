@@ -229,6 +229,7 @@ export type ConversationRowQuery =
       messageIds?: readonly string[];
       runIds?: readonly string[];
       clientMessageId?: string;
+      schedule?: { id: string; before?: string };
       /** Include matching message/run IDs, nonterminal turns and the conversation's latest turn. */
       windowMessageIds?: readonly string[];
       from?: string;
@@ -390,7 +391,10 @@ export interface UpdateStoredGoalInput {
   requireCompletionEvidence?: true;
   goalId: string;
   expectedRevision: number;
-  patch: GoalPatch;
+  patch: Omit<GoalPatch, 'rules'> & {
+    /** A revision-checked form can replace the whole list in one transaction. */
+    rules?: NonNullable<GoalPatch['rules']> | { set: readonly string[] };
+  };
   /** Latest report observed by the host before file verification. Null means no report. */
   checkedReport?: string | null;
 }
@@ -619,6 +623,8 @@ export interface ProgressRecordWithMeta {
   taskTitle?: string;
 }
 export interface FeedProgressV2Query {
+  /** Limit history and incremental updates to this goal in the caller's scope. */
+  goalId?: string;
   cursor?: string;
   /** Local IANA time zone. Invalid values fall back to UTC. */
   timezone?: string;
@@ -630,6 +636,8 @@ export interface FeedProgressV2Query {
   afterSeq?: number;
 }
 export interface FeedProgressV2Result {
+  /** All matching reports in the first goal-scoped history snapshot, before pagination. */
+  totalCount?: number;
   items: ProgressRecordWithMeta[];
   nextCursor?: string;
   latestSeq: number;

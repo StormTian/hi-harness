@@ -49,6 +49,8 @@ export interface ChatMessage {
   id: string;
   /** Identifies the submitting client's message while it is reconciled with the chat history. */
   clientMessageId?: string;
+  /** The sidechat saved this input but timed out before submitting it for execution. */
+  preparationTimedOut?: true;
   role: 'user' | 'assistant';
   canFork?: true;
   /** Only the final inherited reply links to the immediate parent side chat. */
@@ -110,6 +112,8 @@ export interface ChatSnapshot {
   nativeSessionId: string;
   /** True when the resumed native session only provides summaries and does not import earlier transcript messages. */
   historySummaryOnly?: true;
+  /** Authorized destinations for in-place sidechat switches. Absent for locked histories. */
+  sidechatRuntimeIds?: string[];
   /** Server-authorized local roots for files referenced by this native history session. */
   fileRoots?: readonly string[];
   model?: import('./model.js').RuntimeModelSelection;
@@ -135,6 +139,8 @@ export interface ChatSnapshot {
   writerBlocked?: true;
   /** Trigger of the turn represented by status, including queued turns without a Run ID. */
   turnMessageId?: string;
+  /** The original sidechat input is still queued while preparation retries. */
+  retryingPreparationTurnId?: string;
   /** Queued automatic work is waiting for admission; user input remains available. */
   backgroundPause?: import('./background-budget.js').BackgroundPause;
   /** Compatibility with clients that only display a budget-exhausted banner. */

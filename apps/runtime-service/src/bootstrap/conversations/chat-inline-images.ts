@@ -1,14 +1,19 @@
-import { isAbsolute } from 'node:path';
-import { ApplicationError } from '@hi-harness/contracts';
+import { isAbsolute, join } from 'node:path';
+import { ApplicationError, stripSidechatSystemText } from '@hi-harness/contracts';
 import type { createRuntimeConversationService } from '@hi-harness/conversations';
 import { readWorkspaceBytes, sniffSafeImageMimeType, WorkspaceReadError } from '@hi-harness/fs';
 import type { GatewayServices } from '@hi-harness/gateway';
 import {
   INLINE_IMAGE_MAX_BYTES,
   resolveAuthorizedPathPair,
+  chatFileLinkAt,
   scanChatInlineImages,
 } from '@hi-harness/notifications';
-import { resolveGeneratedImagePath, type GeneratedImages } from '../artifacts.js';
+import {
+  previewArtifactFile,
+  resolveGeneratedImagePath,
+  type GeneratedImages,
+} from '../artifacts.js';
 
 type ImageSource = ReturnType<typeof createRuntimeConversationService>['chatImageSource'];
 type Source = NonNullable<Awaited<ReturnType<ImageSource>>>;
@@ -21,8 +26,33 @@ export function createChatInlineImages(
     context: Parameters<ImageSource>[0],
     source: Source,
   ) => Promise<{ root?: string; workspace?: string; generated?: GeneratedImages }>,
-): NonNullable<GatewayServices['chatInlineImages']> {
+): NonNullable<GatewayServices['chatInlineImages']> &
+  Required<Pick<GatewayServices, 'previewMessageFile'>> {
   return {
+    async previewMessageFile(context, conversationId, messageId, offset) {
+      const unavailable = {
+        kind: 'unavailable',
+        reasonCode: 'missing_or_unauthorized',
+        reason: 'File unavailable',
+      } as const;
+      const source = await sourceFor(context, conversationId, messageId);
+      if (!source) return unavailable;
+      const history = source.conversation.purpose === 'history';
+      if (history && (!source.root || !isAbsolute(source.root))) return unavailable;
+      // A resumed Main or Goal transcript keeps its original authorization scope,
+      // but the offset belongs to the sidechat's displayed text.
+      const text =
+        history || messageId.startsWith('native:')
+          ? stripSidechatSystemText(source.text)
+          : source.text;
+      const candidate = chatFileLinkAt(text, offset);
+      if (!candidate || /(?:^|[\\/])(?:\.hh-attachments|generated_images)[\\/]/i.test(candidate))
+        return unavailable;
+      const { root } = await authorize(context, source);
+      const file = root && (await resolveAuthorizedPathPair(root, candidate));
+      if (!file) return unavailable;
+      return previewArtifactFile(file.root, join(file.root, file.relative));
+    },
     async read(context, conversationId, messageId, index) {
       if (!Number.isSafeInteger(index) || index < 0)
         throw new ApplicationError('invalid_request', 'Invalid inline image index');

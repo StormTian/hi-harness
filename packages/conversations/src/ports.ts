@@ -125,6 +125,10 @@ export interface ConversationContextPort {
       /** Trusted rules selected for the current user request only. */
       scopedPreferences?: readonly string[];
       eventBatch?: DecidedEventsBatch;
+      /** True only when this profile exposes the paged events_search schema. */
+      eventPaging?: boolean;
+      /** Rendered together with held deliveries; the original batch remains available to host services. */
+      eventBatchText?: string;
       runTrigger?: RunTrigger;
       /** Trusted source of the newly arriving input, independent of the active Run. */
       inputTrigger?: RunTrigger;

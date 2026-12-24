@@ -12,6 +12,7 @@ import type {
 import type { StorageTransaction, StoredRecord, ConversationRowQuery } from '@hi-harness/storage';
 import { deleteWorkRequest } from './work-requests.js';
 import type { WorkRequestRef } from './work-requests.js';
+import type { SidechatHandoffRecord, sidechatHandoffCollection } from './sidechat-handoffs.js';
 import type { SidechatTitleInput } from './ports.js';
 
 export interface Control {
@@ -83,6 +84,7 @@ export type Values = {
   'conversation-steering': Steering;
   [activeSteeringCollection]: ActiveSteering;
   'conversation-run-index': string;
+  [sidechatHandoffCollection]: SidechatHandoffRecord;
 };
 export type KeyedCollection = Exclude<
   keyof Values,

@@ -252,6 +252,8 @@ async function create(api) {
 
 按下节说明声明桌面入口和文件摘要。入口的 `mount(element, context)` 返回含 `unmount()` 的对象。标签页用 `context.client.request('GET', '/profile')` 和 `context.client.request('POST', '/profile', changes)` 读取和保存配置。连接后仍可从同一处管理。连接和断开由宿主触发，插件实现 `authorization.revoke` 清除本地授权。需要轮询诊断时，声明 `syncGroups`，用适配器上下文的 `reportSyncStatus(status, 'poll')` 报告进度。
 
+启用 `setupBeforeConnect` 后，把表单放在插件的第一个标签页，在 `mount` 返回的对象中提供异步方法 `beforeSubmit()`。用户切换到**详情**时，桌面端会保留这份表单。用户点击**连接**时，桌面端会等这个方法完成后再开始授权。插件在方法内校验并保存表单。若校验或保存失败，请用 `context.showFeedback` 显示错误并抛出异常，表单会保持打开，供用户修改。未实现该方法的插件仍可单独保存配置。
+
 ### 添加桌面设置页
 
 仓库中的 `tests/fixtures/clock` 是一份完整的本地测试包，未发布到 npm。在 `package.json` 的 `hhPlugin.ui` 中声明 `contractVersion: 1`、`entries.desktop`、`files` 和 `contributions`。入口是导出 `mount(element, context)` 的浏览器 JS 模块。每个文件列出相对包内 `ui/` 的 `path` 和内容的十六进制 `sha256`，修改资源后需更新摘要。新增独立设置页时，以 `kind: "page"`、`target: "app.navigation"` 和 `mode: "append"` 声明。界面脚本在桌面 WebView 中运行，也必须可信。

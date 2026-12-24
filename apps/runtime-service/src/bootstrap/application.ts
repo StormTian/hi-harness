@@ -21,6 +21,7 @@ import { modelSettingsRoutes } from './conversations/inference-model-catalog.js'
 import { runtimeEnvironmentTool } from './conversations/runtime-environment.js';
 import { currentModelUsageSource, withModelUsageSource } from '@hi-harness/model-usage';
 import { createGoalTaskService } from '@hi-harness/goals';
+import { goalScheduleEditor } from './schedules/goal-schedule-editor.js';
 import { createDesktopGoals } from './goals/desktop-goals.js';
 import { createGoalWorkspace, type GoalMutationHooks } from '@hi-harness/goals';
 import { runHarnessInference } from '@hi-harness/execution';
@@ -169,6 +170,7 @@ import {
 } from '@hi-harness/contracts';
 import {
   createConversationService,
+  goalScheduleRuns,
   type ConversationContextPort,
   type ConversationExecutionPort,
   type ConversationService,
@@ -3009,6 +3011,7 @@ async function startWithProvider(
           scheduler: () => processing?.scheduler,
         });
     const voiceCalls = nativeRuntime?.voiceCalls ?? standaloneVoiceCalls!;
+    const scheduleService = processing?.scheduler;
     const baseGatewayDeps: import('@hi-harness/gateway').GatewayDependencies = {
       ...(config.gateway.tls ? { iosPush } : {}),
       testDevicePush: iosPush.test,
@@ -3073,6 +3076,7 @@ async function startWithProvider(
                 ? {
                     conversations: nativeRuntime.conversations,
                     chatInlineImages: nativeRuntime.chatInlineImages,
+                    previewMessageFile: nativeRuntime.chatInlineImages.previewMessageFile,
                     tools: nativeRuntime.tools,
                     updates: nativeRuntime.updates,
                     runtimes: nativeRuntime.runtimes,
@@ -3144,6 +3148,21 @@ async function startWithProvider(
                 : {}),
               events: processing.events,
               scheduler: processing.scheduler,
+              ...(scheduleService && {
+                scheduleRuns: async (context, id, cursor) =>
+                  goalScheduleRuns(
+                    storage,
+                    context,
+                    await scheduleService.get(context, id),
+                    cursor,
+                  ),
+              }),
+              editGoalSchedule: goalScheduleEditor(
+                storage,
+                conversations,
+                processing.scheduler,
+                goalWorkspace,
+              ),
               ...(ingestion
                 ? { channels: ingestion.channels, authorization: ingestion.authorization }
                 : {}),

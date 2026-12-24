@@ -183,20 +183,69 @@
   min-width: 0;
   padding: 10px 0;
 }
-.sidechat-current-heading > span:first-child {
+.chat-view.sidechat:not(.new-sidechat-page) {
+  grid-template-rows: auto minmax(0, 1fr);
+}
+.chat-view.sidechat:not(.new-sidechat-page) > :is(.chat-messages-layout, .composer-dock) {
+  grid-area: 2 / 1;
+}
+.app-main:has(> .chat-view.sidechat:not([hidden])) > .app-header {
+  background: none;
+}
+.chat-view.sidechat:not(.new-sidechat-page) > .chat-header-controls {
+  width: 100%;
+  max-width: none;
+  padding: 0 calc(var(--chat-content-gutter) / 2);
+}
+.chat-view.sidechat:not(.new-sidechat-page) .sidechat-current-heading {
+  background: transparent;
+  min-height: 48px;
+  font-size: 15px;
+}
+.chat-view.sidechat .sidechat-breadcrumb-title {
+  font-weight: 600;
+}
+.chat-view.sidechat .messages {
+  --history-start: 12px;
+}
+.chat-view.sidechat .message-group.assistant:has(> .bubble) {
+  padding-inline-start: 40px;
+}
+.chat-view.sidechat .message-group > .bubble {
+  position: relative;
+  border-radius: 16px;
+}
+.sidechat-reply-avatar {
+  position: absolute;
+  inset-inline-start: -40px;
+  top: 3px;
+  pointer-events: none;
+}
+.sidechat-reply-avatar .avatar.pet-avatar {
+  width: 30px;
+  height: 30px;
+}
+.sidechat-waiting {
+  border: 0;
+}
+.sidechat-waiting .chat-reply-dots {
+  height: 21px;
+  padding: 0;
+}
+button.sidechat-waiting:hover {
+  background: var(--list-row-hover);
+}
+.message-group.user > .sidechat-t3-worked {
+  margin-block: calc(26px + var(--hh-message-actions-gap)) 0;
+}
+.sidechat-current-heading .sidechat-breadcrumb-project {
+  min-width: 0;
+}
+.sidechat-current-heading .sidechat-breadcrumb-project > span:last-child,
+.sidechat-current-heading > .sidechat-breadcrumb-title {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-}
-.sidechat-runtime-label {
-  flex-shrink: 0;
-  border-radius: var(--radius-2xl);
-  padding: 2px 8px;
-  background: var(--default);
-  color: var(--default-foreground);
-  font-size: 12px;
-  line-height: 20px;
-  font-weight: 500;
 }
 .sidechat-editor .settings-form-actions > .sidechat-editor-remove {
   --hh-hover-base: transparent;
@@ -1163,17 +1212,6 @@
 .sidechat-breadcrumb-title {
   color: var(--ink);
   font-weight: 500;
-}
-.sidechat-runtime-label {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-}
-.sidechat-header-runtime-icon {
-  width: 13px;
-  height: 13px;
-  border-radius: 3px;
-  object-fit: contain;
 }
 
 /* T3-style 0ms New Thread Page (reuses native .chat-view & .composer styles) */

@@ -571,6 +571,7 @@ export function createUnifiedOutput(options: {
             messageKey: call.deliveryId,
             text: content.text,
             sourceRef: `speak:${call.origin.conversationId}:${call.origin.runId}`,
+            ...(input.evidenceRefs?.length ? { evidenceRefs: input.evidenceRefs } : {}),
           });
           await options.onMessageWritten?.(
             context,

@@ -279,9 +279,10 @@ export function createRuntimeHost(
     context: RequestContext,
     profile: RuntimeProfileConfiguration,
     selected?: Awaited<ReturnType<import('./api.js').RuntimeModelRegistry['resolve']>>,
-    nativeSession = false,
+    selection?: { nativeSession?: boolean; nativeSessionId?: string },
     startup?: DesktopDefaultStartup,
   ): Promise<RuntimeConnection> => {
+    const nativeSession = selection?.nativeSession === true;
     const revision = revisions.get(profile.profileId);
     const trusted = structuredClone(context);
     let binding: RuntimeBinding;
@@ -324,6 +325,9 @@ export function createRuntimeHost(
     const resource = await profile.create({
       context: trusted,
       nativeSession,
+      ...(nativeSession && selection.nativeSessionId
+        ? { nativeSessionId: selection.nativeSessionId }
+        : {}),
       ...(startup
         ? { startup: { attemptId: startup.attemptId, startedAt: startup.startedAt } }
         : { extension: await preparing }),
@@ -522,7 +526,7 @@ export function createRuntimeHost(
       await priorCleanup;
       controller.signal.throwIfAborted();
       mark('factory_started');
-      connection = await connect(key, trusted, profile, undefined, false, {
+      connection = await connect(key, trusted, profile, undefined, undefined, {
         attemptId,
         startedAt,
         signal: controller.signal,
@@ -675,7 +679,7 @@ export function createRuntimeHost(
             throw new Error('runtime_session_busy');
           }
           await (current.closing ??= current.close());
-          return connect(key, context, profile, selected, true);
+          return connect(key, context, profile, selected, selection);
         })();
         connection = replacement.catch((error) => {
           if (connections.get(key) === connection) connections.delete(key);
@@ -685,12 +689,10 @@ export function createRuntimeHost(
       }
     }
     if (!connection) {
-      connection = connect(key, context, profile, selected, selection?.nativeSession).catch(
-        (error) => {
-          connections.delete(key);
-          throw error;
-        },
-      );
+      connection = connect(key, context, profile, selected, selection).catch((error) => {
+        connections.delete(key);
+        throw error;
+      });
       connections.set(key, connection);
     }
     return connection;
@@ -1083,7 +1085,7 @@ export function createRuntimeHost(
         context,
         profile,
         undefined,
-        true,
+        { nativeSession: true, nativeSessionId: session.nativeSessionId },
       );
       try {
         const { harness } = connection;

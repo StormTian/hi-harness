@@ -372,7 +372,10 @@ function assertValidTimezoneOrThrow(tz: string): void {
   }
 }
 
-function parseProgressV2Cursor(value: string): [string, number, string | undefined] {
+function parseProgressV2Cursor(
+  value: string,
+  goalId?: string,
+): [string, number, string | undefined] {
   let cursor: unknown;
   try {
     cursor = JSON.parse(Buffer.from(value, 'base64url').toString('utf8'));
@@ -381,18 +384,20 @@ function parseProgressV2Cursor(value: string): [string, number, string | undefin
   }
   if (
     !Array.isArray(cursor) ||
-    (cursor.length !== 2 && cursor.length !== 3) ||
+    (goalId
+      ? cursor.length !== 4 || cursor[3] !== goalId
+      : cursor.length !== 2 && cursor.length !== 3) ||
     typeof cursor[0] !== 'string' ||
     !cursor[0] ||
     !Number.isFinite(Date.parse(cursor[0])) ||
     typeof cursor[1] !== 'number' ||
     !Number.isSafeInteger(cursor[1]) ||
     cursor[1] < 0 ||
-    (cursor.length === 3 && (typeof cursor[2] !== 'string' || !cursor[2]))
+    (cursor.length >= 3 && (typeof cursor[2] !== 'string' || !cursor[2]))
   ) {
     throw new ApplicationError('invalid_request', 'Invalid progress cursor');
   }
-  const boundTz = cursor.length === 3 ? (cursor[2] as string) : undefined;
+  const boundTz = cursor.length >= 3 ? (cursor[2] as string) : undefined;
   if (boundTz !== undefined) {
     assertValidTimezoneOrThrow(boundTz);
   }
@@ -1161,20 +1166,26 @@ export function createSqlitePlanningReader(
       if (!Number.isInteger(days) || days < 1 || days > 14) {
         throw new RangeError('Progress feed days must be between 1 and 14');
       }
-      const after = query.cursor ? parseProgressV2Cursor(query.cursor) : undefined;
+      const { goalId } = query;
+      const after = query.cursor ? parseProgressV2Cursor(query.cursor, goalId) : undefined;
+      const subject = goalId ? " AND p.subject_type = 'goal' AND p.subject_id = ?" : '';
+      const params = [...scopeValues(scope), ownerId, ...(goalId ? [goalId] : [])];
       const db = resolveDb(scope);
-      if (!db) return { items: [], latestSeq: 0 };
+      const includeTotal = !!goalId && !after && query.afterSeq === undefined;
+      if (!db) return { items: [], latestSeq: 0, ...(includeTotal ? { totalCount: 0 } : {}) };
 
       const startedReadTx = !db.isTransaction;
       if (startedReadTx) db.exec('BEGIN DEFERRED');
       try {
-        // Scope-wide max seq from the exact same WAL read snapshot (never derived from top date row).
-        const maxRow = prepareCached(
+        // Read the count and sequence in the same snapshot as the page. Constrain the
+        // aggregate to this goal's index range even before SQLite has table statistics.
+        const stats = prepareCached(
           db,
-          `SELECT COALESCE(MAX(p.seq), 0) AS max_seq FROM progress p
-           WHERE ${PROGRESS_SCOPE_WHERE} AND p.owner_id = ?`,
-        ).get(...scopeValues(scope), ownerId);
-        const latestSeq = Number(maxRow?.['max_seq'] ?? 0);
+          `SELECT COALESCE(MAX(p.seq), 0) AS max_seq${includeTotal ? ', COUNT(*) AS total_count' : ''}
+           FROM progress p${goalId ? ' INDEXED BY progress_subject' : ''}
+           WHERE ${PROGRESS_SCOPE_WHERE} AND p.owner_id = ?${subject}`,
+        ).get(...params);
+        const latestSeq = Number(stats?.['max_seq'] ?? 0);
 
         if (query.afterSeq !== undefined) {
           if (!Number.isSafeInteger(query.afterSeq) || query.afterSeq < 0) {
@@ -1187,9 +1198,9 @@ export function createSqlitePlanningReader(
              FROM progress p
              ${PROGRESS_GOAL_JOIN}
              ${PROGRESS_META_JOIN}
-             WHERE ${PROGRESS_SCOPE_WHERE} AND p.owner_id = ? AND p.seq > ?
+             WHERE ${PROGRESS_SCOPE_WHERE} AND p.owner_id = ?${subject} AND p.seq > ?
              ORDER BY p.seq ASC LIMIT ?`,
-          ).all(...scopeValues(scope), ownerId, query.afterSeq, limit + 1);
+          ).all(...params, query.afterSeq, limit + 1);
           const hasMoreNewer = rows.length > limit;
           const batch = rows.slice(0, limit);
           const deliveredThroughSeq =
@@ -1227,9 +1238,9 @@ export function createSqlitePlanningReader(
            FROM progress p
            ${PROGRESS_GOAL_JOIN}
            ${PROGRESS_META_JOIN}
-           WHERE ${PROGRESS_SCOPE_WHERE} AND p.owner_id = ?${cursorCond}
+           WHERE ${PROGRESS_SCOPE_WHERE} AND p.owner_id = ?${subject}${cursorCond}
            ORDER BY p.recorded_at DESC, p.seq DESC LIMIT ?`,
-        ).all(...scopeValues(scope), ownerId, ...(after ? [after[0], after[1]] : []), limit + 1);
+        ).all(...params, ...(after ? [after[0], after[1]] : []), limit + 1);
 
         const selected: ProgressRecordWithMeta[] = [];
         const seenDays = new Set<string>();
@@ -1258,15 +1269,19 @@ export function createSqlitePlanningReader(
 
         const items = attachTaskTitles(db, scope, selected);
         const last = items[items.length - 1];
-        return hasMore && last
-          ? {
-              items,
-              nextCursor: Buffer.from(
-                JSON.stringify([last.progress.recordedAt, last.seq, boundTz]),
-              ).toString('base64url'),
-              latestSeq,
-            }
-          : { items, latestSeq };
+        const page: FeedProgressV2Result = { items, latestSeq };
+        if (includeTotal) page.totalCount = Number(stats?.['total_count'] ?? 0);
+        if (hasMore && last) {
+          page.nextCursor = Buffer.from(
+            JSON.stringify([
+              last.progress.recordedAt,
+              last.seq,
+              boundTz,
+              ...(goalId ? [goalId] : []),
+            ]),
+          ).toString('base64url');
+        }
+        return page;
       } finally {
         if (startedReadTx) db.exec('ROLLBACK');
       }

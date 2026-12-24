@@ -89,12 +89,21 @@ internal static class PetSnapshot
 
     private static readonly string[] OptionalFields = ["conversationPurpose", "goalId", "runId", "approvalId", "messageId", "sourceLabel"];
 
+    internal static bool HasWork(JsonElement snapshot) =>
+        snapshot.GetProperty("runningCount").GetInt32() > 0 ||
+        snapshot.GetProperty("queuedCount").GetInt32() > 0 ||
+        snapshot.GetProperty("activeWork").GetArrayLength() > 0;
+
     internal static bool Seen(JsonElement item) =>
         item.TryGetProperty("seen", out var seen) && seen.ValueKind == JsonValueKind.True;
 
+    // Acknowledging an action clears the bell, but never resolves the action.
+    internal static bool IsSeen(JsonElement item, string[]? results, string[]? actions) =>
+        Seen(item) || (item.GetProperty("requiresAction").GetBoolean() ? actions : results)?
+            .Contains(item.GetProperty("key").GetString(), StringComparer.Ordinal) == true;
+
     internal static bool IsResultRead(JsonElement item, string[]? local = null) =>
-        !item.GetProperty("requiresAction").GetBoolean() &&
-        (Seen(item) || local?.Contains(item.GetProperty("key").GetString(), StringComparer.Ordinal) == true);
+        !item.GetProperty("requiresAction").GetBoolean() && IsSeen(item, local, null);
 
     // Cross-device read receipts can change without advancing the conversation cursor.
     internal static bool Changed(JsonElement? before, JsonElement? after) =>

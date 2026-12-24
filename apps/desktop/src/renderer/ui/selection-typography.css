@@ -7,7 +7,6 @@
   .settings-profile-link,
   .permission-list button,
   .main-chat-card,
-  .goal-session-rows > button,
   .sidechat-open,
   .sidechat-folder-toggle,
   .run-item,
@@ -36,7 +35,6 @@
 
 :is(
   .settings-sidebar button[aria-current]:not([aria-current='false']),
-  .goal-session-rows > button.selected,
   .sidechat-open[aria-current='page'],
   .run-item[aria-current='true'],
   .timeline-select[aria-current]:not([aria-current='false']),
@@ -64,6 +62,15 @@
   font-weight: var(--hh-selection-weight);
 }
 
+.rail
+  .nav-button.active:is(
+    [data-page='goals'],
+    [data-page='updates'],
+    [data-page='todo'],
+    [data-page='ideas']
+  ) {
+  --hh-primary-background: var(--blue);
+}
 .rail .nav-button.active {
   --hh-selection-weight: 500;
   --hh-selection-ink: var(--hh-primary-background);
@@ -75,7 +82,6 @@ html:is(.dark, [data-theme='dark']) .rail .nav-button.active {
 
 /* 这些是控件的主标签；原 strong 不能让未选中行保持默认粗体。 */
 .main-chat-card .main-chat-label,
-.goal-session-rows > button .goal-session-title,
 .run-item .run-item-text strong,
 .ui-select-option .ui-select-option-text > span,
 .pa-option > strong,

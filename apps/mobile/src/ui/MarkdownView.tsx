@@ -5,7 +5,7 @@ import { useTheme } from '../theme/theme';
 import { useLocale } from '../i18n/locale';
 import { MobileIcon } from './Icon';
 import {
-  parseMarkdownBlocks,
+  parseMarkdownDocument,
   sameBlock,
   tableColumns,
   tokenizeInline,
@@ -120,6 +120,7 @@ type InlineRenderer = (
   size: number,
   height: number,
   strong?: boolean,
+  align?: 'left' | 'center' | 'right',
 ) => ReactNode;
 
 function TableBlock({
@@ -169,6 +170,7 @@ function TableBlock({
                     14,
                     21,
                     i === 0,
+                    block.align[j] ?? undefined,
                   )}
                 </View>
               ))}
@@ -189,19 +191,23 @@ interface MarkdownProps {
 }
 
 export function MarkdownView({ content, compact = false, ...props }: MarkdownProps) {
-  const blocks = useMemo(() => parseMarkdownBlocks(content), [content]);
+  const { blocks, links } = useMemo(() => parseMarkdownDocument(content), [content]);
   return (
     <View style={[styles.container, compact && styles.compactContainer]}>
       {blocks.map((block, index) => (
-        <Block key={index} block={block} {...props} />
+        <Block key={index} block={block} links={links} {...props} />
       ))}
     </View>
   );
 }
 
-type BlockProps = Omit<MarkdownProps, 'content' | 'compact'> & { block: MarkdownBlock };
+type BlockProps = Omit<MarkdownProps, 'content' | 'compact'> & {
+  block: MarkdownBlock;
+  links: ReturnType<typeof parseMarkdownDocument>['links'];
+};
 const Block = memo(
-  function Block({ block, renderImages, onFile, onLongPress }: BlockProps) {
+  function Block({ block, ...props }: BlockProps) {
+    const { renderImages, onFile, onLongPress } = props;
     const { theme, editorialSerifFamily, monoFamily } = useTheme();
     const { language, t } = useLocale();
     const useSerifHeading = language === 'en';
@@ -222,85 +228,94 @@ const Block = memo(
       fontSize = 15,
       lineHeight = 23,
       strong = false,
+      textAlign?: 'left' | 'center' | 'right',
     ) => {
-      const tokens = tokenizeInline(text);
+      const renderTokens = (tokens: ReturnType<typeof tokenizeInline>): ReactNode =>
+        tokens.map((tok, index) => {
+          if ('children' in tok) {
+            const style =
+              tok.kind === 'bold'
+                ? { fontWeight: '600' as const, color: theme.colors.inkStrong }
+                : tok.kind === 'italic'
+                  ? { fontStyle: 'italic' as const }
+                  : { textDecorationLine: 'line-through' as const };
+            return (
+              <Text key={index} style={style}>
+                {renderTokens(tok.children)}
+              </Text>
+            );
+          }
+          if (tok.kind === 'code') {
+            return (
+              <Text
+                key={index}
+                style={{
+                  fontFamily: monoFamily,
+                  fontSize: Math.max(12, fontSize - 2),
+                  backgroundColor: theme.colors.surfaceSubtle,
+                  color: theme.colors.inkStrong,
+                }}
+              >
+                {tok.value}
+              </Text>
+            );
+          }
+          if (tok.kind === 'file') {
+            const first = tok.label[0];
+            const redundant =
+              tok.label.length === 1 &&
+              first?.kind === 'text' &&
+              (first.value === tok.filename || first.value === tok.path);
+            return (
+              <Text
+                key={index}
+                accessibilityRole="button"
+                onPress={() => openFile(tok.path, tok.filename)}
+                style={{
+                  color: theme.colors.calloutBar,
+                  fontWeight: '500',
+                  textDecorationLine: 'underline',
+                }}
+              >
+                {tok.label.length && !redundant ? <>{renderTokens(tok.label)} · </> : null}
+                {tok.filename}
+              </Text>
+            );
+          }
+          if (tok.kind === 'link') {
+            return (
+              <Text
+                key={index}
+                style={{ color: theme.colors.calloutBar, textDecorationLine: 'underline' }}
+                onPress={() => {
+                  void Linking.openURL(tok.url).catch(() => {});
+                }}
+              >
+                {renderTokens(tok.label)}
+              </Text>
+            );
+          }
+          return <Fragment key={index}>{tok.value}</Fragment>;
+        });
       return (
         <Text
           selectable={!onLongPress || block.type === 'table'}
           onLongPress={block.type === 'table' ? undefined : onLongPress}
           style={[
-            { color: baseColor, fontSize, lineHeight, fontWeight: strong ? '600' : '400' },
+            {
+              color: baseColor,
+              fontSize,
+              lineHeight,
+              textAlign,
+              fontWeight: strong ? '600' : '400',
+            },
             block.type === 'heading' && styles.heading,
             block.type === 'heading' &&
               useSerifHeading &&
               block.level <= 2 && { fontFamily: editorialSerifFamily, fontWeight: '700' },
           ]}
         >
-          {tokens.map((tok, index) => {
-            if (tok.kind === 'bold') {
-              return (
-                <Text key={index} style={{ fontWeight: '600', color: theme.colors.inkStrong }}>
-                  {tok.value}
-                </Text>
-              );
-            }
-            if (tok.kind === 'italic') {
-              return (
-                <Text key={index} style={{ fontStyle: 'italic' }}>
-                  {tok.value}
-                </Text>
-              );
-            }
-            if (tok.kind === 'code') {
-              return (
-                <Text
-                  key={index}
-                  style={{
-                    fontFamily: monoFamily,
-                    fontSize: Math.max(12, fontSize - 2),
-                    backgroundColor: theme.colors.surfaceSubtle,
-                    color: theme.colors.inkStrong,
-                  }}
-                >
-                  {` ${tok.value} `}
-                </Text>
-              );
-            }
-            if (tok.kind === 'file') {
-              const label =
-                tok.label && tok.label !== tok.filename && tok.label !== tok.path
-                  ? tok.label + ' · ' + tok.filename
-                  : tok.filename;
-              return (
-                <Text
-                  key={index}
-                  accessibilityRole="button"
-                  onPress={() => openFile(tok.path, tok.filename)}
-                  style={{
-                    color: theme.colors.calloutBar,
-                    fontWeight: '500',
-                    textDecorationLine: 'underline',
-                  }}
-                >
-                  {label}
-                </Text>
-              );
-            }
-            if (tok.kind === 'link') {
-              return (
-                <Text
-                  key={index}
-                  style={{ color: theme.colors.calloutBar, textDecorationLine: 'underline' }}
-                  onPress={() => {
-                    void Linking.openURL(tok.url).catch(() => {});
-                  }}
-                >
-                  {tok.label}
-                </Text>
-              );
-            }
-            return <Fragment key={index}>{tok.value}</Fragment>;
-          })}
+          {renderTokens(tokenizeInline(text, props.links))}
         </Text>
       );
     };
@@ -314,10 +329,11 @@ const Block = memo(
       size: number,
       height: number,
       strong = false,
-    ) => withImages(text, (part) => renderText(part, color, size, height, strong));
+      align?: 'left' | 'center' | 'right',
+    ) => withImages(text, (part) => renderText(part, color, size, height, strong, align));
 
     if (block.type === 'heading') {
-      const size = block.level === 1 ? 22 : block.level === 2 ? 18 : 16;
+      const size = [22, 19, 17, 16, 15, 14][block.level - 1]!;
       return <View>{renderInline(block.text, theme.colors.inkStrong, size, size + 7, true)}</View>;
     }
     if (block.type === 'code') {
@@ -326,8 +342,8 @@ const Block = memo(
     if (block.type === 'blockquote') {
       return (
         <View style={[styles.blockquote, { borderLeftColor: theme.colors.calloutBar }]}>
-          {block.lines.map((qLine, qi) => (
-            <View key={qi}>{renderInline(qLine, theme.colors.inkSecondary, 14, 21)}</View>
+          {block.blocks.map((child, index) => (
+            <Block key={index} block={child} {...props} />
           ))}
         </View>
       );
@@ -338,10 +354,12 @@ const Block = memo(
           {block.items.map((item, li) => (
             <View key={li} style={styles.listRow}>
               <Text style={[styles.listBullet, { color: theme.colors.inkMuted }]}>
-                {block.ordered ? `${li + 1}.` : '•'}
+                {item.marker}
               </Text>
               <View style={styles.listItemBody}>
-                {renderInline(item, theme.colors.ink, 15, 23)}
+                {item.blocks.map((child, index) => (
+                  <Block key={index} block={child} {...props} />
+                ))}
               </View>
             </View>
           ))}
@@ -354,6 +372,7 @@ const Block = memo(
     return <View>{renderInline(block.text, theme.colors.ink, 15, 23)}</View>;
   },
   (prev, next) =>
+    prev.links === next.links &&
     prev.renderImages === next.renderImages &&
     prev.onFile === next.onFile &&
     prev.onLongPress === next.onLongPress &&
@@ -392,6 +411,7 @@ const styles = StyleSheet.create({
   },
   listItemBody: {
     flex: 1,
+    gap: 5,
   },
   viewport: { maxWidth: '100%', flexShrink: 1 },
   more: {

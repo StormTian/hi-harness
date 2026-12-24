@@ -61,12 +61,14 @@ export function windowsHost() {
 export async function windowsRequest(
   action: WindowsAction,
   value?: string,
+  signal?: AbortSignal,
 ): Promise<string | null> {
   const host = windowsHost();
   if (!host) throw new Error('unavailable');
   const id = crypto.randomUUID();
   return new Promise((resolve, reject) => {
     function cleanup() {
+      signal?.removeEventListener('abort', cancel);
       host!.removeEventListener('message', receive);
       window.removeEventListener('pagehide', cancel);
       window.removeEventListener('hh-identity-changed', cancel);
@@ -83,6 +85,8 @@ export async function windowsRequest(
       else if (result.value === null || typeof result.value === 'string') resolve(result.value);
       else reject(new Error('invalid_response'));
     }
+    if (signal?.aborted) return cancel();
+    signal?.addEventListener('abort', cancel);
     host.addEventListener('message', receive);
     window.addEventListener('pagehide', cancel);
     window.addEventListener('hh-identity-changed', cancel);
@@ -142,6 +146,8 @@ export function installedWindowsSync() {
 if (typeof window !== 'undefined') {
   windowsHost()?.addEventListener('message', (event) => {
     const message = (event as MessageEvent).data;
+    if (typeof message?.petPanelOpen === 'boolean')
+      window.dispatchEvent(new CustomEvent('hh-pet-panel', { detail: message.petPanelOpen }));
     if (typeof message?.petVisible === 'boolean')
       window.dispatchEvent(
         new CustomEvent('hh-pet-visibility-changed', { detail: message.petVisible }),
@@ -161,7 +167,10 @@ if (typeof window !== 'undefined') {
       window.dispatchEvent(
         new CustomEvent('hh-storage-restart', { detail: { status: 'recovered' } }),
       );
-    if (message?.petOpen === true) window.dispatchEvent(new Event('hh-open-pets'));
+    if (message?.petOpen === true)
+      window.dispatchEvent(
+        new CustomEvent('hh-open-pets', { detail: { deliveryId: message.deliveryId } }),
+      );
     if (message?.petOpenMain === true) window.dispatchEvent(new Event('hh-pet-open-main'));
     if (message?.petAttention)
       window.dispatchEvent(new CustomEvent('hh-open-attention', { detail: message.petAttention }));

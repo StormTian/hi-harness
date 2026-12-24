@@ -59,7 +59,7 @@ export interface TaskPatch {
   worker?: Task['worker'];
   title?: string;
   description?: string;
-  doneWhen?: StringListEdit;
+  doneWhen?: StringListEdit | { set: readonly string[] };
   /** 整体替换前置任务列表。 */
   dependsOn?: readonly string[];
   /** 传 null 清除该时间点。 */

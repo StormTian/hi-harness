@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
 import ts from 'typescript';
+import { stripSidechatSystemText } from '@hi-harness/contracts';
 
 function deferred() {
   let resolve, reject;
@@ -68,13 +69,15 @@ function sidebar(t, client) {
     throw new Error('Unexpected helper import');
   });
   function resolve(name) {
+    if (name === '@hi-harness/contracts') return { stripSidechatSystemText };
     if (name === 'react') return hooks;
     if (name === 'react/jsx-runtime') return { jsx, jsxs: jsx, Fragment: 'Fragment' };
     if (name.endsWith('sidechat-create.js')) return helpers;
     if (name.endsWith('sidechat-fork.js')) return fork;
     if (name.endsWith('chat-client.js')) return { runtimeConnection: { isConnected: () => true } };
     if (name.endsWith('locale.js')) return { t: (key) => key };
-    if (name.endsWith('chat-timeline.js')) return { sidechatDisplayTitle: (title) => title };
+    if (name.endsWith('chat-timeline.js')) return loadSource('chat-timeline.ts', resolve);
+    if (name.endsWith('reference-draft.js')) return { referenceDraftText: (text) => text };
     if (name.endsWith('sidechat-empty-copy.js'))
       return { sidechatEmptyCopy: () => ({ title: 'empty' }) };
     if (name.endsWith('project-picker.js'))
@@ -88,6 +91,7 @@ function sidebar(t, client) {
   }
   const fork = loadSource('sidechat-fork.tsx', resolve);
   const { Sidechats } = loadSource('sidechats.tsx', resolve);
+  const { createNavigationIntentGuard } = loadSource('conversation-search.ts', resolve);
   const previousWindow = Object.getOwnPropertyDescriptor(globalThis, 'window');
   const events = new EventTarget();
   Object.defineProperty(globalThis, 'window', { configurable: true, value: events });
@@ -99,7 +103,9 @@ function sidebar(t, client) {
   const opened = [];
   const props = {
     client,
+    navigationGuard: createNavigationIntentGuard(),
     visible: true,
+    seenMessages: new Map(),
     query: '',
     children: null,
     onQueryChange() {},
@@ -125,6 +131,7 @@ function sidebar(t, client) {
   return {
     render,
     opened,
+    guard: props.navigationGuard,
     copyAction() {
       const row = find(tree, (node) => node.props?.className === 'sidechat-open');
       row.props.onContextMenu({
@@ -149,6 +156,8 @@ function sidebar(t, client) {
     changed: () => events.dispatchEvent(new Event('hh-sidechats-changed')),
     invalidate: (...ids) =>
       events.dispatchEvent(new CustomEvent('hh-sidechats-changed', { detail: ids })),
+    action: (name) =>
+      find(tree, (node) => node.props?.['aria-label'] === 'desktop.sidechats.' + name)?.props,
     row: (title) => find(tree, (node) => node.props?.['data-ui-tooltip'] === title)?.props,
     section: (name) =>
       find(
@@ -201,6 +210,203 @@ async function copySidebar(t, forkSidechat, session = { profileId: 'pi', canCopy
   await tick();
   ui.render();
   return ui;
+}
+
+test('a sidebar selection retires a pending reminder even when the new lookup rejects', async (t) => {
+  const read = deferred();
+  const ui = sidebar(t, { sidechats: async () => workspace('Plan'), get: () => read.promise });
+  ui.render();
+  await tick();
+  ui.render();
+  const retired = [];
+  const reminder = ui.guard.beginLookup(() => retired.push('reminder'));
+  ui.row('Plan').onClick();
+  assert.deepEqual(retired, ['reminder']);
+  read.reject(new Error('offline'));
+  await tick();
+  assert.deepEqual(ui.opened, []);
+  assert.equal(ui.guard.isCurrent(reminder), false);
+  ui.guard.advance();
+  assert.deepEqual(retired, ['reminder']);
+});
+
+test('a pending sidebar lookup cannot reopen a chat after a newer pet selection', async (t) => {
+  const read = deferred();
+  const ui = sidebar(t, { sidechats: async () => workspace('Plan'), get: () => read.promise });
+  ui.render();
+  await tick();
+  ui.render();
+  ui.row('Plan').onClick();
+  const reminder = ui.guard.advance();
+  read.resolve({ conversationId: 'existing' });
+  await tick();
+  assert.deepEqual(ui.opened, []);
+  assert.ok(ui.guard.isCurrent(reminder));
+});
+
+for (const action of ['rename', 'archive']) {
+  test(
+    action + ' submitted during a reminder lookup cannot replace it with the old chat',
+    async (t) => {
+      const calls = [];
+      const ui = sidebar(t, {
+        sidechats: async () => workspace('Plan'),
+        manageSidechats: async () => {
+          calls.push(action);
+        },
+        get: async () => {
+          calls.push('unexpected refresh');
+          throw new Error('offline');
+        },
+      });
+      ui.render({ selectedId: 'existing', onArchived: () => calls.push('main') });
+      await tick();
+      ui.render();
+      ui.menu().onCreateFolder({});
+      ui.render();
+      const reminder = ui.guard.beginLookup(() => calls.push('cancel'));
+      await ui
+        .editor()
+        .manage({ action, conversationId: 'existing', name: 'Renamed', archived: true });
+      ui.render();
+      assert.ok(ui.guard.isCurrent(reminder));
+      assert.deepEqual(calls, [action]);
+      assert.equal(ui.row('Plan'), undefined);
+      if (action === 'rename') assert.ok(ui.row('Renamed'));
+      assert.deepEqual(ui.opened, []);
+    },
+  );
+}
+
+for (const source of ['pet', 'sidebar']) {
+  for (const order of ['failure-first', 'archive-first', 'success', 'restore']) {
+    test(source + ' lookup and current chat archive: ' + order, async (t) => {
+      const read = deferred(),
+        write = deferred();
+      const moved = [];
+      const list = workspace('Plan');
+      list.sessions.push({ ...list.sessions[0], conversationId: 'other', title: 'New' });
+      const ui = sidebar(t, {
+        sidechats: async () => list,
+        manageSidechats: () => write.promise,
+        get: () => read.promise,
+      });
+      const move = (id) => {
+        moved.push(id);
+        ui.guard.advance();
+      };
+      ui.render({
+        selectedId: 'existing',
+        onArchived: () => move('main'),
+        onOpen: (chat) => move(chat.conversationId),
+      });
+      await tick();
+      ui.render();
+      if (source === 'sidebar') ui.row('New').onClick();
+      const intent = source === 'pet' ? ui.guard.beginLookup() : ui.guard.capture();
+      ui.render();
+      ui.menu().onCreateFolder({});
+      ui.render();
+      const archive = (archived) =>
+        ui.editor().manage({ action: 'archive', conversationId: 'existing', archived });
+      const result = archive(true);
+      const complete = async () => {
+        if (source === 'pet') {
+          assert.ok(ui.guard.isCurrent(intent));
+          if (order === 'success') move('other');
+          else ui.guard.endLookup(intent);
+        } else {
+          if (order === 'success') read.resolve({ conversationId: 'other' });
+          else read.reject(new Error('offline'));
+          await tick();
+        }
+      };
+      if (order === 'failure-first') await complete();
+      assert.deepEqual(moved, []);
+      write.resolve();
+      await result;
+      if (order !== 'failure-first') {
+        assert.deepEqual(moved, []);
+        if (order === 'restore') await archive(false);
+        await complete();
+      }
+      ui.render();
+      assert.equal(Boolean(ui.row('Plan')), order === 'restore');
+      assert.deepEqual(moved, order === 'restore' ? [] : [order === 'success' ? 'other' : 'main']);
+    });
+  }
+}
+
+test('a confirmed archive can still return to main when no selection is pending', async (t) => {
+  const archived = [];
+  const ui = sidebar(t, {
+    sidechats: async () => workspace('Plan'),
+    manageSidechats: async () => {},
+  });
+  ui.render({ selectedId: 'existing', onArchived: (id) => archived.push(id) });
+  await tick();
+  ui.render();
+  ui.menu().onCreateFolder({});
+  ui.render();
+  await ui.editor().manage({ action: 'archive', conversationId: 'existing', archived: true });
+  assert.deepEqual(archived, ['existing']);
+});
+
+for (const action of ['rename', 'archive', 'create', 'editor-create']) {
+  test(
+    'a confirmed ' + action + ' updates the list without leaving a newer destination',
+    async (t) => {
+      const write = deferred();
+      const calls = [];
+      const ui = sidebar(t, {
+        sidechats: async () => workspace('Plan'),
+        profiles: async () => [{ profileId: 'codex', availability: 'ready' }],
+        get: async (id) => ({ conversationId: id }),
+        createHistoryDraft: () => {
+          calls.push('draft');
+          return write.promise;
+        },
+        manageSidechats: (command) => {
+          calls.push(command.action);
+          return write.promise;
+        },
+      });
+      const archived = [];
+      ui.render({ selectedId: 'existing', onArchived: (id) => archived.push(id) });
+      await tick();
+      ui.render();
+      const previous = ui.guard.capture();
+      if (action === 'create') {
+        ui.menu().onCreateChat({});
+      } else {
+        ui.menu().onCreateFolder({});
+        ui.render();
+        if (action === 'editor-create') void ui.editor().onCreate('codex', 'request-id');
+        else
+          void ui
+            .editor()
+            .manage({ action, conversationId: 'existing', name: 'Renamed', archived: true });
+      }
+      await tick();
+      const creating = action.endsWith('create');
+      assert.deepEqual(calls, [creating ? 'draft' : action]);
+      assert.equal(ui.guard.isCurrent(previous), !creating);
+      const reminder = ui.guard.advance();
+      write.resolve({
+        conversationId: 'saved',
+        title: 'Saved',
+        profileId: 'codex',
+        model: { id: 'default' },
+      });
+      await tick();
+      ui.render();
+      assert.ok(ui.guard.isCurrent(reminder));
+      assert.deepEqual(ui.opened, []);
+      assert.deepEqual(archived, []);
+      if (action === 'archive') assert.equal(ui.row('Plan'), undefined);
+      else assert.ok(ui.row(creating ? 'Saved' : 'Renamed'));
+    },
+  );
 }
 
 test('the sidebar hides copy when the session lacks the capability, even for Codex', async (t) => {
@@ -491,13 +697,18 @@ test('settling is silent and can be undone from the settled row', async (t) => {
   ui.render();
   await tick();
   ui.render();
-  ui.row('desktop.sidechats.settle').onClick();
+  const settle = ui.action('settle');
+  assert.equal(settle['data-ui-tooltip'], undefined);
+  assert.equal(settle.title, undefined);
+  settle.onClick();
   ui.render();
   assert.doesNotMatch(ui.text(), /FeedbackToast|settledToast/);
-  ui.row('desktop.sidechats.undo').onClick();
+  const undo = ui.action('undo');
+  assert.equal(undo['data-ui-tooltip'], 'desktop.sidechats.undo');
+  undo.onClick();
   ui.render();
-  assert.ok(ui.row('desktop.sidechats.settle'));
-  assert.equal(ui.row('desktop.sidechats.undo'), undefined);
+  assert.ok(ui.action('settle'));
+  assert.equal(ui.action('undo'), undefined);
 });
 
 test('a dispatched worker appears live below Active without polling unrelated runs', async (t) => {
@@ -574,7 +785,7 @@ test('each run returns to Active until successfully opened, even on an old chat'
     }),
     get: async (id) => {
       if (offline) throw new Error('offline');
-      return { conversationId: id };
+      return { conversationId: id, messages: [] };
     },
   });
   const refresh = async (next) => {
@@ -819,3 +1030,38 @@ for (const closeBeforeFailure of [true, false]) {
     );
   }
 }
+
+test('opening a review row fetches only the missing question page and clears the badge', async (t) => {
+  const plan = workspace('Unread');
+  plan.sessions[0].status = 'review';
+  const requests = [];
+  const opened = [];
+  const ui = sidebar(t, {
+    sidechats: async () => plan,
+    get: async (conversationId, limit, cursor) => {
+      requests.push({ conversationId, limit, cursor });
+      return {
+        conversationId,
+        turnMessageId: 'question',
+        hasEarlier: true,
+        messageWindow: { firstSeq: 201, lastSeq: 201 },
+        messages: cursor.beforeSeq
+          ? [{ id: 'question', role: 'user', text: 'Why?' }]
+          : [{ id: 'reply', role: 'assistant', text: 'Because' }],
+      };
+    },
+  });
+  ui.render({ onOpen: (chat, anchor) => opened.push([chat.messages.map((m) => m.id), anchor]) });
+  await tick();
+  ui.render();
+  assert.match(ui.text(), /desktop.sidechats.done/);
+  ui.row('Unread').onClick();
+  await tick();
+  ui.render();
+  assert.deepEqual(requests, [
+    { conversationId: 'existing', limit: 200, cursor: { paged: true } },
+    { conversationId: 'existing', limit: 200, cursor: { paged: true, beforeSeq: 201 } },
+  ]);
+  assert.deepEqual(opened, [[['question', 'reply'], 'question']]);
+  assert.doesNotMatch(ui.text(), /desktop.sidechats.done/);
+});

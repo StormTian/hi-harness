@@ -1,0 +1,115 @@
+.task-prerequisites {
+  display: grid;
+  gap: 6px;
+  margin-block: 14px;
+  font-size: 14px;
+}
+.prerequisite-trigger,
+.prerequisite-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  width: 100%;
+  text-align: start;
+  overflow-wrap: anywhere;
+}
+.prerequisite-trigger {
+  border: 1px solid var(--field-border);
+  border-radius: var(--hh-control-radius);
+  padding: 8px 12px;
+}
+.prerequisite-trigger > span,
+.prerequisite-row > :first-child:not([data-slot]),
+.prerequisite-row .label {
+  flex: 1;
+  min-width: 0;
+}
+.prerequisite-trigger svg {
+  width: 14px;
+  height: 14px;
+  transform: rotate(0deg);
+}
+.prerequisite-row {
+  min-height: 32px;
+}
+.prerequisite-row .chip {
+  flex: none;
+  margin-inline-start: auto;
+}
+.task-prerequisite-picker {
+  --hh-primary-background: var(--blue);
+  --hh-primary-border: var(--blue);
+  --hh-primary-foreground: var(--accent-foreground);
+  display: flex;
+  flex-direction: column;
+  z-index: 50;
+  width: min(420px, calc(100vw - 32px));
+  max-height: min(420px, var(--radix-popover-content-available-height));
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--hh-card-radius);
+  padding: 12px;
+  box-shadow: 0 6px 20px var(--shadow-deep);
+  font-size: 13px;
+  color: var(--foreground);
+}
+.task-prerequisite-picker footer .pill:not(.primary, :hover, :active) {
+  background: transparent;
+  color: var(--muted);
+}
+.task-prerequisite-picker p {
+  margin: 0 0 8px;
+  color: var(--muted);
+}
+.prerequisite-options {
+  min-height: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+.prerequisite-options > label {
+  display: flex;
+  width: 100%;
+  padding: 4px 6px;
+  border-radius: var(--hh-control-radius);
+}
+.prerequisite-options > label:hover {
+  background: var(--hover);
+}
+.task-prerequisite-picker footer {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-top: 8px;
+  padding-top: 8px;
+  border-top: 1px solid var(--line);
+}
+.goal-task-editor .task-criteria-line {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 6px 0;
+}
+.task-criteria-line > span {
+  color: var(--muted);
+  font-size: 12px;
+}
+.task-criterion-list {
+  list-style: decimal-leading-zero;
+}
+
+.workspace-item .goal-task-editor {
+  border: 0;
+  margin: 0;
+  padding: 0;
+}
+.workspace-item .goal-task-editor > h4:first-child {
+  display: none;
+}
+.goal-task-inline-detail:has(> .goal-task-editor) > .goal-task-inline-meta,
+.goal-task-inline-detail:has(> .goal-task-editor) > .goal-task-inline-created,
+.goal-task-inline-detail:has(> .goal-task-editor) > .goal-task-definition,
+.goal-task-inline-detail:has(> .goal-task-editor) > .goal-task-history-section {
+  display: none;
+}

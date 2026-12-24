@@ -298,3 +298,86 @@ test('a price before wrapped math preserves Markdown emphasis and parentheses', 
   assert.match(html, /<annotation encoding="application\/x-tex">x\^2<\/annotation>/);
   assert.match(html, /<\/strong>\)<\/p>/);
 });
+
+test('chat preserves prose line breaks, list numbering and GFM formatting without changing code', () => {
+  const text = [
+    '###### Details',
+    '',
+    '~~_old_~~',
+    'next  ',
+    'last',
+    '',
+    '3. start',
+    '   - nested',
+    '4. [x] done',
+    '5. finish',
+    '',
+    '> quoted',
+    '> line',
+    '',
+    '---',
+    '',
+    '| A | B |',
+    '|:--|--:|',
+    '| 1 | 2 |',
+    '',
+    '```',
+    'one',
+    '**two**',
+    '```',
+  ].join('\n');
+  const html = renderToStaticMarkup(<MessageMarkdown text={text} assistantMessage />);
+  assert.match(html, /<h6>Details<\/h6>/);
+  assert.match(html, /<del><em>old<\/em><\/del><br\/>\s*next<br\/>\s*last/);
+  assert.match(html, /<ol start="3" class="contains-task-list">\s*<li>start\s*<ul>/);
+  assert.match(html, /<li>finish<\/li>/);
+  assert.match(html, /<blockquote>\s*<p>quoted<br\/>\s*line<\/p>\s*<\/blockquote>\s*<hr\/>/);
+  assert.match(html, /<td style="text-align:right">2<\/td>/);
+  assert.match(html, /<pre><code>one\n\*\*two\*\*/);
+  assert.doesNotMatch(renderToStaticMarkup(<MessageMarkdown text={'ordinary\ndocument'} />), /<br/);
+});
+
+test('assistant preview links support local Markdown targets and reject unsafe destinations', () => {
+  const html = renderToStaticMarkup(
+    <MessageMarkdown
+      assistantMessage
+      messageId="reply"
+      onPreview={() => assert.fail()}
+      text={[
+        '[Absolute](/work/report.md#title)',
+        '[Windows](C:\\docs\\weekly%20report.md#title)',
+        '[Encoded](D:%5Cdocs%5Ca.md)',
+        '[UNC](%5C%5Cserver%5Cshare.md)',
+        '[Relative drive](C:report.md)',
+        '[Relative](docs/weekly%20report.md)',
+        '[URL](file:///work/detail.csv)',
+        '[Web](https://example.com/)',
+        '[Network](file://server/remote.md)',
+        '[Credential](https://someone:secret@example.com/)',
+        '[Unsafe](javascript:alert%281%29)',
+        '`[Code](docs/code.md)`',
+      ].join(' ')}
+    />,
+  );
+  assert.equal(html.match(/class="markdown-file-link"/g)?.length, 5);
+  assert.match(html, /data-file-path="C:\/docs\/weekly report.md"/);
+  assert.match(html, /data-file-path="D:\/docs\/a.md"/);
+  assert.match(html, /data-file-path="\/work\/report.md"/);
+  assert.match(html, /docs\/weekly report.md/);
+  assert.match(html, /data-file-path="\/work\/detail.csv"/);
+  assert.match(html, /href="https:\/\/example.com\/"/);
+  assert.doesNotMatch(html, /secret|javascript:|file:|remote.md/);
+});
+
+test('only closed Mermaid fences opt into diagram rendering', () => {
+  const html = (text: string) => renderToStaticMarkup(<MessageMarkdown text={text} />);
+  const source = '~~~~mermaid\nflowchart LR\n A --> B\n';
+  assert.doesNotMatch(html(source), /mermaid-diagram/);
+  assert.doesNotMatch(html(source + '~~~'), /mermaid-diagram/);
+  assert.doesNotMatch(html(source + '    ~~~~'), /mermaid-diagram/);
+  assert.doesNotMatch(html(source.trimEnd()), /mermaid-diagram/);
+  assert.match(html('> ~~~mermaid\r\n> graph LR\r\n> A --> B\r\n> ~~~'), /mermaid-diagram/);
+  assert.match(html(source + '~~~~'), /mermaid-diagram/);
+  assert.match(html('```Mermaid\nsequenceDiagram\n A->>B: hello\n```'), /mermaid-diagram/);
+  assert.doesNotMatch(html(source.replace('mermaid', 'text') + '~~~~'), /mermaid-diagram/);
+});

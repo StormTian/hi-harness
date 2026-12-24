@@ -1,11 +1,17 @@
 import { useResultToast } from '../../../ui/result-toast.js';
-import { chatInlineImagePath } from '@hi-harness/client-sdk';
+import { chatInlineImagePath, numberFootnoteIdentifiers } from '@hi-harness/client-sdk';
 import type { ChatMessage } from '@hi-harness/contracts';
+import type { FileScope } from '../../../host/native-channels.js';
 import type { ImageSource } from '../../../host/chat-client.js';
 import { desktopBridge, installedWindows, windowsRequest } from '../../../host/desktop-bridge.js';
 import { desktopIdentity } from '../../../host/account-client.js';
 import { t } from '../../../i18n/locale.js';
-import Markdown, { defaultUrlTransform, type Components, type Options } from 'react-markdown';
+import Markdown, {
+  defaultUrlTransform,
+  type Components,
+  type ExtraProps,
+  type Options,
+} from 'react-markdown';
 import rehypeHighlight from 'rehype-highlight';
 import {
   Children,
@@ -21,6 +27,7 @@ import {
   type ReactNode,
 } from 'react';
 import rehypeKatex from 'rehype-katex';
+import remarkBreaks from 'remark-breaks';
 import remarkCjkFriendly from 'remark-cjk-friendly/parseOnly';
 import remarkGfm from 'remark-gfm';
 import remarkMath from 'remark-math';
@@ -37,6 +44,8 @@ declare global {
 }
 
 const windowsDrivePath = /^[A-Za-z]:\//;
+// Markdown percent-encodes backslashes before the URL transform runs.
+const windowsDriveHref = /^[a-z]:(?:\/|%5c|\\)/i;
 const localPetImport = /^hiharness:\/\/pets\/import\?path=[^&#]+$/;
 
 const MarkdownLink = createContext(false);
@@ -75,23 +84,6 @@ function htmlOptions(preview: boolean): NonNullable<Options['remarkRehypeOptions
         );
       },
     },
-  };
-}
-
-// GFM appends "-2", "-3", etc. to repeated reference IDs. Use numeric labels internally
-// so a user label such as "a-2" cannot collide with the second reference to "a".
-function numberFootnoteIdentifiers() {
-  return (tree: Root) => {
-    const ids = new Map<string, string>();
-    function numberReferences(node: Nodes) {
-      if (node.type === 'footnoteDefinition' || node.type === 'footnoteReference') {
-        const label = node.identifier;
-        if (!ids.has(label)) ids.set(label, String(ids.size + 1));
-        node.identifier = ids.get(label)!;
-      }
-      if ('children' in node) node.children.forEach(numberReferences);
-    }
-    numberReferences(tree);
   };
 }
 
@@ -171,21 +163,45 @@ export const MessagePreview = memo(function MessagePreview({ text }: { text: str
   );
 });
 
+export type MessageLink =
+  | { title: string; webUrl: string }
+  | { title: string; messageId: string; offset: number; path: string };
+
+function fileLinkPath(href: string) {
+  if (!href || /^[?#]/.test(href) || href.startsWith('//')) return;
+  try {
+    let value = href.split(/[?#]/, 1)[0]!;
+    if (/^file:/i.test(value)) {
+      if (!/^file:\/\/(?:localhost)?\/(?!\/)/i.test(value)) return;
+      value = new URL(value).pathname.replace(/^\/([A-Za-z]:\/)/, '$1');
+    } else if (!windowsDriveHref.test(value) && /^[a-z][a-z0-9+.-]*:/i.test(value)) return;
+    const decoded = decodeURIComponent(value);
+    const path = windowsDriveHref.test(value) ? decoded.replaceAll('\\', '/') : decoded;
+    if (!path || path.startsWith('//') || /[\\\u0000-\u001f\u007f]/.test(path)) return;
+    return path;
+  } catch {
+    // Malformed destinations remain plain text.
+    return;
+  }
+}
+
 export function FileReference({
   path,
   children,
-  conversationId,
+  fileScope,
+  onPreview,
 }: {
   path: string;
   children: ReactNode;
-  conversationId?: string | undefined;
+  onPreview?: () => void;
+  fileScope?: FileScope | { attachmentId: string } | undefined;
 }) {
   const native = typeof window !== 'undefined' && Boolean(desktopBridge());
   const { showToast, toast } = useResultToast();
   async function activate() {
     try {
       const { activateFileReference } = await import('../../../host/native-channels.js');
-      const result = await activateFileReference(path, conversationId);
+      const result = await activateFileReference(path, fileScope);
       if (result === 'copied') showToast(t('desktop.markdown.pathCopied'));
     } catch (error) {
       const code = error instanceof Error ? error.message : String(error);
@@ -199,39 +215,45 @@ export function FileReference({
       );
     }
   }
-  const action = installedWindows()
-    ? t('desktop.markdown.revealInExplorer')
-    : native
-      ? t('desktop.markdown.revealInFinder')
-      : t('desktop.markdown.copyPath');
+  const absolute = path.startsWith('/') || windowsDrivePath.test(path);
+  const action = onPreview
+    ? t('desktop.artifacts.previewAction')
+    : installedWindows()
+      ? t('desktop.markdown.revealInExplorer')
+      : native
+        ? t('desktop.markdown.revealInFinder')
+        : t('desktop.markdown.copyPath');
   return (
     <span>
       <button
         type="button"
         className="markdown-file-link"
-        data-file-path={path}
+        data-file-path={absolute ? path : undefined}
+        data-attachment-id={
+          fileScope && 'attachmentId' in fileScope ? fileScope.attachmentId : undefined
+        }
         data-ui-tooltip={`${action}：${path}`}
         aria-label={`${action}：${path}`}
-        onClick={() => void activate()}
+        onClick={onPreview ?? (() => void activate())}
       >
         <Icon name="file" />
         <span className="markdown-file-link-label">{children}</span>
       </button>
-      {!native && (
+      {!native && !onPreview && (
         <>
           {' '}
           <code>{path}</code>
         </>
       )}
       {toast}
-      {native && conversationId && (
+      {native && absolute && fileScope && 'conversationId' in fileScope && (
         <button
           type="button"
           className="markdown-file-download"
           aria-label={t('desktop.markdown.downloadTitle', { name: String(path) })}
           onClick={() =>
             void import('../../../host/native-channels.js').then(({ downloadAuthorizedFile }) =>
-              downloadAuthorizedFile(conversationId, path).catch(() =>
+              downloadAuthorizedFile(fileScope, path).catch(() =>
                 showToast(t('desktop.markdown.downloadFailed'), 'danger'),
               ),
             )
@@ -258,6 +280,32 @@ function observeTableWidth(viewport: HTMLDivElement | null) {
   return () => observer.disconnect();
 }
 
+function MermaidDiagram({ source, children }: { source: string; children: ReactNode }) {
+  const [image, setImage] = useState<string>();
+  useEffect(() => {
+    let active = true;
+    void import('./mermaid.js')
+      .then(({ renderDiagram }) => {
+        if (active) setImage(renderDiagram(source));
+      })
+      .catch(() => {
+        // Invalid or unsupported syntax and failed chunk loads keep the original code.
+      });
+    return () => {
+      active = false;
+    };
+  }, [source]);
+  return (
+    <div className="mermaid-diagram">
+      {image ? (
+        <img src={image} alt={source} onError={() => setImage(undefined)} />
+      ) : (
+        <pre>{children}</pre>
+      )}
+    </div>
+  );
+}
+
 type CodeElement = ReactElement<{ className?: string; children?: ReactNode }, 'code'>;
 
 function findCodeElement(children: ReactNode): CodeElement | undefined {
@@ -281,7 +329,10 @@ function languageOf(className: unknown): string | undefined {
   return typeof className === 'string' ? /(?:^|\s)language-(\S+)/.exec(className)?.[1] : undefined;
 }
 
-const CodeBlockPre = memo(function CodeBlockPre({ children }: { children?: ReactNode }) {
+const CodeBlockPre = memo(function CodeBlockPre({
+  children,
+  node,
+}: ExtraProps & { children?: ReactNode }) {
   const [copyState, setCopyState] = useState<'idle' | 'copied' | 'failed'>('idle');
   useEffect(() => {
     if (copyState === 'idle') return;
@@ -290,6 +341,16 @@ const CodeBlockPre = memo(function CodeBlockPre({ children }: { children?: React
   }, [copyState]);
   const code = findCodeElement(children);
   const language = languageOf(code?.props.className);
+  const diagram =
+    language?.toLowerCase() === 'mermaid' ? textOfChildren(code?.props.children) : undefined;
+  // CommonMark accepts an unfinished fence. A closed block spans an extra line
+  // beyond its code (which includes a final newline), ending after the delimiter.
+  const position = node?.position;
+  const closed =
+    diagram &&
+    position &&
+    position.end.column > 1 &&
+    position.end.line - position.start.line === diagram.split(/\r\n?|\n/).length;
   const copyLabel =
     copyState === 'copied'
       ? t('desktop.markdown.codeCopied')
@@ -298,7 +359,7 @@ const CodeBlockPre = memo(function CodeBlockPre({ children }: { children?: React
         : t('desktop.markdown.copyCode');
   async function copySource() {
     if (!code) return;
-    const text = textOfChildren(code.props.children);
+    const text = diagram ?? textOfChildren(code.props.children);
     try {
       const bridge = desktopBridge();
       if (bridge)
@@ -322,15 +383,23 @@ const CodeBlockPre = memo(function CodeBlockPre({ children }: { children?: React
           {copyLabel}
         </button>
       </div>
-      <pre>{children}</pre>
+      {diagram && closed ? (
+        <MermaidDiagram source={diagram} key={diagram}>
+          {children}
+        </MermaidDiagram>
+      ) : (
+        <pre>{children}</pre>
+      )}
     </div>
   );
 });
 
 function componentsFor(
-  conversationId: string | undefined,
+  fileScope: FileScope | undefined,
   chatPetImport: boolean,
   footnotePrefix: string,
+  messageId: string | undefined,
+  onPreview: ((link: MessageLink) => void) | undefined,
   renderImage?: (src: string, alt: string) => ReactNode,
 ): Components {
   const components: Components = {
@@ -376,22 +445,31 @@ function componentsFor(
           );
         return <a href={href}>{label}</a>;
       }
-      if (
-        href &&
-        ((href.startsWith('/') && !href.startsWith('//')) || windowsDrivePath.test(href))
-      ) {
-        try {
-          const path = decodeURIComponent(href);
-          if (!path.startsWith('//') && !/[\u0000-\u001f\u007f]/.test(path))
-            return (
-              <FileReference key={path} path={path} conversationId={conversationId}>
-                {label}
-              </FileReference>
-            );
-        } catch {
-          // A malformed URL is rendered as text, like other unsupported links.
+      const offset = node?.position?.start.offset;
+      if (href && messageId && onPreview && offset !== undefined) {
+        const path = fileLinkPath(href);
+        if (path) {
+          const name = path.split('/').pop() || path;
+          return (
+            <FileReference
+              path={path}
+              fileScope={fileScope}
+              onPreview={() => onPreview({ title: name, path, messageId, offset })}
+            >
+              {label}
+            </FileReference>
+          );
         }
-        return <>{children}</>;
+      }
+      if (href && (href.startsWith('/') || windowsDriveHref.test(href))) {
+        const path = fileLinkPath(href);
+        return path ? (
+          <FileReference path={path} fileScope={fileScope}>
+            {label}
+          </FileReference>
+        ) : (
+          <>{children}</>
+        );
       }
       let url: URL;
       try {
@@ -399,8 +477,22 @@ function componentsFor(
       } catch {
         return <>{children}</>;
       }
+      if (url.username || url.password) return <>{children}</>;
       return url.protocol === 'http:' || url.protocol === 'https:' ? (
-        <a href={url.href} data-ui-tooltip={title} rel="noreferrer">
+        <a
+          href={url.href}
+          data-ui-tooltip={title ?? url.href}
+          rel="noreferrer"
+          onClick={
+            onPreview
+              ? (event) => {
+                  if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+                  event.preventDefault();
+                  onPreview({ title: textOfChildren(children) || url.hostname, webUrl: url.href });
+                }
+              : undefined
+          }
+        >
           {label}
         </a>
       ) : (
@@ -431,12 +523,18 @@ function componentsFor(
 export const MessageMarkdown = memo(function MessageMarkdown({
   text,
   conversationId,
+  artifactId,
+  runId,
   imageSource,
   assistantMessage = false,
+  messageId,
+  onPreview,
   renderImage,
 }: {
   text: string;
   conversationId?: string | undefined;
+  artifactId?: string | undefined;
+  runId?: string | undefined;
   imageSource?:
     | {
         conversationId: string;
@@ -445,11 +543,14 @@ export const MessageMarkdown = memo(function MessageMarkdown({
       }
     | undefined;
   assistantMessage?: boolean;
+  messageId?: string | undefined;
+  onPreview?: (link: MessageLink) => void;
   renderImage?: ((src: string, alt: string) => ReactNode) | undefined;
 }) {
   const chatPetImport =
     assistantMessage && typeof window !== 'undefined' && window.__hhChatPetImport === true;
   const plugins: NonNullable<Options['remarkPlugins']> = [remarkGfm, remarkCjkFriendly];
+  if (assistantMessage && text.includes('\n')) plugins.push(remarkBreaks);
   const hasMath = text.includes('$');
   if (hasMath) plugins.push([normalizeMath, text]);
   if (text.includes('[^')) plugins.push(numberFootnoteIdentifiers);
@@ -467,8 +568,31 @@ export const MessageMarkdown = memo(function MessageMarkdown({
   }
   // A new renderer is a new React component type and would remount images on every refresh.
   const components = useMemo(
-    () => componentsFor(conversationId, chatPetImport, footnotePrefix, renderImage),
-    [conversationId, chatPetImport, footnotePrefix, renderImage],
+    () =>
+      componentsFor(
+        conversationId && messageId
+          ? { conversationId, messageId }
+          : conversationId && artifactId
+            ? { conversationId, artifactId }
+            : conversationId && runId
+              ? { conversationId, runId }
+              : undefined,
+        chatPetImport,
+        footnotePrefix,
+        messageId,
+        onPreview,
+        renderImage,
+      ),
+    [
+      conversationId,
+      artifactId,
+      runId,
+      chatPetImport,
+      footnotePrefix,
+      messageId,
+      onPreview,
+      renderImage,
+    ],
   );
   return (
     <InlineImages.Provider value={images}>
@@ -492,8 +616,9 @@ export const MessageMarkdown = memo(function MessageMarkdown({
           urlTransform={(url, key) => {
             // Only the custom image component consumes this key. Prose cannot supply a read route.
             if (key === 'src' && images) return imageTarget(url);
+            if (onPreview && key === 'href' && /^file:\/\//i.test(url)) return url;
             return (chatPetImport && key === 'href' && localPetImport.test(url)) ||
-              windowsDrivePath.test(url)
+              windowsDriveHref.test(url)
               ? url
               : defaultUrlTransform(url);
           }}
