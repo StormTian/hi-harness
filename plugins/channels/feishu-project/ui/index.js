@@ -74,6 +74,10 @@ const messages = {
     '操作失败，请检查地址、命令或凭据。',
     'Operation failed. Check endpoint, command, or credentials.',
   ],
+  reloadFailed: [
+    '无法读取已保存的关注设置，已暂停保存。请刷新页面后重试。',
+    'The stored watch settings could not be read, so saving is paused. Reload the page to retry.',
+  ],
   syncEnabled: ['启用后台工作项增量同步', 'Enable background work-item sync'],
   syncInterval: ['轮询周期（秒，30–3600）', 'Poll interval (seconds, 30–3600)'],
   syncTool: ['同步查询工具名（留空自动识别）', 'Sync query tool name (auto-detect if blank)'],
@@ -599,6 +603,8 @@ function mountWatch(root, host, context, t, post) {
   root.append(panel);
 
   let spaces = [];
+  /** True while `spaces` matches the stored settings, so a save can start from it. */
+  let readable = false;
 
   function setBusy(busy) {
     for (const c of panel.querySelectorAll('input,button')) c.disabled = busy;
@@ -632,35 +638,75 @@ function mountWatch(root, host, context, t, post) {
       );
       const rm = el('button', '', t('remove'));
       rm.onclick = () => {
-        spaces = spaces.filter((s) => s.projectKey !== space.projectKey);
-        void persistWatch();
+        void persistWatch(spaces.filter((s) => s.projectKey !== space.projectKey));
       };
       li.append(info, rm);
       list.append(li);
     }
   }
 
-  async function persistWatch() {
+  /** The stored settings are the only state a save may start from. */
+  function adopt(data) {
+    readable = true;
+    spaces = data.watchedSpaces ?? [];
+    syncCheck.checked = data.syncEnabled ?? true;
+    intervalInput.value = String(data.syncIntervalSeconds ?? 120);
+    syncToolInput.value = data.syncToolName ?? '';
+    renderSpaces();
+  }
+
+  async function reload() {
+    const data = await post({ action: 'get_config' });
+    if (context.signal.aborted) return;
+    adopt(data);
+    status.textContent = diagnostics(data, t);
+  }
+
+  /**
+   * Save `candidate` and adopt the stored result only after the server confirms
+   * it. The worker restarts after the settings are written, so a failed save
+   * may still have replaced the stored list; reload it instead of keeping a
+   * candidate the server never accepted or a list it no longer holds.
+   */
+  async function persistWatch(candidate) {
+    if (!readable) return false;
     setBusy(true);
+    let settled = false;
     try {
       const res = await post({
         action: 'save_watch',
-        watchedSpaces: spaces,
+        watchedSpaces: candidate,
         syncEnabled: syncCheck.checked,
-        syncIntervalSeconds: Math.min(3600, Math.max(30, Number(intervalInput.value) || 120)),
+        syncIntervalSeconds: Math.min(
+          3600,
+          Math.max(30, Math.round(Number(intervalInput.value)) || 120),
+        ),
         syncToolName: syncToolInput.value.trim(),
       });
-      if (context.signal.aborted) return;
-      spaces = res.watchedSpaces ?? [];
-      renderSpaces();
+      if (context.signal.aborted) return false;
+      adopt(res);
       status.textContent = t('savedOk');
+      settled = true;
+      return true;
     } catch {
-      if (!context.signal.aborted) {
-        status.textContent = t('err');
-        context.showFeedback?.(status, t('err'), 'danger', true);
+      if (context.signal.aborted) return false;
+      try {
+        await reload();
+      } catch {
+        readable = false;
+        if (!context.signal.aborted) {
+          status.textContent = t('reloadFailed');
+          context.showFeedback?.(status, t('reloadFailed'), 'danger', true);
+        }
+        return false;
       }
+      if (context.signal.aborted) return false;
+      status.textContent = t('err');
+      context.showFeedback?.(status, t('err'), 'danger', true);
+      settled = true;
+      return false;
     } finally {
-      if (!context.signal.aborted) setBusy(false);
+      if (settled && !context.signal.aborted) setBusy(false);
     }
   }
 
@@ -679,7 +725,7 @@ function mountWatch(root, host, context, t, post) {
       .split(',')
       .map((s) => s.trim())
       .filter(Boolean);
-    spaces = [
+    const candidate = [
       ...spaces.filter((s) => s.projectKey !== projectKey),
       {
         projectKey,
@@ -690,31 +736,29 @@ function mountWatch(root, host, context, t, post) {
         onlyMine: onlyMineCheck.checked,
       },
     ];
-    keyInput.value = '';
-    labelInput.value = '';
-    typesInput.value = '';
-    viewsInput.value = '';
-    mqlInput.value = '';
-    void persistWatch();
+    void persistWatch(candidate).then((saved) => {
+      if (!saved) return;
+      keyInput.value = '';
+      labelInput.value = '';
+      typesInput.value = '';
+      viewsInput.value = '';
+      mqlInput.value = '';
+    });
   };
 
-  saveSyncBtn.onclick = () => void persistWatch();
+  saveSyncBtn.onclick = () => void persistWatch(spaces);
 
   void (async () => {
     setBusy(true);
     try {
-      const data = await post({ action: 'get_config' });
-      if (context.signal.aborted) return;
-      spaces = data.watchedSpaces ?? [];
-      syncCheck.checked = data.syncEnabled ?? true;
-      intervalInput.value = String(data.syncIntervalSeconds ?? 120);
-      syncToolInput.value = data.syncToolName ?? '';
-      renderSpaces();
-      status.textContent = diagnostics(data, t);
-    } catch {
-      if (!context.signal.aborted) status.textContent = t('err');
-    } finally {
+      await reload();
       if (!context.signal.aborted) setBusy(false);
+    } catch {
+      if (context.signal.aborted) return;
+      // Saving from an unread list would overwrite the stored spaces, so the
+      // controls stay disabled until the settings can be read.
+      status.textContent = t('reloadFailed');
+      context.showFeedback?.(status, t('reloadFailed'), 'danger', true);
     }
   })();
 
