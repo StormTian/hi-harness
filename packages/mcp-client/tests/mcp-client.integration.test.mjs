@@ -528,6 +528,137 @@ it('rechecks tool access when the server invalidates a pending listing', async (
   await assert.rejects(catalog.execute('get_item', {}), { code: 'insufficient_scope' });
 });
 
+it('lets one caller cancel its own wait without failing the shared listing', async () => {
+  // Both orders of the reported case: the settings request (15 s) and a host
+  // discovery sharing one cold listing.
+  for (const settingsFirst of [true, false]) {
+    let calls = 0;
+    let release;
+    const listing = new Promise((resolve) => {
+      release = resolve;
+    });
+    const catalog = createMcpToolCatalog({
+      async listTools(signal) {
+        calls++;
+        assert.equal(signal, undefined, 'the listing runs on the client lifecycle');
+        return listing;
+      },
+    });
+    const settings = new AbortController();
+    const discovery = new AbortController();
+    const waits = settingsFirst
+      ? [catalog.listAll(settings.signal), catalog.listAll(discovery.signal)]
+      : [catalog.listAll(discovery.signal), catalog.listAll(settings.signal)];
+    const [settingsWait, discoveryWait] = settingsFirst ? waits : [waits[1], waits[0]];
+
+    settings.abort();
+    await assert.rejects(settingsWait, (error) => error.name === 'AbortError');
+
+    release([{ name: 'get_item', inputSchema: {} }]);
+    assert.deepEqual(
+      (await discoveryWait).map((tool) => tool.name),
+      ['get_item'],
+    );
+    assert.equal(calls, 1, 'both callers share one listing');
+  }
+});
+
+it('rejects a caller that is already aborted and keeps the listing for the next one', async () => {
+  let calls = 0;
+  let release;
+  const listing = new Promise((resolve) => {
+    release = resolve;
+  });
+  const catalog = createMcpToolCatalog({
+    async listTools() {
+      calls++;
+      return listing;
+    },
+  });
+
+  await assert.rejects(
+    catalog.listAll(AbortSignal.abort()),
+    (error) => error.name === 'AbortError',
+  );
+  release([{ name: 'get_item', inputSchema: {} }]);
+  assert.deepEqual(
+    (await catalog.listAll()).map((tool) => tool.name),
+    ['get_item'],
+  );
+  assert.equal(calls, 1);
+});
+
+it('fails every waiter when the shared listing itself fails', async () => {
+  const catalog = createMcpToolCatalog({
+    async listTools() {
+      throw new ChannelError('unavailable');
+    },
+  });
+  const first = new AbortController();
+  await assert.rejects(catalog.listAll(first.signal), { code: 'unavailable' });
+  await assert.rejects(catalog.listAll(), { code: 'unavailable' });
+});
+
+it('keeps the other waiters when an invalidated listing retries after its first caller aborted', async () => {
+  let calls = 0;
+  let invalidate;
+  const gate = new Promise((resolve) => {
+    invalidate = resolve;
+  });
+  let release;
+  const retried = new Promise((resolve) => {
+    release = resolve;
+  });
+  const catalog = createMcpToolCatalog({
+    async listTools() {
+      calls++;
+      if (calls === 1) {
+        // Let the caller publish the pending listing before invalidating it.
+        await gate;
+        catalog.invalidate();
+        return [{ name: 'stale', inputSchema: {} }];
+      }
+      return retried;
+    },
+  });
+  const first = new AbortController();
+  const other = new AbortController();
+  const firstWait = catalog.listAll(first.signal);
+  const otherWait = catalog.listAll(other.signal);
+
+  invalidate();
+  first.abort();
+  await assert.rejects(firstWait, (error) => error.name === 'AbortError');
+
+  release([{ name: 'get_item', inputSchema: {} }]);
+  assert.deepEqual(
+    (await otherWait).map((tool) => tool.name),
+    ['get_item'],
+  );
+  assert.equal(calls, 2, 'the invalidated listing retried once');
+});
+
+it('does not leave a listing nobody waits for as an unhandled rejection', async () => {
+  let fail;
+  const listing = new Promise((_resolve, reject) => {
+    fail = reject;
+  });
+  const catalog = createMcpToolCatalog({
+    async listTools() {
+      return listing;
+    },
+  });
+
+  // The only caller aborts before the listing settles, so nothing else would
+  // handle its rejection.
+  await assert.rejects(
+    catalog.listAll(AbortSignal.abort()),
+    (error) => error.name === 'AbortError',
+  );
+  fail(new ChannelError('unavailable'));
+  await new Promise((resolve) => setTimeout(resolve, 20));
+});
+
 it('reports unknown_outcome for a dispatched write that fails with HTTP 500 and never resends it', async () => {
   assert.equal(mapHttpStatusToChannelError(500, true).code, 'unknown_outcome');
   assert.equal(mapHttpStatusToChannelError(503, true).code, 'unknown_outcome');
