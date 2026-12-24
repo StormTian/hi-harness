@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { mkdtemp, rm } from 'node:fs/promises';
+import { chmod, mkdtemp, readdir, rm } from 'node:fs/promises';
 import { createServer } from 'node:http';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -361,6 +361,133 @@ describe('@hi-harness/channel-mcp', () => {
         secrets: { secretHeaders: { 'X-Token': 'token-2' } },
       });
       assert.deepEqual(moved.body.secrets.secretHeaderNames, ['X-Token']);
+    } finally {
+      await deployment.close();
+      await rm(dir, { recursive: true, force: true });
+    }
+  });
+
+  it('reconnects once and stores the saved settings after a successful save', async () => {
+    const dir = await mkdtemp(join(tmpdir(), 'hh-mcp-save-once-'));
+    const deployment = await channelPlugin.configure(undefined, {
+      baseDirectory: dir,
+      dataDirectory: dir,
+      request: context,
+    });
+    const controller = new AbortController();
+
+    try {
+      const registration = deployment.bind(context, manifest.id, 'conn-save-once');
+      const manage = (body, control) =>
+        registration.managementHttp.handle({ context, query: {}, body }, control);
+      const transport = { type: 'stdio', command: process.execPath, args: [MOCK_STDIO_SCRIPT] };
+
+      await manage({
+        action: 'save_config',
+        config: { transport, auth: { mode: 'none' }, allowWriteTools: false },
+      });
+      const adapter = await registration.plugin.create({
+        request: context,
+        signal: controller.signal,
+        config: {},
+        publish: async () => ({ eventId: 'e1', status: 'persisted' }),
+        publishBatch: async () => [],
+        loadCheckpoint: async () => null,
+        saveCheckpoint: async () => {},
+      });
+      await adapter.start({
+        connectionId: 'conn-save-once',
+        pluginId: manifest.id,
+        state: 'connecting',
+      });
+
+      // A save that updates a secret must persist once and reconnect once. The
+      // control counts the reconnect, because a second config write after the
+      // secrets would leave the connection stopped when that write fails.
+      const calls = [];
+      const control = {
+        async disconnect() {
+          calls.push('disconnect');
+        },
+        async connect() {
+          calls.push('connect');
+        },
+      };
+      const saved = await manage(
+        {
+          action: 'save_config',
+          config: { transport, auth: { mode: 'bearer' }, allowWriteTools: true },
+          secrets: { bearerToken: 'token-1' },
+        },
+        control,
+      );
+
+      assert.equal(saved.status, 200);
+      assert.deepEqual(calls, ['disconnect', 'connect']);
+      assert.equal(saved.body.connected, true);
+
+      const after = await manage({ action: 'get_config' });
+      assert.deepEqual(after.body.transport, transport);
+      assert.equal(after.body.auth.mode, 'bearer');
+      assert.equal(after.body.allowWriteTools, true);
+      assert.equal(after.body.secrets.hasBearerToken, true);
+
+      await adapter.stop('conn-save-once');
+    } finally {
+      controller.abort();
+      await deployment.close();
+      await rm(dir, { recursive: true, force: true });
+    }
+  });
+
+  it('leaves the connection stopped when the config write fails', async () => {
+    const dir = await mkdtemp(join(tmpdir(), 'hh-mcp-write-fail-'));
+    const deployment = await channelPlugin.configure(undefined, {
+      baseDirectory: dir,
+      dataDirectory: dir,
+      request: context,
+    });
+
+    try {
+      const registration = deployment.bind(context, manifest.id, 'conn-write-fail');
+      const manage = (body, control) =>
+        registration.managementHttp.handle({ context, query: {}, body }, control);
+      const transport = { type: 'stdio', command: process.execPath, args: [MOCK_STDIO_SCRIPT] };
+
+      await manage({
+        action: 'save_config',
+        config: { transport, auth: { mode: 'bearer' }, allowWriteTools: false },
+        secrets: { bearerToken: 'token-1' },
+      });
+
+      // A read-only config directory makes the config write fail while the
+      // secrets bundle stays writable.
+      const mcpRoot = join(dir, 'channels', 'mcp');
+      const [ownerDir] = (await readdir(mcpRoot, { withFileTypes: true }))
+        .filter((entry) => entry.isDirectory())
+        .map((entry) => join(mcpRoot, entry.name));
+      await chmod(ownerDir, 0o500);
+      const calls = [];
+      const control = {
+        async disconnect() {
+          calls.push('disconnect');
+        },
+        async connect() {
+          calls.push('connect');
+        },
+      };
+      await assert.rejects(() =>
+        manage(
+          {
+            action: 'save_config',
+            config: { transport, auth: { mode: 'bearer' }, allowWriteTools: true },
+            secrets: { bearerToken: 'token-2' },
+          },
+          control,
+        ),
+      );
+      assert.deepEqual(calls, ['disconnect'], 'a failed write must not reconnect');
+      await chmod(ownerDir, 0o700);
     } finally {
       await deployment.close();
       await rm(dir, { recursive: true, force: true });
