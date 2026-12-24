@@ -67,6 +67,7 @@ export * from './goal-update.js';
 export * from './cards.js';
 export * from './message-quote.js';
 export type * from './decision-settings.js';
+export { goalTitleLimit } from './goal.js';
 export * from './task.js';
 export * from './task-time.js';
 

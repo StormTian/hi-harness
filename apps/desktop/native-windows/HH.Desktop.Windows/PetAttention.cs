@@ -34,7 +34,6 @@ internal sealed class PetAttention(
     {
         if (scope.IsCancellationRequested || conversation == null || Snapshot is not { } snapshot) return false;
         return markRead(snapshot.GetProperty("items").EnumerateArray().Where(item =>
-            !item.GetProperty("requiresAction").GetBoolean() &&
             item.GetProperty("conversationId").GetString() == conversation));
     }
 

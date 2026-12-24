@@ -5,7 +5,8 @@ export {
   compileDecisionContext,
   compileMemoryDecisionContext,
 } from './decision.js';
-export { compileConversationContext, goalEventMaterial } from './conversation.js';
+export { goalEventMaterial, renderEventBatches } from './event-material.js';
+export { compileConversationContext } from './conversation.js';
 export {
   enterpriseContextFile,
   enterpriseContextMaxChars,

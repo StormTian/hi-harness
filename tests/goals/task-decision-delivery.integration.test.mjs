@@ -148,6 +148,25 @@ test('old versions, other identities, malformed feedback and agent status bypass
   );
   assert.equal((await f.conversations.snapshot(context)).turns.length, 0);
 });
+test('cancelling a goal blocks a new confirmation without changing the task or queuing delivery', async (t) => {
+  const f = await fixture(t);
+  const closed = await f.storage.goals.update(context.scope, {
+    goalId: f.goal.goalId,
+    expectedRevision: f.goal.revision,
+    patch: { state: 'cancelled' },
+  });
+  assert.equal(closed.status, 'updated');
+  const service = createTaskConfirmationService(f.storage, f.conversations);
+  await assert.rejects(service.respond(context, f.task.taskId, f.reply), { code: 'conflict' });
+  const task = await f.storage.tasks.get(context.scope, f.task.taskId);
+  assert.equal(task.state, 'awaiting_confirmation');
+  assert.equal(task.revision, f.task.revision);
+  assert.deepEqual(
+    await f.storage.tasks.pendingConfirmations(context.scope, context.principalId),
+    [],
+  );
+});
+
 test('lost delivery acknowledgement does not enqueue a second continuation after restart', async (t) => {
   const f = await fixture(t);
   const original = f.conversations;

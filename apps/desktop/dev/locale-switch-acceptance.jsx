@@ -5,6 +5,7 @@ import {
 } from './dsh-reference-acceptance.jsx';
 import { configureAntigravity, verifyAntigravity } from './antigravity-acceptance.js';
 import { configureOpenCodeChat, verifyOpenCodeModelPicker } from './opencode-model-acceptance.js';
+import { ScheduleRuns } from '../src/renderer/pages/schedules/schedule-runs.js';
 import { useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { client, runtimeConnection } from '../src/renderer/host/chat-client.js';
@@ -49,12 +50,22 @@ tasks[2].confirmation = {
   nextAction: '交给原任务继续处理。',
 };
 const mode = new URLSearchParams(location.search).get('case');
+if (mode === 'edit') {
+  Object.assign(tasks[0], {
+    goalId: 'goal',
+    description: '**Notes**',
+    dependsOn: ['missing-internal-id'],
+    doneWhen: ['Check', 'Record'],
+  });
+  client.goal = async () => ({ title: 'Goal', state: 'active' });
+  client.tasks = async () => ({ items: [tasks[0]] });
+}
 const taskRows = mode === 'empty' ? [] : tasks;
 const taskGroups = {
-  needs_me: { open: [2, 0, 1] },
-  human: { open: [0, 1], done: [4] },
-  agent: { open: [2, 3], closed: [5] },
-  all: { open: [0, 1, 2, 3], done: [4], closed: [5] },
+  needs_me: { awaiting_confirmation: [2], open: [0], in_progress: [1] },
+  human: { open: [0], in_progress: [1], done: [4] },
+  agent: { awaiting_confirmation: [2], open: [3], closed: [5] },
+  all: { awaiting_confirmation: [2], open: [0, 3], in_progress: [1], done: [4], closed: [5] },
 };
 const taskRequests = [];
 const confirmationRequests = [];
@@ -111,14 +122,14 @@ Object.assign(client, {
       { name: 'imported-skill', source: 'workspace', description: '第三方技能说明', enabled: true },
     ],
   }),
-  allTasks: async (cursor, limit, filter, group) => {
-    taskRequests.push([cursor, limit, filter, group]);
-    if (cursor !== undefined || limit !== 20 || !Object.hasOwn(taskGroups, filter))
+  allTasks: async (cursor, limit, filter, { state }) => {
+    taskRequests.push([cursor, limit, filter, state]);
+    if (cursor !== undefined || limit !== 20 || !Object.hasOwn(taskGroups[filter], state))
       throw Error('Unexpected Tasks request');
-    return {
-      items: mode === 'empty' ? [] : (taskGroups[filter][group] ?? []).map((id) => tasks[id]),
-    };
+    return { items: mode === 'empty' ? [] : taskGroups[filter][state].map((id) => tasks[id]) };
   },
+  task: async (id) => taskRows.find((task) => task.taskId === id),
+  taskProgress: async () => ({ items: [] }),
   setTaskState: async () => {
     failedOperations += 1;
     throw Error('fixture');
@@ -288,12 +299,48 @@ if (screen === 'onboarding') {
 const referenceChat =
   mode === 'antigravity'
     ? configureAntigravity(screen)
-    : screen === 'references'
+    : screen === 'references' || screen === 'preview'
       ? configureDshReferenceChat(mode)
       : screen === 'opencode-chat'
         ? configureOpenCodeChat()
         : null;
+if (screen === 'preview') {
+  referenceChat.messages.push({
+    role: 'assistant',
+    id: 'report',
+    text: '[Report](report.md)',
+    createdAt: '2026-11-01T00:00:00Z',
+  });
+  client.previewMessageFile = async () => ({ kind: 'text', content: 'Report contents' });
+}
+const lastFiredAt = '2026-04-02T12:00:00Z';
+let complete = false;
+const recordedInput = `计划触发时刻：${lastFiredAt}\n\n【Goal 每日复盘】\n<default-scheduler-task>Review the week</default-scheduler-task>`;
+const requestedRuns = [];
+client.goalScheduleRuns = async (_id, cursor) => {
+  requestedRuns.push(cursor);
+  if (cursor)
+    return {
+      items: [
+        { plannedAt: '2026-04-01T12:00:00Z', state: 'failed', failureReason: 'runtime_timeout' },
+      ],
+    };
+  return {
+    items: [
+      {
+        plannedAt: lastFiredAt,
+        startedAt: lastFiredAt,
+        input: recordedInput,
+        state: complete ? 'succeeded' : 'running',
+        ...(complete && { endedAt: '2026-04-02T14:05:57Z' }),
+      },
+    ],
+    nextCursor: 'older',
+  };
+};
+
 function App() {
+  const [hidden, setHidden] = useState(false);
   const language = useDesktopLanguage();
   const [countSlot, setCountSlot] = useState(null);
   const [currentProfileId, setCurrentProfileId] = useState('pi');
@@ -309,16 +356,26 @@ function App() {
       >
         {language === 'en' ? '简体中文' : 'English'}
       </button>
-      {referenceChat ? (
-        <DshReferenceChat chat={referenceChat} />
+      {screen === 'runs' ? (
+        <ScheduleRuns
+          schedule={{ scheduleId: 'job', timezone: 'UTC', lastFiredAt }}
+          formatTime={(time) => time}
+        />
+      ) : referenceChat ? (
+        <>
+          {screen === 'preview' && (
+            <button data-toggle-chat aria-pressed={hidden} onClick={() => setHidden(!hidden)}>
+              Toggle chat
+            </button>
+          )}
+          <DshReferenceChat chat={referenceChat} hidden={hidden} />
+        </>
       ) : screen === 'tasks' ? (
         <ItemsPage
           agentName="Nova"
           goals={[]}
           scopeKey="fixture"
           onOpenGoal={() => {}}
-          goalDetailOpen={false}
-          goalDetailError=""
           onCompose={() => {}}
           active
         />
@@ -382,13 +439,13 @@ async function changeLanguage(language) {
 }
 
 const taskTitles = () =>
-  [...root.querySelectorAll('.task-state-open .item-title')].map((title) => title.textContent);
+  [...root.querySelectorAll('.items-results .item-title')].map((title) => title.textContent);
 
 async function checkTaskFilter(label, id, titles) {
   const before = taskRequests.length;
   item('.items-switch button', label).click();
-  await waitFor(
-    () => taskRequests.length > before && taskRequests.at(-1).slice(2).join(':') === id + ':open',
+  await waitFor(() =>
+    taskRequests.slice(before).some(([, , filter, state]) => filter === id && state === 'open'),
   );
   await waitFor(() => taskTitles().join('|') === titles.join('|'));
 }
@@ -404,19 +461,40 @@ const closeToast = () =>
     'button[data-slot="toast-close-button"], button[data-slot="toast-close"], button[aria-label="Close toast"]',
   );
 
-async function failTask() {
-  if (!root.querySelector('dialog[open]'))
-    root.querySelector('[aria-label="用户写的任务"]').click();
-  const button = await waitFor(() =>
-    root.querySelector('dialog[open] .item-actions .primary:not([disabled])'),
+async function openItem(title) {
+  const button = item('.item-open', title);
+  if (button.getAttribute('aria-expanded') !== 'true') button.click();
+  return waitFor(
+    () =>
+      button.getAttribute('aria-expanded') === 'true' &&
+      root.querySelector('.item-detail-pane[aria-hidden="false"], dialog.item-dialog[open]'),
   );
+}
+
+async function closeItem() {
+  const dialog = root.querySelector('dialog.item-dialog[open]');
+  if (dialog) dialog.dispatchEvent(new Event('cancel', { cancelable: true }));
+  else window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
+  await waitFor(
+    () => !root.querySelector('.item-open[aria-expanded="true"], dialog.item-dialog[open]'),
+  );
+}
+
+async function failTask() {
+  const pane = await openItem('用户写的任务');
+  const button = await waitFor(() => pane.querySelector('.item-footer .primary:not([disabled])'));
   button.click();
+  const confirm = await waitFor(() =>
+    root.querySelector('dialog[open] .completion-actions button:last-child'),
+  );
+  assert(/Confirm completion|确认完成/.test(confirm.textContent), 'Missing completion prompt');
+  confirm.click();
 }
 
 async function failConfirmation() {
-  if (!root.querySelector('dialog[open]')) item('button', 'Approval task').click();
+  const pane = await openItem('批准发布说明？');
   const button = await waitFor(() =>
-    root.querySelector('dialog[open] .task-confirmation .item-actions button:not([disabled])'),
+    pane.querySelector('.item-footer .item-actions button:last-child:not([disabled])'),
   );
   button.click();
 }
@@ -784,6 +862,59 @@ async function verifyInstallRetry() {
 }
 
 async function verify() {
+  if (screen === 'runs') {
+    await waitFor(() => root.querySelector('[data-state="running"]'));
+    const first = root.querySelector('details');
+    first.querySelector('summary').click();
+    await waitFor(() => text().includes('复盘今天的进展'));
+    assert(
+      !text().includes('default-scheduler-task'),
+      'Raw scheduling metadata is open by default',
+    );
+    const input = first.querySelector('details');
+    input.querySelector('summary').click();
+    assert(input.querySelector('pre').textContent === recordedInput, 'Recorded input changed');
+    await waitFor(() => root.querySelector('[data-state="failed"]'));
+    assert(requestedRuns.length === 2 && requestedRuns[1] === 'older', 'Unexpected page requests');
+    complete = true;
+    await new Promise((resolve) => setTimeout(resolve, 5100));
+    await waitFor(() => root.querySelector('[data-state="succeeded"]'));
+    assert(
+      first.open &&
+        input.open &&
+        root.querySelectorAll('.schedule-runs > details').length === 2 &&
+        root.querySelector('[data-state="failed"]') &&
+        text().includes('2小时 5分钟 57秒'),
+      'Older or expanded run lost',
+    );
+    root.querySelector('[data-state="failed"]').closest('summary').click();
+    await waitFor(() => text().includes('等待执行器响应超时'));
+    await changeLanguage('en');
+    assert(
+      text().includes('Timed out waiting for the runtime'),
+      'Run failure did not follow the language change',
+    );
+    assert(
+      input.open && text().includes('2h 5m 57s') && text().includes('Original instructions'),
+      'Run did not follow the language change',
+    );
+    return;
+  }
+  if (screen === 'preview') {
+    const panel = () => root.querySelector('.artifact-preview');
+    const toggle = await waitFor(() => root.querySelector('[data-toggle-chat]'));
+    (await waitFor(() => item('button.markdown-file-link', 'Report'))).click();
+    await waitFor(() => panel()?.textContent.includes('Report contents'));
+    assert(panel().getAttribute('aria-label') === '内容预览', 'Missing Chinese preview label');
+    await changeLanguage('en');
+    await waitFor(() => panel()?.getAttribute('aria-label') === 'Content preview');
+    toggle.click();
+    await waitFor(() => toggle.getAttribute('aria-pressed') === 'true' && !panel());
+    toggle.click();
+    await waitFor(() => toggle.getAttribute('aria-pressed') === 'false');
+    assert(!panel(), 'The previous preview reopened when Main became visible');
+    return;
+  }
   if (screen === 'onboarding') {
     (await waitFor(() => root.querySelector('button.gd-more'))).click();
     const row = () => root.querySelector('.gd-item[data-id="claude-code"]');
@@ -856,18 +987,57 @@ async function verify() {
       text(),
       /Needs my attention[\s\S]*Assigned to me[\s\S]*Assigned to Nova[\s\S]*All[\s\S]*To do/,
     );
+    if (mode === 'edit') {
+      const edits = [];
+      client.updateTask = async (goalId, id, patch, revision) => {
+        edits.push({ goalId, id, patch, revision });
+        return { ...tasks[0], ...patch, doneWhen: patch.doneWhen.set, revision: revision + 1 };
+      };
+      const pane = await openItem('用户写的任务');
+      await waitFor(() => pane.querySelector('.item-description strong'));
+      assert(!pane.innerText.includes('missing-internal-id'), 'Unknown prerequisite leaked an ID');
+      pane.querySelector('.sheet-actions button').click();
+      await waitFor(() => pane.querySelector('.sheet-delete'));
+      const date = pane.querySelector('.sheet-date');
+      date.click();
+      const find = (selector) => document.querySelector('.sheet-time-picker ' + selector);
+      (await waitFor(() => find('.hh-date-input-trigger'))).click();
+      const day = await waitFor(() =>
+        find('.flatpickr-day:not(.flatpickr-disabled):not(.prevMonthDay)'),
+      );
+      day.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }));
+      day.click();
+      (await waitFor(() => find('.sheet-save:enabled'))).click();
+      await waitFor(
+        () => !find('.sheet-save') && pane.querySelector('.sheet-actions .sheet-save:enabled'),
+      );
+      pane.querySelector('.task-criteria-line button').click();
+      await waitFor(() => pane.querySelectorAll('.task-criteria-line').length === 1);
+      await changeLanguage('zh-CN');
+      assert(pane.querySelectorAll('.task-criteria-line').length === 1, 'Lost the criteria draft');
+      pane.querySelector('.sheet-actions .sheet-save').click();
+      await waitFor(() => edits.length);
+      assert(
+        edits.length === 1 &&
+          edits[0].revision === 1 &&
+          edits[0].patch.dueAt &&
+          edits[0].patch.doneWhen.set.join() === 'Record',
+        'Expected one revision for time and criteria',
+      );
+      return;
+    }
     if (mode === 'toast') {
       await verifyToast(
         failTask,
         /Couldn’t confirm task updates \(1\)/,
-        /有 1 项任务未确认更新结果/,
+        /有 1 个事项的更新结果尚未确认/,
       );
       return;
     }
     if (mode === 'confirmation') {
       await verifyToast(failConfirmation, /Your reply is still here/, /答复已保留/);
       assert(
-        item('dialog[open] button', '重试同一答复'),
+        item('.item-footer button', '重试同一答复'),
         'Dismissing a toast changed the retry action',
       );
       assert(
@@ -887,46 +1057,59 @@ async function verify() {
     if (mode === 'empty') match(text(), /No tasks yet/);
     else {
       match(text(), /In progress/);
-      match(text(), /Awaiting confirmation/);
+      match(text(), /Needs approval/);
+      match(root.querySelector('#item-status-2').textContent, /Awaiting confirmation/);
       assert(
-        taskTitles().join('|') === 'Approval task|用户写的任务|In-flight task',
+        taskTitles().join('|') === '批准发布说明？|用户写的任务|In-flight task',
         'Unexpected default task order',
       );
       assert(
         taskRequests.some((request) => request.slice(2).join(':') === 'needs_me:open'),
         'Missing needs_me request',
       );
-      root.querySelector('[aria-label="用户写的任务"]').click();
-      const details = await waitFor(() => root.querySelector('dialog'));
-      match(details.innerText, /Status[\s\S]*To do[\s\S]*Assigned to me[\s\S]*用户写的描述/);
-      details.dispatchEvent(new Event('cancel', { cancelable: true }));
-      await checkTaskFilter('Assigned to me', 'human', ['用户写的任务', 'In-flight task']);
-      await checkTaskFilter('Assigned to Nova', 'agent', ['Approval task', 'Agent task']);
-      assert(
-        [...root.querySelectorAll('.task-state-open .item-assignee')].every(
-          (row) => row.textContent.trim() === 'Assigned to Nova',
-        ),
-        'Task rows must show the current agent name',
-      );
-      item('button', 'Agent task').click();
-      const agentDetail = await waitFor(() => root.querySelector('dialog[open]'));
-      match(agentDetail.innerText, /Assigned to Nova/);
-      agentDetail.dispatchEvent(new Event('cancel', { cancelable: true }));
-      await checkTaskFilter('All', 'all', [
-        'Approval task',
+      const details = await openItem('用户写的任务');
+      match(details.querySelector('.item-task-meta').textContent, /To doMe/);
+      match(details.innerText, /用户写的任务[\s\S]*用户写的描述/);
+      await closeItem();
+      await checkTaskFilter('Assigned to me', 'human', [
         '用户写的任务',
         'In-flight task',
+        'Completed task',
+      ]);
+      await checkTaskFilter('Assigned to Nova', 'agent', [
+        '批准发布说明？',
         'Agent task',
+        'Closed task',
+      ]);
+      const labels = root.querySelectorAll('.items-results .item-assignee-label');
+      assert(
+        labels.length === 3 &&
+          [...labels].every((row) => row.textContent.trim() === 'Assigned to Nova'),
+        'Task rows must show the current agent name',
+      );
+      const agentDetail = await openItem('Agent task');
+      match(agentDetail.querySelector('.item-task-meta').textContent, /To doNova/);
+      match(agentDetail.innerText, /Agent task/);
+      await closeItem();
+      await checkTaskFilter('All', 'all', [
+        '批准发布说明？',
+        '用户写的任务',
+        'Agent task',
+        'In-flight task',
+        'Completed task',
+        'Closed task',
       ]);
       for (const [group, label] of [
         ['done', 'Completed'],
         ['closed', 'Closed'],
       ]) {
-        const summary = root.querySelector(`.task-state-${group} summary`);
-        assert(summary.textContent.trim().startsWith(label), 'Unexpected task group label');
-        summary.click();
-        await waitFor(() =>
+        const heading = root.querySelector('#items-heading-' + group);
+        assert(heading.textContent.trim().startsWith(label), 'Unexpected task group label');
+        item('.items-states button', label).click();
+        assert(document.activeElement === heading.closest('section'), 'Task navigation lost focus');
+        assert(
           taskRequests.some((request) => request.slice(2).join(':') === 'all:' + group),
+          'Missing task group request',
         );
       }
       await waitFor(() => text().includes('Completed task') && text().includes('Closed task'));

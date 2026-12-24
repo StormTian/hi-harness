@@ -1237,6 +1237,18 @@ dialog.run-modal:not([open]) {
   border-radius: 8px;
   font-size: 12px;
 }
+.scroll-loader[data-continuous]:focus-visible::before {
+  content: attr(aria-label);
+}
+.scroll-loader[data-continuous]:not(:focus-visible) {
+  height: 1px;
+  min-height: 0;
+  margin: 0;
+  padding: 0;
+  overflow: hidden;
+  opacity: 0;
+  pointer-events: none;
+}
 @keyframes disclosure-enter {
   from {
     opacity: 0;

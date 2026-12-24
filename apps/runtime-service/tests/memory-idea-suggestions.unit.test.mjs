@@ -158,6 +158,12 @@ test('starting a suggestion returns its draft once and hides it afterwards', asy
     (item) => item.group === 'suggested',
   );
   const body = { requestId: 'q', activationId: idea.activationId, selection: {} };
+  const preview = { ...body, previewOnly: true };
+  assert.deepEqual(await f.suggestions.startIdea(context, 'hh-ideas', idea.id, preview), {
+    draft: '帮我跟进 A。',
+  });
+  const reopened = await f.suggestions.ui(context, 'desktop');
+  assert.ok(reopened.ideas.some((item) => item.id === idea.id));
   assert.deepEqual(await f.suggestions.startIdea(context, 'hh-ideas', idea.id, body), {
     draft: '帮我跟进 A。',
   });

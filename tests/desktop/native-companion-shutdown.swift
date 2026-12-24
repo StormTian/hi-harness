@@ -16,7 +16,25 @@ enum CollectorApp {
 }
 
 @main struct CompanionShutdownTest {
+    private static func checkReplyLinks() {
+        var reply = CompanionItem(key: "output:a", kind: "result", conversationId: "chat",
+            goalId: nil, runId: nil, approvalId: nil, title: "Reply", summary: "",
+            createdAt: "", requiresAction: false, systemNotification: false)
+        for (text, expected) in [
+            ("[PR #527](https://example.com/pull/527) 还有两项", "PR #527 还有两项"),
+            ("看[文档](https://e.io/a(b(c)))，见[另一个](http://e.io/ok)！", "看文档，见另一个！"),
+            ("[项目](https://e.io/a\\)b) suffix", "项目 suffix"),
+            ("[主页](https://e.io/path(truncated…", "主页"),
+            ("[帮助](https://e.io/partial 后文", "帮助 后文"),
+            ("[注](relative) https://e.io/a(b)", "[注](relative) https://e.io/a(b)"),
+        ] {
+            reply.summary = text
+            precondition(reply.replyExcerpt == expected)
+        }
+    }
+
     private static func checkDeferredUnread() {
+        checkReplyLinks()
         var main = CompanionItem(key: "output:m", kind: "result", conversationId: "m",
             goalId: nil, runId: "r", approvalId: nil, title: "Reply", summary: "Main",
             createdAt: "2026-12-21T10:00:00Z", requiresAction: false, systemNotification: false,
@@ -99,6 +117,43 @@ enum CollectorApp {
         let corner = CompanionSpeechView.frame(near: centered, in: compact)
         precondition(compact.contains(corner) && corner.intersection(centered).size == NSSize(width: 156, height: 40))
 
+        // An incoming reminder must leave the full stack and its close button
+        // accessible even when only a diagonal placement fits the work area.
+        for origin in [NSPoint.zero, NSPoint(x: -900, y: -80)] {
+            let work = NSRect(origin: origin, size: NSSize(width: 900, height: 600))
+            for left in [384, 388] {
+                let pet = NSRect(x: work.minX + CGFloat(left), y: work.minY + 180, width: 128, height: 140)
+                let bubble = CompanionSpeechView.frame(near: pet, in: work)
+                let size = NSSize(width: 330, height: 272)
+                let stack = CompanionPanelView.frame(near: pet, size: size, in: work, above: true, avoiding: bubble)
+                precondition(work.contains(stack) && stack.size == size)
+                precondition(!stack.intersects(bubble) && !stack.intersects(pet))
+            }
+        }
+
+        let narrow = NSRect(x: -800, y: -520, width: 800, height: 520)
+        let anchor = NSRect(x: -531, y: -406, width: 128, height: 140)
+        let incoming = CompanionSpeechView.frame(near: anchor, in: narrow)
+        let cap = CompanionPanelView.listHeightLimit(near: anchor, in: narrow, avoiding: incoming)
+        precondition(cap >= 44 && cap < 272)
+        let list = CompanionPanelView.frame(near: anchor, size: NSSize(width: 330, height: cap),
+            in: narrow, above: true, avoiding: incoming)
+        precondition(narrow.contains(list) && !list.intersects(incoming))
+        precondition(CompanionPanelView.listHeightLimit(near: anchor, in: narrow, avoiding: nil) == 272)
+
+        // The same scroll viewport is used for long message groups and usage.
+        for pet in [NSRect(x: -528, y: -490, width: 256, height: 280),
+                    NSRect(x: -464, y: -406, width: 128, height: 140)] {
+            let alert = CompanionSpeechView.frame(near: pet, in: narrow)
+            let limit = CompanionPanelView.listHeightLimit(near: pet, in: narrow, avoiding: alert)
+            precondition(limit >= 116 && limit < 272)
+            for height in [44, limit, 272, 288] {
+                let panel = CompanionPanelView.frame(near: pet, size: NSSize(width: 330, height: min(height, limit)),
+                    in: narrow, above: true, avoiding: alert)
+                precondition(narrow.contains(panel) && !panel.intersects(alert) && !panel.intersects(pet))
+            }
+        }
+
         // The second display can be on either side and have a different Dock inset.
         for screen in [NSRect(x: -1440, y: 25, width: 1440, height: 800),
                        NSRect(x: 0, y: -90, width: 1280, height: 720)] {
@@ -110,6 +165,14 @@ enum CollectorApp {
                 let bubble = CompanionSpeechView.frame(near: pet, in: screen)
                 precondition(bubble.size == CompanionSpeechView.size && safe.contains(bubble))
                 precondition(!bubble.intersects(pet))
+                let editor = CompanionPanelView.frame(near: pet, size: CompanionPanelView.composerSize,
+                    in: screen, avoiding: bubble)
+                precondition(screen.contains(editor) && !editor.intersects(pet) && !editor.intersects(bubble))
+                for height in [40, 90, 320] {
+                    let size = NSSize(width: 330, height: height)
+                    let frame = CompanionPanelView.frame(near: pet, size: size, in: screen)
+                    precondition(frame.size == size && screen.contains(frame) && !frame.intersects(pet))
+                }
             }
             precondition(CompanionSpeechView.frame(near: lower, in: screen).minY > lower.maxY)
             precondition(CompanionSpeechView.frame(near: upper, in: screen).maxY < upper.minY)
@@ -240,15 +303,14 @@ enum CollectorApp {
                 model.resetIdentity()
                 try await until { model.items.count == 1 }
                 let usage = model.usage
-                precondition(usage.mode == .closed && usage.profiles == nil)
-                usage.hover(true)
+                precondition(usage.profiles == nil)
+                usage.load()
                 try await until { usage.updatedAt != nil }
-                precondition(usage.mode == .preview && usage.profiles?.first?.limits.first?.remainingPercent == 0)
-                usage.hover(false)
-                try await until { usage.mode == .closed }
-                usage.toggle()
+                precondition(usage.profiles?.first?.limits.first?.remainingPercent == 0)
+                usage.dismiss()
+                precondition(usage.profiles == nil && usage.updatedAt == nil)
+                usage.load()
                 try await until { usage.updatedAt != nil }
-                precondition(usage.mode == .pinned)
                 _ = try await accounts.request("/test/invalidate", post: true)
                 for _ in 0..<100 {
                     let status = try await accounts.request("/test/status") as! [String: Any]
@@ -258,7 +320,7 @@ enum CollectorApp {
                 let status = try await accounts.request("/test/status") as! [String: Any]
                 guard status["waiting"] as? Bool == true else { throw NSError(domain: "shutdown-request-not-started", code: 1) }
                 model.close()
-                precondition(usage.mode == .closed && usage.profiles == nil && usage.updatedAt == nil)
+                precondition(usage.profiles == nil && usage.updatedAt == nil)
                 guard model.items.isEmpty && model.activeWork.isEmpty && model.speech == nil else { throw NSError(domain: "shutdown-left-visible-state", code: 2) }
                 guard model.unreadCount == 0 && model.runningCount == 0 && model.queuedCount == 0 else { throw NSError(domain: "shutdown-left-work-state", code: 3) }
                 _ = try await accounts.request("/test/release", post: true)

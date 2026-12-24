@@ -18,7 +18,7 @@ import { UiSelect } from '../../ui/ui-select.js';
 import { UiSearchField } from '../../ui/ui-search-field.js';
 import { UiEmptyState } from '../../ui/ui-empty-state.js';
 import { sidechatEmptyCopy } from './sidechat-empty-copy.js';
-import { sidechatDisplayTitle } from './chat-timeline.js';
+import { sidechatDisplayTitle, unreadQuestion, type SeenMessage } from './chat-timeline.js';
 import { SidechatCreateMenu } from './sidechat-create-menu.js';
 import {
   ProjectSwitcherPopover,
@@ -129,6 +129,7 @@ export function Sidechats({
   onQueryChange,
   onOpenSearch,
   selectedId,
+  seenMessages,
   onOpen,
   onNewSidechat,
   onArchived,
@@ -137,13 +138,14 @@ export function Sidechats({
 }: {
   client: Client;
   scopeKey?: string;
-  navigationGuard?: NavigationIntentGuard;
+  navigationGuard: NavigationIntentGuard;
   visible: boolean;
   query: string;
   onQueryChange(value: string): void;
   onOpenSearch?(): void;
   selectedId?: string | undefined;
-  onOpen(chat: ChatSnapshot): void;
+  seenMessages: ReadonlyMap<string, SeenMessage>;
+  onOpen(chat: ChatSnapshot, unreadId?: string): void;
   onNewSidechat?(draft: {
     projectId: string | null;
     projectName?: string | undefined;
@@ -364,17 +366,17 @@ export function Sidechats({
     };
   }, [visible, client]);
 
-  async function open(id: string) {
+  async function open(id: string, unread = false) {
     const seq = ++openVersion.current;
     setError(undefined);
     const cached = snapshotCache.current.get(id);
     const entry = inbox.get(id);
     const hasUnseen = Boolean(entry && !entry.seen);
-    if (cached && !hasUnseen) {
+    if (cached && !hasUnseen && !unread) {
       // T3-style instant switch for already-read chats: show cached snapshot
       // immediately (0ms), then silently sync in background if messages changed.
       onOpen(cached);
-      const refreshIntent = navigationGuard?.advance();
+      const refreshIntent = navigationGuard.capture();
       void client
         .get(id)
         .then((fresh) => {
@@ -387,7 +389,7 @@ export function Sidechats({
             changed &&
             mounted.current &&
             seq === openVersion.current &&
-            (refreshIntent === undefined || navigationGuard?.isCurrent(refreshIntent)) &&
+            navigationGuard.isCurrent(refreshIntent) &&
             selected.current === id
           ) {
             onOpen(fresh);
@@ -396,17 +398,48 @@ export function Sidechats({
         .catch(() => {});
       return;
     }
-    const intent = navigationGuard?.advance();
+    const intent = navigationGuard.beginLookup();
     const current = () =>
-      mounted.current &&
-      seq === openVersion.current &&
-      (intent === undefined || navigationGuard?.isCurrent(intent));
+      mounted.current && seq === openVersion.current && navigationGuard.isCurrent(intent);
     setOpening(true);
     try {
-      const chat = await client.get(id);
+      const chat = unread ? await client.get(id, 200, { paged: true }) : await client.get(id);
+      if (!current()) return;
       snapshotCache.current.set(id, chat);
+      const lastSeen = unread ? seenMessages.get(id) : undefined;
+      let anchor = unread ? unreadQuestion(chat, lastSeen) : undefined;
+      let view = chat;
+      if (anchor === null) {
+        // Bound automatic backfill to one adjacent page, even for a stale read marker.
+        const nativeCursor = chat.nativeWindow?.next;
+        const beforeSeq = chat.messageWindow?.firstSeq;
+        const beforeMessageId = chat.messages[0]?.id;
+        const cursor = nativeCursor
+          ? { nativeCursor }
+          : beforeSeq
+            ? { beforeSeq }
+            : beforeMessageId
+              ? { beforeMessageId }
+              : undefined;
+        if (cursor) {
+          try {
+            const older = await client.get(id, 200, { paged: true, ...cursor });
+            if (!current()) return;
+            const combined = {
+              ...chat,
+              messages: [...older.messages, ...chat.messages],
+              runs: [...(older.runs ?? []), ...(chat.runs ?? [])],
+              hasEarlier: !!older.hasEarlier,
+            };
+            anchor = unreadQuestion(combined, lastSeen);
+            if (anchor) view = combined;
+          } catch {
+            // An expired history cursor must not prevent opening the newest page.
+          }
+        }
+      }
       if (current()) {
-        onOpen(chat);
+        onOpen(view, anchor ?? undefined);
         markSeen(id);
       }
     } catch {
@@ -414,11 +447,12 @@ export function Sidechats({
         setError({ kind: 'open', message: t('desktop.sidechats.openFailed') });
       }
     } finally {
+      navigationGuard.endLookup(intent);
       if (mounted.current && seq === openVersion.current) setOpening(false);
     }
   }
 
-  function created(chat: ChatSnapshot) {
+  function created(chat: ChatSnapshot, intent: number) {
     if (!mounted.current) return;
     snapshotCache.current.set(chat.conversationId, chat);
     const assignedProjectId =
@@ -449,6 +483,7 @@ export function Sidechats({
         folderId: assignedProjectId,
       }).catch(() => {});
     }
+    if (!navigationGuard.isCurrent(intent)) return;
     onQueryChange('');
     setShowArchived(false);
     onOpen(chat);
@@ -456,6 +491,7 @@ export function Sidechats({
 
   async function createChat(anchor: HTMLButtonElement, id?: string) {
     if (creatingRef.current) return;
+    const intent = navigationGuard.advance();
     const request = ++createVersion.current;
     const currentRequest = () => mounted.current && request === createVersion.current;
     creatingRef.current = request;
@@ -520,7 +556,7 @@ export function Sidechats({
           pendingDraft.current = undefined;
           if (currentRequest()) {
             setEdit(undefined);
-            created(chat);
+            created(chat, intent);
           } else if (mounted.current) {
             void refresh(true);
           }
@@ -579,6 +615,7 @@ export function Sidechats({
   }
 
   async function manage(command: SidechatCommand) {
+    const selection = navigationGuard.capture();
     await client.manageSidechats(command);
     if (!mounted.current) return;
     // The confirmed write wins over a list request that started before it.
@@ -632,10 +669,28 @@ export function Sidechats({
         }),
       };
     });
-    if (command.action === 'folder-create') onQueryChange('');
-    if (command.action === 'rename' && selectedId === command.conversationId)
-      await open(command.conversationId);
-    if (command.action === 'archive' && command.archived) onArchived(command.conversationId);
+    // Renaming updates data only. Reopening the row would start another
+    // selection and could acknowledge a reminder that is still loading.
+    if (command.action === 'rename') {
+      const cached = snapshotCache.current.get(command.conversationId);
+      if (cached)
+        snapshotCache.current.set(command.conversationId, { ...cached, title: command.name });
+      return;
+    }
+    if (command.action === 'folder-create' && navigationGuard.isCurrent(selection))
+      onQueryChange('');
+    if (command.action === 'archive' && command.conversationId === selectedId) {
+      // Restoring the same chat also withdraws a deferred return to Main Chat.
+      navigationGuard.redirectWhenIdle(
+        selection,
+        command.archived
+          ? () => {
+              if (mounted.current && selected.current === command.conversationId)
+                onArchived(command.conversationId);
+            }
+          : undefined,
+      );
+    }
   }
 
   const needle = query.trim().toLocaleLowerCase();
@@ -928,7 +983,7 @@ export function Sidechats({
               const rect = anchor.getBoundingClientRect();
               setMenu({ session, anchor, point: new DOMRect(rect.left, rect.bottom) });
             }}
-            onClick={() => void open(session.conversationId)}
+            onClick={() => void open(session.conversationId, statusKind === 'review')}
           >
             {hasCodeMeta ? (
               <span className="sidechat-row-body">
@@ -1012,9 +1067,7 @@ export function Sidechats({
                   type="button"
                   className="icon-button sidechat-row-settle"
                   aria-label={t(settled ? 'desktop.sidechats.undo' : 'desktop.sidechats.settle')}
-                  data-ui-tooltip={t(
-                    settled ? 'desktop.sidechats.undo' : 'desktop.sidechats.settle',
-                  )}
+                  data-ui-tooltip={settled ? t('desktop.sidechats.undo') : undefined}
                   onClick={() =>
                     saveSettledOverrides({
                       ...settledOverrides,
@@ -1330,13 +1383,15 @@ export function Sidechats({
             closeEditor();
             onConfigureRuntime();
           }}
-          client={client}
           manage={manage}
           onClose={() => {
             closeEditor();
             void refresh();
           }}
-          onCreated={created}
+          onCreate={async (profileId, id) => {
+            const intent = navigationGuard.advance();
+            created(await createSidechatDraft(client, profileId, id), intent);
+          }}
         />
       )}
     </>
@@ -1427,20 +1482,18 @@ function SidechatEditor({
   runtimeStatus,
   onRetry,
   onConfigureRuntime,
-  client,
   manage,
   onClose,
-  onCreated,
+  onCreate,
 }: {
   edit: Edit;
   workspace: SidechatWorkspace | undefined;
   runtimeStatus: RuntimeStatus;
   onRetry(): void;
   onConfigureRuntime(): void;
-  client: Client;
   manage(command: SidechatCommand): Promise<void>;
   onClose(): void;
-  onCreated(chat: ChatSnapshot): void;
+  onCreate(profileId: string, id: string): Promise<void>;
 }) {
   const [name, setName] = useState(
     edit.kind === 'folder' ? edit.folder.name : edit.kind === 'session' ? edit.session.title : '',
@@ -1530,7 +1583,7 @@ function SidechatEditor({
     if (pending || saveError || (edit.kind === 'create' && !canCreateChat)) return;
     return run(async () => {
       if (edit.kind === 'create') {
-        onCreated(await createSidechatDraft(client, profileId, edit.id));
+        await onCreate(profileId, edit.id);
       } else if (edit.kind === 'folder-create') {
         await manage({
           action: 'folder-create',

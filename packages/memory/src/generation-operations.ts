@@ -312,7 +312,8 @@ export function parseOperations(output: unknown, request: MemoryRequest) {
     };
     return [candidate];
   });
-  return { memories, byKey, docs, suggested };
+  const visibleIds = suggested.size ? new Set(eligible.map((m) => m.memoryId)) : undefined;
+  return { memories, byKey, docs, suggested, visibleIds };
 }
 
 export function planOperation(

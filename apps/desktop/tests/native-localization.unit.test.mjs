@@ -33,11 +33,13 @@ test('the pet status menu and accessible button use the same named action', () =
   const menu = readFileSync(resolve(native, 'DesktopCompanion.swift'), 'utf8');
   const view = readFileSync(resolve(native, 'CompanionView.swift'), 'utf8');
   assert.match(language, /openPetMessages.*"打开伙伴消息面板", "Open pet messages"/);
+  assert.match(language, /openMainChat.*"打开主会话", "Open Main Chat"/);
+  assert.match(menu, /withTitle: bellActionTitle, action: #selector\(togglePanel\)/);
   assert.match(
     menu,
-    /withTitle: DesktopLanguage\.openPetMessages, action: #selector\(togglePanel\)/,
+    /bellOpensMainChat \? DesktopLanguage\.openMainChat : DesktopLanguage\.openPetMessages/,
   );
-  assert.match(view, /accessibilityLabel\(DesktopLanguage\.openPetMessages\)/);
+  assert.match(view, /accessibilityLabel\(model\.bellActionTitle\)/);
   assert.doesNotMatch(menu, /companion panel/i);
 });
 

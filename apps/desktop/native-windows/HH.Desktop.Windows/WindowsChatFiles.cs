@@ -36,8 +36,15 @@ internal static class WindowsChatFiles
             ("openLocalFile" or "revealLocalFile"))
             throw new InvalidDataException();
         var query = "?path=" + Uri.EscapeDataString(path);
-        if (args.TryGetProperty("conversationId", out var conv))
+        if (args.TryGetProperty("attachmentId", out var attachment)) {
+            if (args.TryGetProperty("conversationId", out _)) throw new InvalidDataException();
+            query += "&attachmentId=" + Uri.EscapeDataString(attachment.GetString()!);
+        } else if (args.TryGetProperty("conversationId", out var conv)) {
             query += "&conversationId=" + Uri.EscapeDataString(conv.GetString()!);
+            var key = args.TryGetProperty("messageId", out _) ? "messageId" :
+                args.TryGetProperty("runId", out _) ? "runId" : "artifactId";
+            query += "&" + key + "=" + Uri.EscapeDataString(args.GetProperty(key).GetString()!);
+        }
         var response = await runtime.Request("/windows-host/file" + query, identity, null, default);
         var value = response.GetString() ?? throw new InvalidDataException();
         var file = await StorageFile.GetFileFromPathAsync(value);

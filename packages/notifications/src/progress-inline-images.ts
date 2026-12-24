@@ -190,6 +190,33 @@ export function scanProgressInlineImages(
   return scanInlineImages(markdown, 'progress', parsed);
 }
 
+/** Resolve the selected Markdown link from the stored reply, never from a client path. */
+export function chatFileLinkAt(markdown: string, offset: number): string | undefined {
+  const definitions = new Map<string, string>();
+  let link: MdastNode | undefined;
+  function visit(node: MdastNode) {
+    if (
+      node.type === 'definition' &&
+      node.identifier &&
+      node.url &&
+      !definitions.has(node.identifier)
+    )
+      definitions.set(node.identifier, node.url);
+    if (
+      (node.type === 'link' || node.type === 'linkReference') &&
+      node.position?.start?.offset === offset
+    )
+      link = node;
+    node.children?.forEach(visit);
+  }
+  visit(parseMdast(markdown));
+  const target = link?.url ?? (link?.identifier && definitions.get(link.identifier));
+  if (!target || target.startsWith('#') || target.startsWith('?')) return;
+  // Markdown renderers may encode the separator after a Windows drive letter.
+  const path = classifyImageTarget(target.replace(/^([a-z]:)%5c/i, '$1/')).candidates[0];
+  return path && WINDOWS_DRIVE_RE.test(path) ? path.replaceAll('\\', '/') : path;
+}
+
 export function scanChatInlineImages(markdown: string): ProgressMarkdownScan {
   if (!markdown.includes('![')) return { localImages: [], unsafeSpans: [], localDefinitions: [] };
   return scanInlineImages(

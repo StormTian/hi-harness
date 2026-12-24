@@ -1,71 +1,154 @@
-import {
-  dataScopeKey,
-  type ConversationView,
-  type RequestContext,
-  type RuntimeHistoryPage,
-} from '@hi-harness/contracts';
-import type { RuntimeConversationOptions } from './chat-api.js';
+import { createHash } from 'node:crypto';
+import type { ConversationView, RequestContext, RuntimeHistoryPage } from '@hi-harness/contracts';
+import { WorkspaceError } from '@hi-harness/harness-adapter';
+import type { StorageService } from '@hi-harness/storage';
 
-// Native providers have page cursors, not a by-message lookup. Remember only where to
-// re-read an image-bearing message, never its contents or an authorization decision.
-export function createNativeImagePages(runtimes: RuntimeConversationOptions['runtimes']) {
-  const pages = new Map<string, { cursor?: string; limit?: number }>();
-  const key = (context: RequestContext, view: ConversationView, id: string) =>
-    JSON.stringify([
-      dataScopeKey(context.scope),
-      context.principalId,
-      view.conversationId,
-      view.historySession?.profileId,
-      view.historySession?.nativeSessionId,
-      view.historySession?.nativeSessionVersion,
-      id,
-    ]);
-  return {
-    remember(
-      context: RequestContext,
-      view: ConversationView,
-      page: RuntimeHistoryPage,
-      cursor?: string,
-      limit?: number,
-    ) {
-      for (const message of page.messages) {
-        if (message.role !== 'assistant' || !message.text.includes('![')) continue;
-        const id = key(context, view, message.id);
-        // A full desktop refresh must not displace a more precise historical cursor.
-        if (!limit && pages.get(id)?.limit) continue;
-        pages.delete(id);
-        if (pages.size >= 1024) pages.delete(pages.keys().next().value!);
-        pages.set(id, { ...(cursor && { cursor }), ...(limit && { limit }) });
-      }
-    },
-    async read(context: RequestContext, view: ConversationView, id: string) {
-      const session = view.historySession;
-      const location = pages.get(key(context, view, id));
-      if (!session || session.summaryOnly || !location) return null;
-      const page = await runtimes.readHistorySession(
-        context,
+const collection = 'conversation-link-locations';
+const maxLookupPages = 8;
+const maxCursorRestarts = 2;
+
+function hasLink(text: string) {
+  return text.includes('[') || /<file:/i.test(text);
+}
+
+type Page = RuntimeHistoryPage & { transcriptConversationId?: string };
+type Location = { cursor?: string; limit: number; transcriptConversationId?: string };
+
+// Storage scopes records by tenant, account and agent. A location is only a
+// pagination hint. It must never substitute for a fresh, authorized page read.
+function locationKey(context: RequestContext, view: ConversationView, id: string) {
+  const session = view.historySession!;
+  return createHash('sha256')
+    .update(
+      JSON.stringify([
+        context.principalId,
+        context.delegationRef,
+        view.conversationId,
         session.profileId,
         session.nativeSessionId,
-        location.cursor,
-        // Omitting a limit asks some providers for the entire transcript. Even if
-        // the original view was unpaged, never repeat that scan for one image.
-        location.limit ?? 200,
+        session.nativeSessionVersion,
+        id,
+      ]),
+    )
+    .digest('hex');
+}
+
+export function createNativeImagePages(
+  storage: StorageService,
+  readHistory: (
+    context: RequestContext,
+    conversationId: string,
+    profileId: string,
+    nativeId: string,
+    cursor: string | undefined,
+    limit: number,
+  ) => Promise<Page>,
+) {
+  async function remember(
+    context: RequestContext,
+    view: ConversationView,
+    page: Page,
+    cursor: string | undefined,
+    limit: number,
+  ) {
+    const ids = page.messages
+      .filter((m) => m.role === 'assistant' && hasLink(m.text))
+      .map((m) => locationKey(context, view, m.id));
+    if (!ids.length) return;
+    const value: Location = {
+      limit,
+      ...(cursor && { cursor }),
+      ...(page.transcriptConversationId && {
+        transcriptConversationId: page.transcriptConversationId,
+      }),
+    };
+    await storage.transaction(context, async (tx) => {
+      const previous = new Map(
+        (await tx.getMany<Location>(collection, ids)).map((row) => [row.id, row]),
       );
-      if (
-        page.session.nativeSessionId !== session.nativeSessionId ||
-        page.session.nativeSessionVersion !== session.nativeSessionVersion
-      )
-        return null;
-      const message = page.messages.find((item) => item.id === id);
-      if (message?.role !== 'assistant') return null;
-      const kind = runtimes.list(context).find((p) => p.profileId === session.profileId)?.kind;
-      if (!kind) return null;
-      return {
-        text: message.text,
-        conversation: view,
-        session: { kind, profileId: session.profileId, nativeSessionId: session.nativeSessionId },
-        ...(page.session.cwd && { root: page.session.cwd }),
-      };
+      for (const id of ids) {
+        const row = previous.get(id);
+        // A narrow refresh must not replace a wider hint for the same page.
+        if (
+          row &&
+          row.value.cursor === cursor &&
+          row.value.transcriptConversationId === page.transcriptConversationId &&
+          row.value.limit >= limit
+        )
+          continue;
+        await tx.put(collection, { id, expectedRevision: row?.revision ?? null, value });
+      }
+    });
+  }
+  return {
+    remember,
+    async read(context: RequestContext, view: ConversationView, id: string, kind: string) {
+      const session = view.historySession;
+      if (!session || session.summaryOnly || session.localTranscript) return null;
+      const location = await storage.transaction(
+        context,
+        async (tx) => (await tx.get<Location>(collection, locationKey(context, view, id)))?.value,
+      );
+      if (!location) return null;
+      let { cursor, limit } = location;
+      const visited = new Set<string>();
+      let restarts = 0;
+      let remaining = maxLookupPages;
+      while (remaining-- > 0) {
+        if (cursor) {
+          if (visited.has(cursor)) return null;
+          visited.add(cursor);
+        }
+        let page: Page;
+        try {
+          page = await readHistory(
+            context,
+            view.conversationId,
+            session.profileId,
+            session.nativeSessionId,
+            cursor,
+            limit,
+          );
+        } catch (error) {
+          // An append invalidates every OpenCode cursor for the previous revision.
+          if (
+            !cursor ||
+            kind !== 'opencode' ||
+            !(error instanceof WorkspaceError) ||
+            error.code !== 'rejected'
+          )
+            throw error;
+          if (restarts === maxCursorRestarts) return null;
+          restarts++;
+          visited.clear();
+          cursor = undefined;
+          limit = 200;
+          // Allow one spill page for replies displaced by the append.
+          remaining = maxLookupPages + 1;
+          continue;
+        }
+        if (
+          page.session.nativeSessionId !== session.nativeSessionId ||
+          page.session.nativeSessionVersion !== session.nativeSessionVersion ||
+          page.transcriptConversationId !== location.transcriptConversationId
+        )
+          return null;
+        const message = page.messages.find((item) => item.id === id);
+        if (message) {
+          if (message.role !== 'assistant' || !hasLink(message.text)) return null;
+          if (restarts || cursor !== location.cursor)
+            await remember(context, view, page, cursor, limit);
+          return {
+            text: message.text,
+            transcriptConversationId: page.transcriptConversationId,
+            root: page.session.cwd,
+          };
+        }
+        if (!page.nextCursor) return null;
+        cursor = page.nextCursor;
+        limit = 200;
+      }
+      return null;
     },
   };
 }

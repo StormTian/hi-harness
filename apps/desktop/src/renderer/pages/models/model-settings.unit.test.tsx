@@ -76,3 +76,38 @@ test('the output token limit field explains the Responses limit and disables it 
   assert.match(english, /cannot honor/);
   assert.match(english, /disabled=""/);
 });
+
+test('model settings keep custom management and goal choices without conversation defaults', () => {
+  const render = (kind: string, goalTitle?: string) =>
+    renderToStaticMarkup(
+      <settings.RuntimeConversationModels
+        kind={kind}
+        goalTitle={goalTitle}
+        onModelsChanged={() => {}}
+        label="Goal choice"
+        value="example"
+        options={[{ value: 'example', label: 'Example' }]}
+        placeholder=""
+        disabled={false}
+        busy={false}
+        error=""
+        nextRunNote=""
+        onSave={async () => true}
+      />,
+    );
+  for (const locale of ['en', 'zh-CN'] as const) {
+    initializeLanguageFor(locale);
+    for (const kind of ['codex', 'pi']) {
+      const main = render(kind);
+      assert.match(main, /Custom models|自定义模型/);
+      assert.doesNotMatch(
+        main,
+        /Main chat model|主聊模型|Side chat title model|旁聊标题模型|Example/i,
+      );
+    }
+    assert.equal(render('antigravity'), '');
+    const goal = render('antigravity', 'Example goal');
+    assert.match(goal, /Example goal/);
+    assert.doesNotMatch(goal, /Side chat title model|旁聊标题模型/i);
+  }
+});

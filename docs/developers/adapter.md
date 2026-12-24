@@ -16,6 +16,12 @@ Use the adapter when your application needs an agent runtime directly. Use the c
 
 Call `await source.transferConversation(target, nativeId, { model })` to create a new conversation with the visible history in chronological order. A driver returns the newest page first, with messages ordered from oldest to newest within each page. For example, if a correction appears on the newest page and the original instruction on an older page, the target receives the instruction before the correction. The transfer itself makes no model request.
 
+## Resume or fork an older Codex side chat
+
+Codex inherits the original tool declarations on resume and fork. If a thread saved the earlier `memory_get` description with the `M1` and `M3` examples, the Runtime binds that wording for this thread when the input schema matches. The Adapter still checks the full tool list. New threads use the current description.
+
+Continue the original chat without editing its history. Use the tags from the latest recall or an explicit memory path. Expired tags stay expired.
+
 ## Runtime instructions in OpenCode 2.x and DeepSeek Harness
 
 These ACP drivers send `systemPrompt` as part of a native user message. A confirmed delivery carries over to later turns and OpenCode forks. After detecting successful context compaction, the driver sends the current instructions with the next prompt.

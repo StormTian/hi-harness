@@ -1,6 +1,9 @@
-import type { ChatSnapshot, RecordedMessage } from '@hi-harness/contracts';
+import {
+  stripSidechatSystemText,
+  type ChatSnapshot,
+  type RecordedMessage,
+} from '@hi-harness/contracts';
 import { t } from '../../i18n/locale.js';
-import { stripSidechatSystemText } from './chat-timeline.js';
 
 export function stepKind(name: string) {
   const key = name.toLowerCase().replace(/[_-]/g, '');

@@ -387,6 +387,7 @@ test('Pi continues a session written by the former embedded SDK', async (t) => {
   const listed = await driver.listHistorySessions({ query: 'Old input' });
   assert.equal(listed.items[0].nativeSessionId, id);
   const page = await driver.readHistorySession(id);
+  assert.equal(page.session.cwd, cwd);
   assert.deepEqual(
     page.messages.map((m) => [m.id, m.nativeRunId, m.text]),
     [

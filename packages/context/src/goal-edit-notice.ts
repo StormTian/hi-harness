@@ -64,28 +64,31 @@ export function goalEditNotice(
           typeof change.after === 'object'
         ) {
           const value = change.after as Record<string, unknown>;
-          covered = ['title', 'description', 'doneWhen', 'blockedBy', 'checkAt', 'dueAt'].every(
-            (key) => equal(value[key], task[key as keyof typeof task]),
-          );
-        } else if (
-          ['title', 'description', 'doneWhen', 'blockedBy', 'checkAt', 'dueAt'].includes(
-            change.field,
-          )
-        ) {
-          const key = change.field as
-            | 'title'
-            | 'description'
-            | 'doneWhen'
-            | 'blockedBy'
-            | 'checkAt'
-            | 'dueAt';
-          covered = equal(change.after, task[key]) && changed(task[key], prior?.[key]);
+          covered =
+            !task.checkAt &&
+            !task.dueAt &&
+            renderedState.includes(task.taskId) &&
+            renderedState.includes(task.title) &&
+            renderedState.includes(task.description) &&
+            ['title', 'description', 'doneWhen', 'blockedBy', 'checkAt', 'dueAt'].every((key) =>
+              equal(value[key], task[key as keyof typeof task]),
+            );
+        } else if (['title', 'description', 'doneWhen', 'blockedBy'].includes(change.field)) {
+          // The short task time in the snapshot omits the year and time zone.
+          // Keep timestamps intact and retain any text truncated by the task list.
+          const key = change.field as 'title' | 'description' | 'doneWhen' | 'blockedBy';
+          covered =
+            equal(change.after, task[key]) &&
+            changed(task[key], prior?.[key]) &&
+            (typeof change.after !== 'string' || renderedState.includes(change.after));
         }
       }
     }
     if (!covered) return change;
     compacted = true;
-    const { before: _before, after: _after, ...operation } = change;
+    // Snapshots and field updates show the new value. Keep the prior value
+    // so the agent can distinguish a manual change from an initial setting.
+    const { after: _after, ...operation } = change;
     return operation;
   });
   if (!compacted) return message.text;

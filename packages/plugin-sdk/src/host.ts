@@ -1047,6 +1047,8 @@ export function createPluginHost(deps: PluginHostDependencies): PluginHost {
             throw new ApplicationError('invalid_request', 'Invalid idea preparation');
           const result = parsed.data;
           if ('draft' in result) return { draft: result.draft };
+          if (input.data.previewOnly)
+            throw new ApplicationError('invalid_request', 'This idea requires a selector');
           const saved = await bindings(pluginId, ideaId).start(
             context,
             input.data.requestId,

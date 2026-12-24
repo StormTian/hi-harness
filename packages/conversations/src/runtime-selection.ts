@@ -30,9 +30,14 @@ export async function selectRuntimePermission(
   if (previous.runtimeProfileId === profileId)
     return requested === undefined ? previous.runtimePermission : (requested ?? undefined);
 
-  const goal = previous.purpose === 'goal';
-  const store = goal ? 'goal-inactive-runtime-permissions' : inactivePermissions;
-  const key = (id: string) => (goal ? JSON.stringify([previous.conversationId, id]) : id);
+  const independent = previous.purpose === 'goal' || previous.purpose === 'history';
+  const store =
+    previous.purpose === 'history'
+      ? 'sidechat-inactive-runtime-permissions'
+      : independent
+        ? 'goal-inactive-runtime-permissions'
+        : inactivePermissions;
+  const key = (id: string) => (independent ? JSON.stringify([previous.conversationId, id]) : id);
   if (previous.runtimeProfileId && previous.runtimePermission) {
     const saved = await tx.get(store, key(previous.runtimeProfileId));
     await tx.put(store, {
@@ -122,7 +127,9 @@ export async function withRuntimeSelection(
     const selection = independent;
     return {
       ...(selection ? rest : view),
-      runtimeProfileId: (view.historySession?.profileId ?? view.runtimeProfileId)!,
+      runtimeProfileId: (selection?.profileId ??
+        view.historySession?.profileId ??
+        view.runtimeProfileId)!,
       ...(selection?.model ? { runtimeModel: selection.model } : {}),
       ...(selection?.permission ? { runtimePermission: selection.permission } : {}),
     };

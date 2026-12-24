@@ -103,6 +103,12 @@ export interface GatewayServices {
   taskConfirmations?: import('@hi-harness/contracts').TaskConfirmationService;
   sessionReferences?: import('@hi-harness/contracts').SessionReferenceService;
   chatAttachments?: GatewayChatAttachments;
+  previewMessageFile?(
+    context: RequestContext,
+    conversationId: string,
+    messageId: string,
+    offset: number,
+  ): Promise<import('@hi-harness/contracts').ArtifactPreview>;
   chatInlineImages?: {
     read(
       context: RequestContext,
@@ -137,7 +143,17 @@ export interface GatewayServices {
   updates?: import('@hi-harness/notifications').GoalUpdateService;
   /** Authenticated desktop edits, including source-labelled conversation updates. */
   goalEdits?: Pick<import('@hi-harness/tools').ToolService, 'invoke'>;
+  editGoalSchedule?(
+    context: RequestContext,
+    id: string,
+    body: unknown,
+  ): Promise<import('@hi-harness/contracts').Schedule | { upcoming: string[] }>;
   scheduler?: Pick<import('@hi-harness/scheduler').SchedulerService, 'list'>;
+  scheduleRuns?(
+    context: RequestContext,
+    scheduleId: string,
+    cursor?: string,
+  ): Promise<import('@hi-harness/contracts').Page<import('@hi-harness/contracts').GoalScheduleRun>>;
   runtimes?: import('@hi-harness/runtime').ConfiguredRuntimeHost;
   memory?: GatewayMemory;
   /** Searchable local resource memory, separate from AGENT.md / USER.md. */

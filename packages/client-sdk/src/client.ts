@@ -19,6 +19,10 @@ import {
 import { createRequestId, createTimeoutSignal } from './runtime-compat.js';
 export type { SyncOptions, SyncConnection } from './sync.js';
 
+export function cancelTurnPath(conversationId: string, turnId: string) {
+  return `/v1/conversations/${encodeURIComponent(conversationId)}/turns/${encodeURIComponent(turnId)}/cancel`;
+}
+
 export class GatewayClientError extends Error {
   constructor(
     public readonly status: number,
@@ -124,14 +128,7 @@ export function createGatewayClient(configuration: GatewayClientOptions) {
           afterSeq,
       ),
     cancel: (conversationId: string, turnId: string) =>
-      request<TurnView>(
-        'POST',
-        '/v1/conversations/' +
-          encodeURIComponent(conversationId) +
-          '/turns/' +
-          encodeURIComponent(turnId) +
-          '/cancel',
-      ),
+      request<TurnView>('POST', cancelTurnPath(conversationId, turnId)),
     reconcile: (conversationId: string, turnId: string) =>
       request<TurnView>(
         'POST',

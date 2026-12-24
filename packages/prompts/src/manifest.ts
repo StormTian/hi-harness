@@ -2,6 +2,13 @@ import type { PromptDescriptor } from './api.js';
 
 export const promptManifest = [
   {
+    id: 'conversation.sidechat-handoff',
+    version: '1.0.0',
+    status: 'draft',
+    templatePath: 'templates/conversation/sidechat-handoff.v1.md',
+    variables: ['source', 'transcript', 'snapshot', 'status'],
+  },
+  {
     id: 'conversation.sidechat-title',
     version: '1.1.0',
     status: 'draft',

@@ -50,6 +50,18 @@ export function snapshotEvents(detail?: ConversationRunDetail): ChatSnapshot['ev
       const event = events[index]!;
       let key: string;
       switch (event.type) {
+        case 'text': {
+          if (index >= start) continue;
+          // Keep the first position of each item. Only update the snapshot copy.
+          const id = 'text:' + event.itemId;
+          const prefix = older.get(id);
+          if (prefix?.type === 'text') {
+            prefix.text = event.mode === 'replace' ? event.text : prefix.text + event.text;
+          } else {
+            older.set(id, { ...event, mode: 'replace' });
+          }
+          continue;
+        }
         case 'approval_required':
         case 'approval_resolved':
           key = 'approval:' + event.approvalRef;

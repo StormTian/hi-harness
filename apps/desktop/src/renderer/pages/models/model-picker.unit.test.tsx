@@ -102,6 +102,7 @@ async function fixture(
   t: test.TestContext,
   scope: 'main' | 'history' | 'goal' = 'main',
   items = models,
+  sidechatRuntimeIds?: string[],
 ) {
   const root = createRoot(find('#app'));
   t.after(async () => {
@@ -119,6 +120,7 @@ async function fixture(
         profileId={active.profileId}
         kind={active.profileId}
         scope={scope}
+        sidechatRuntimeIds={sidechatRuntimeIds}
         profiles={profiles}
         catalogs={new Map(catalogs).set('codex', { profileId: 'codex', loading: false, items })}
         selected={active.model ?? undefined}
@@ -173,6 +175,14 @@ test('Goal supports effort updates, visible keyboard shortcuts, and decoupled fo
   assert.ok(find('.model-picker-panel'));
   await key('1', { ctrlKey: true });
   assert.deepEqual(calls[2], { profileId: 'codex', model: { id: 'm0', reasoningEffort: 'low' } });
+});
+test('Managed sidechat selects a model on another runtime in place', async (t) => {
+  const { calls } = await fixture(t, 'history', models, ['codex', 'pi']);
+  await click('[aria-label="Pi"]');
+  assert.deepEqual(calls, []);
+  await click('.model-picker-choice');
+  assert.deepEqual(calls, [{ profileId: 'pi', model: { id: 'pi' } }]);
+  assert.ok(find('.model-picker-panel'));
 });
 test('History locks other profiles, Escape clears search before dismissing', async (t) => {
   const { calls } = await fixture(t, 'history');

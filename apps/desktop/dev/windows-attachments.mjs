@@ -6,6 +6,7 @@ import {
   readWorkspaceBytes,
   resolveWorkspaceFile,
 } from '@hi-harness/fs';
+import { CHAT_ATTACHMENT_ID_PATTERN } from '@hi-harness/contracts/chat-attachment';
 import { randomUUID } from 'node:crypto';
 import path from 'node:path';
 
@@ -54,6 +55,19 @@ export async function windowsAttachment(
   const filename = url.searchParams.get('path');
   if (!filename || !path.isAbsolute(filename) || filename.length > 8192) throw invalid();
   if (process.platform === 'win32' && !/^[A-Za-z]:[\\/]/.test(filename)) throw invalid();
+  const attachmentId = url.searchParams.get('attachmentId');
+  if (attachmentId !== null) {
+    if (
+      !['/windows-host/file', '/hh-attachments/add'].includes(url.pathname) ||
+      url.searchParams.has('conversationId') ||
+      !CHAT_ATTACHMENT_ID_PATTERN.test(attachmentId)
+    )
+      throw invalid();
+    const relative = path.join('.hh-attachments', attachmentId, path.basename(filename));
+    if (path.relative(workspace, filename) !== relative || !validName(path.basename(filename)))
+      throw invalid();
+    roots = [workspace];
+  }
   const root = roots.find((candidate) => {
     const relative = path.relative(candidate, filename);
     return !path.isAbsolute(relative) && relative.split(path.sep).every(validName);

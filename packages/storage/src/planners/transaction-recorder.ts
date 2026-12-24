@@ -312,6 +312,20 @@ function matchesConversationRowPredicate(
           return false;
         }
       }
+      if (query.schedule) {
+        const key = obj['clientMessageId'];
+        const prefix = 'schedule:' + query.schedule.id + ':';
+        const trigger = asRecordObject(obj['trigger']);
+        if (
+          typeof key !== 'string' ||
+          !key.startsWith(prefix) ||
+          key >= prefix + (query.schedule.before ?? '~') ||
+          !obj['background'] ||
+          trigger?.['kind'] !== 'platform' ||
+          trigger['sourceId'] !== key
+        )
+          return false;
+      }
       if (query.clientMessageId !== undefined && obj['clientMessageId'] !== query.clientMessageId) {
         return false;
       }
@@ -1357,6 +1371,11 @@ export class TransactionRecorder implements StorageService {
               const sa = Number(asRecordObject(a.value)?.['seq'] ?? 0);
               const sb = Number(asRecordObject(b.value)?.['seq'] ?? 0);
               return sa - sb;
+            });
+          } else if (query.kind === 'work' && query.schedule) {
+            merged.sort((a, b) => {
+              const key = (r: typeof a) => String(asRecordObject(r.value)?.['clientMessageId']);
+              return key(a) < key(b) ? -1 : key(a) > key(b) ? 1 : 0;
             });
           } else if (query.kind === 'changes') {
             merged.sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));

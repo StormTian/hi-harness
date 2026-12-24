@@ -20,6 +20,7 @@ enum DesktopLanguage: String {
 
     static var defaultAgentName: String { DesktopLanguage.text("小嗨", "hi bot") }
 
+    static var openMainChat: String { DesktopLanguage.text("打开主会话", "Open Main Chat") }
     static var openPetMessages: String { DesktopLanguage.text("打开伙伴消息面板", "Open pet messages") }
 
     static var startupTitle: String { DesktopLanguage.text("小嗨启动中…", "Starting hi bot…") }

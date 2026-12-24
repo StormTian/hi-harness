@@ -17,6 +17,7 @@ test('a failed notification reports saved state, still attempts the other sessio
     title: 'Goal',
     ownerPrincipalId: 'owner',
     homeConversationId: 'main',
+    state: 'active',
     rules: ['Before'],
     revision: 1,
   };
@@ -71,8 +72,10 @@ test('a failed notification reports saved state, still attempts the other sessio
   assert.equal(edits, 1);
   assert.deepEqual(
     deliveries.map((x) => x.conversationId),
-    ['main', 'goal-session'],
+    ['main', 'goal-session', 'main'],
   );
+  assert.deepEqual(result.output.notificationUnconfirmed, ['main']);
+  assert.deepEqual(deliveries[2], deliveries[0]);
   assert.equal(deliveries[1].trigger.kind, 'platform');
   assert.match(
     deliveries[1].text,

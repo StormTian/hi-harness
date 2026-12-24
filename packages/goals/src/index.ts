@@ -19,7 +19,7 @@ export {
   type GoalMutationHooks,
 } from './mutation-effects.js';
 
-export { notifyGoalEdit } from './edit-notifications.js';
+export { notifyGoalEdit, notifyConversationTaskState } from './edit-notifications.js';
 export {
   createGoalFollowups,
   type FollowupPorts,

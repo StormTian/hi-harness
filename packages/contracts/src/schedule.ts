@@ -5,7 +5,12 @@ const text = z.string().trim().min(1);
 export const ScheduleRuleSchema = z.discriminatedUnion('kind', [
   z.strictObject({ kind: z.literal('once'), at: z.iso.datetime({ offset: true }) }),
   z.strictObject({ kind: z.literal('interval'), seconds: z.int().min(1).max(315_360_000) }),
-  z.strictObject({ kind: z.literal('cron'), expression: text.max(200) }),
+  z.strictObject({
+    kind: z.literal('cron'),
+    expression: text.max(200),
+    // Union, not a product of the hours and minutes. One schedule owns all occurrences.
+    additionalExpressions: z.array(text.max(200)).min(1).max(59).optional(),
+  }),
 ]);
 export const ScheduleStateSchema = z.enum(['active', 'paused', 'cancelled', 'completed']);
 export const ScheduleTargetSchema = z.union([
@@ -65,4 +70,23 @@ export interface Schedule extends ScheduleFields {
   pauseReason?: 'background_budget_exhausted';
   createdAt: string;
   updatedAt: string;
+}
+
+/** Recorded execution of one scheduled occurrence, restricted to the source goal. */
+export interface GoalScheduleRun {
+  plannedAt: string;
+  conversationId: string;
+  runId?: string;
+  input?: string;
+  startedAt?: string;
+  endedAt?: string;
+  state:
+    | 'unconfirmed'
+    | 'succeeded'
+    | 'failed'
+    | 'cancelled'
+    | 'running'
+    | 'queued'
+    | 'awaiting_approval';
+  failureReason?: import('./runtime.js').RuntimeFailureReason;
 }

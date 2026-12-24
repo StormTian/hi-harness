@@ -25,6 +25,7 @@ export async function migrateDefaultTimezone(
       plan.source.goalId !== goal?.goalId ||
       plan.timezone !== 'Asia/Shanghai' ||
       plan.rule.kind !== 'cron' ||
+      plan.rule.additionalExpressions ||
       plan.rule.expression !== expression ||
       plan.startWindowSeconds !== (kind === 'checkin' ? 3600 : 7200) ||
       plan.sessionPolicy !== (kind === 'checkin' ? 'reuse' : 'fresh') ||

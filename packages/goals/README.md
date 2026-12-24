@@ -5,7 +5,7 @@
 | 要改的行为                             | 主要文件                                                             | 实现边界                                                                                                   |
 | -------------------------------------- | -------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------- |
 | 读取或修改 Goal、Task；校验操作归属    | [operations.ts](src/operations.ts)                                   | 桌面、工具和内部流程共用 createGoalTaskService。实体写入与任务计数摘要是单独的方法；调用方按回包契约选择。 |
-| 人工编辑后，哪些字段变化要告诉哪些会话 | [edit-notifications.ts](src/edit-notifications.ts)                   | 比较实际提交结果，组织主聊与目标会话的通知；Conversations 执行投递。                                       |
+| 人工编辑后，哪些字段变化要告诉哪些会话 | [edit-notifications.ts](src/edit-notifications.ts)                   | 比较保存前后的字段。目标变更通知主聊和目标会话，独立事项的状态变更只通知所属会话。                         |
 | 写后动作的完成、超时和失败             | [mutation-effects.ts](src/mutation-effects.ts)                       | 工具和人工入口复用相同的观察与日志语义。等待超时表示结果待确认。                                           |
 | 重建目标工作区中的 goal.md             | [workspace.ts](src/workspace.ts)                                     | 文件是已保存业务数据的投影。退出时等待已登记的刷新。                                                       |
 | 查活跃目标上下文、将指令交给目标会话   | [active-goals.ts](src/active-goals.ts)、[advance.ts](src/advance.ts) | 前者返回目标、进展和未完成任务；后者校验来源并投递指令。                                                   |

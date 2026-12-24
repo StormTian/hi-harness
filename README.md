@@ -187,6 +187,19 @@ You can also reach us here.
   <a href="mailto:hi.harness.official@gmail.com"><img src="docs/assets/readme/links/email.png" alt="Email hi harness" width="85" height="28"></a>
 </p>
 
+### Changing desktop chat requests
+
+The [Client SDK](packages/client-sdk/src/chat.ts) serializes chat requests. Before they reach the [Gateway](packages/gateway/src/runtime-routes.ts), macOS checks them in [Swift](apps/desktop/native/DesktopWindow.swift), while the Windows account pipe and browser development server use the [account proxy](apps/desktop/dev/accounts.mjs). When the SDK added pagination for unread side chats, both checks still allowed ordinary reads but rejected the new GET requests. A conversation could appear in the list yet fail to open.
+
+When changing a request, check both transports against the SDK and Gateway. Allow only the required method, path and query, and preserve identity and origin checks. For unread history, the first GET uses `limit=200` and `paged=1`. Older pages add exactly one of `beforeSeq`, `beforeMessageId` or `nativeCursor` in SDK order.
+
+Extend the [shared SDK cases](tests/desktop/paged-chat.platform.test.mjs) with ordinary reads, first and subsequent pages, malformed or repeated parameters, mixed cursors and authorization failures. Run from the repository root after installing dependencies. The Swift checks require macOS.
+
+```sh
+pnpm check
+node --test --test-concurrency=2 tests/desktop/paged-chat.platform.test.mjs tests/desktop/native-attachments.platform.test.mjs apps/desktop/tests/direct-access-proxy.unit.test.mjs apps/desktop/tests/session-verify-query.unit.test.mjs
+```
+
 ## Acknowledgements
 
 Thanks to the teams behind [Codex](https://github.com/openai/codex), Claude Code, [OpenCode](https://github.com/anomalyco/opencode), [OpenClaw](https://github.com/openclaw/openclaw), [Pi](https://github.com/earendil-works/pi), Antigravity, and [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness).

@@ -60,6 +60,13 @@ test('Windows message images, file actions and draft copies stay within the sele
   assert.deepEqual(await readFile(saved.path), bytes);
   url.pathname = '/windows-host/file';
   assert.equal(await request([workspace, project]), await realpath(file));
+  url.searchParams.set('attachmentId', attachmentIdFromPath(saved.path));
+  await assert.rejects(request([workspace, project]));
+  url.searchParams.set('path', saved.path);
+  assert.equal(await request([workspace]), await realpath(saved.path));
+  url.searchParams.set('attachmentId', '00000000-0000-0000-0000-000000000000');
+  await assert.rejects(request([workspace]));
+  url.searchParams.delete('attachmentId');
   await symlink(project, join(workspace, 'linked'), 'junction');
   url.searchParams.set('path', join(workspace, 'linked', '示例 +.gif'));
   await assert.rejects(request([workspace]));

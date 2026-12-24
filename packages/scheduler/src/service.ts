@@ -332,22 +332,28 @@ export function createSchedulerService(deps: {
       });
     },
     async update(context, id, version, patch) {
-      const originalTarget =
-        patch.target === null
-          ? await sourceTarget(
-              context,
-              await deps.storage.transaction(context, async (tx) => {
-                const row = await owned(tx, context, id);
-                expect(row, version);
-                return row.value.source;
-              }),
-            )
-          : undefined;
-      return mutation(context, async (tx) => {
+      async function editable(tx: StorageTransaction) {
         const row = await owned(tx, context, id);
         expect(row, version);
         if (row.value.state === 'cancelled' || row.value.state === 'completed')
           throw new ApplicationError('conflict', 'Finished schedules cannot be edited');
+        return row;
+      }
+
+      // Routing can read from the same storage. Validate outside the write transaction,
+      // then recheck the schedule in case it changed during the lookup.
+      let originalTarget: EventTarget | undefined;
+      if (patch.target === null) {
+        const row = await deps.storage.transaction(context, editable);
+        originalTarget = await sourceTarget(context, row.value.source);
+        if (originalTarget.type === 'goal_session')
+          await deps.validateTarget?.(context, originalTarget);
+      } else if (patch.target && patch.target.type !== 'decision' && deps.validateTarget) {
+        await deps.storage.transaction(context, editable);
+        await deps.validateTarget(context, patch.target);
+      }
+      return mutation(context, async (tx) => {
+        const row = await editable(tx);
         const value = {
           ...row.value,
           ...Object.fromEntries(Object.entries(patch).filter(([, v]) => v !== undefined)),
@@ -411,12 +417,23 @@ export function createSchedulerService(deps: {
       const value = { ...row.value };
       delete value.pending;
       clearBackgroundPause(value);
-      if (cancelled && !value.deleted && value.state !== 'completed') {
+      // A retry can retire its frozen occurrence, but only its own version of the plan.
+      if (
+        cancelled &&
+        value.version === pending.delivery.scheduleVersion &&
+        !value.deleted &&
+        value.state !== 'completed'
+      ) {
         value.state = 'cancelled';
         value.nextFireAt = null;
       } else if (value.nextFireAt === pending.delivery.plannedAt) {
         value.nextFireAt = pending.nextFireAt;
-        if (!value.nextFireAt && value.state !== 'cancelled') value.state = 'completed';
+        if (
+          !value.nextFireAt &&
+          value.state !== 'cancelled' &&
+          !(cancelled && value.state === 'paused')
+        )
+          value.state = cancelled ? 'cancelled' : 'completed';
       }
       if (fired) value.lastFiredAt = pending.delivery.plannedAt;
       value.updatedAt = new Date(now()).toISOString();

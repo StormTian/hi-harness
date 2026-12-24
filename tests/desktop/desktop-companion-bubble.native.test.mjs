@@ -6,7 +6,7 @@ import { buildNativeCompanion } from '../support/native-companion.mjs';
 import { cp, mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { createHash } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import { bundlePetFixture, petFixture } from '../support/pet-fixture.mjs';
 
 const enabled = process.platform === 'darwin' && process.env.HH_NATIVE_COMPANION_UI === '1';
@@ -22,7 +22,7 @@ test.before(
     binary = await buildNativeCompanion({
       directory,
       name: 'CompanionAcceptance',
-      identifier: 'dev.hh.companion-acceptance',
+      identifier: 'dev.hh.companion-acceptance.' + randomUUID(),
       source: 'tests/desktop/native-companion-transport.swift',
       signal: t.signal,
       async resources(path) {
@@ -36,6 +36,23 @@ test.before(
 test.after(async () => {
   if (directory) await rm(directory, { recursive: true, force: true });
 });
+
+test(
+  'native companion only opens Main Chat from the bell when the inbox is empty',
+  {
+    skip: !enabled,
+    timeout: 60000,
+  },
+  async (t) => {
+    for (const locale of ['zh-CN', 'en']) {
+      const home = await mkdtemp(join(directory, 'bell-'));
+      await exec(binary, ['--bell', locale], {
+        signal: t.signal,
+        env: { ...process.env, HOME: home, CFFIXED_USER_HOME: home },
+      });
+    }
+  },
+);
 
 test(
   'native companion only speaks in background, opens and reads items, and isolates a PA switch',
@@ -71,6 +88,10 @@ test(
       malformed: delivery('failed'),
       brokenText: delivery('failed'),
       shown: delivery('accepted'),
+      focus1: delivery('accepted'),
+      focus2: delivery('accepted'),
+      focus3: delivery('accepted'),
+      resumed: delivery('accepted'),
       interrupted: delivery('failed'),
       preference: delivery('failed'),
     };
@@ -219,11 +240,23 @@ test(
           output.claim.resolve(res);
           if (id === 'malformed') res.end(JSON.stringify({ deliveryId: id, preview: null }));
           if (id === 'brokenText') res.end(JSON.stringify({ deliveryId: id, preview: '\ud800' }));
-          if (id === 'shown') res.end(JSON.stringify({ deliveryId: id }));
+          if (id === 'shown' || id.startsWith('focus') || id === 'resumed')
+            res.end(JSON.stringify({ deliveryId: id }));
           return;
         }
         assert.deepEqual(JSON.parse(body), { deliveryId: id, state: output.state });
         output.receipt.resolve();
+        return res.end('{}');
+      }
+      if (req.url.startsWith('/fixture/focus/')) {
+        const id = req.url.split('/').at(-1);
+        if (id === 'focus1') reconnectItems = [];
+        reconnectItems.push({
+          ...managed(id),
+          conversationId: id === 'suppressed' ? 'other-chat' : 'second-chat',
+        });
+        if (id === 'settings') reconnectItems.push(item('covered-approval', true, 'second-chat'));
+        await invalidate(id);
         return res.end('{}');
       }
       if (req.url === '/fixture/offline') {
@@ -442,7 +475,6 @@ test(
           connected.resolve(socket);
         }
         // An advance can race the subscription between the initial HTTP read and WS auth.
-        if (input.agentId === 'first' && phase === 0) phase = 1;
         const cursor = 'phase-' + phase;
         if (!reconnectItems && input.cursor !== cursor)
           socket.send(
@@ -501,6 +533,8 @@ test(
       'mute-managed',
       'paused-managed',
       'foreground-managed',
+      'suppressed',
+      'settings',
       'results-managed',
       'queued',
     ])

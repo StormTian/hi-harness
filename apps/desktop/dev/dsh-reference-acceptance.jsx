@@ -72,10 +72,11 @@ export function configureDshReferenceChat(purpose) {
   return chat;
 }
 
-export function DshReferenceChat({ chat }) {
+export function DshReferenceChat({ chat, hidden }) {
   return (
     <ChatView
       initialChat={chat}
+      hidden={hidden}
       agentName="Fixture"
       harnessRevision={0}
       modelSettingsRevision={0}

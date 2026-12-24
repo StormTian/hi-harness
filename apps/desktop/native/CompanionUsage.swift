@@ -47,37 +47,15 @@ struct CompanionQuota: Decodable, Identifiable {
 }
 
 @MainActor final class CompanionUsage: ObservableObject {
-    enum Mode { case closed, preview, pinned }
-    @Published private(set) var mode = Mode.closed
     @Published private(set) var profiles: [CompanionQuota]?
     @Published private(set) var updatedAt: Date?
     private let accounts: DesktopAccounts?
     private var refresh: Task<Void, Never>?
-    private var pendingClose: Task<Void, Never>?
 
     init(accounts: DesktopAccounts?) { self.accounts = accounts }
 
-    func hover(_ inside: Bool) {
-        pendingClose?.cancel()
-        if inside {
-            if mode == .closed { open(.preview) }
-        } else if mode == .preview {
-            // Let the pointer cross the gap between the button and the card.
-            pendingClose = Task { [weak self] in
-                try? await Task.sleep(for: .milliseconds(180))
-                if !Task.isCancelled, self?.mode == .preview { self?.dismiss() }
-            }
-        }
-    }
-
-    func toggle() {
-        if mode == .pinned { dismiss() }
-        else if mode == .preview { mode = .pinned }
-        else { open(.pinned) }
-    }
-
-    private func open(_ next: Mode) {
-        mode = next
+    func load() {
+        dismiss()
         guard let accounts else { profiles = []; return }
         let identity = accounts.identity.revision
         refresh = Task { [weak self] in
@@ -97,29 +75,8 @@ struct CompanionQuota: Decodable, Identifiable {
     func dismiss() {
         refresh?.cancel()
         refresh = nil
-        pendingClose?.cancel()
-        pendingClose = nil
-        mode = .closed
         profiles = nil
         updatedAt = nil
-    }
-}
-
-struct CompanionUsageButton: View {
-    @ObservedObject var usage: CompanionUsage
-    var body: some View {
-        Button(action: usage.toggle) {
-            Image(systemName: "chart.bar.fill")
-                .font(.system(size: 14, weight: .medium))
-                .foregroundStyle(usage.mode == .closed ? Color.secondary : .blue)
-                .frame(width: 32, height: 32)
-                .background(Color.blue.opacity(usage.mode == .closed ? 0 : 0.1), in: RoundedRectangle(cornerRadius: 8))
-                .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        .onHover(perform: usage.hover)
-        .accessibilityLabel(DesktopLanguage.text("查看剩余额度", "Usage"))
-        .accessibilityAddTraits(usage.mode == .pinned ? .isSelected : [])
     }
 }
 
@@ -129,21 +86,8 @@ struct CompanionUsageOverlay: View {
     private var unavailable: String { DesktopLanguage.text("暂不可用", "Unavailable") }
 
     var body: some View {
-        if usage.mode != .closed {
-            ZStack(alignment: .topTrailing) {
-                VStack(spacing: 0) {
-                    // Leave the Usage and close buttons accessible in the header.
-                    Color.clear.contentShape(Rectangle()).onTapGesture { usage.dismiss() }
-                        .frame(height: 55).padding(.trailing, 100)
-                    Color.clear.contentShape(Rectangle()).onTapGesture { usage.dismiss() }
-                }
-                TimelineView(.periodic(from: Date(), by: 60)) { context in
-                    card(usage.profiles ?? [], at: context.date)
-                }
-                .padding(.top, 7).contentShape(Rectangle()).onHover(perform: usage.hover)
-                .padding(.trailing, 13).padding(.top, 55)
-            }
-            .onDisappear { filter = nil }
+        TimelineView(.periodic(from: Date(), by: 60)) { context in
+            card(usage.profiles ?? [], at: context.date)
         }
     }
 
@@ -173,26 +117,22 @@ struct CompanionUsageOverlay: View {
             } else if profiles.isEmpty {
                 Text(unavailable).foregroundStyle(.secondary)
             } else {
-                ScrollView {
-                    VStack(alignment: .leading, spacing: 7) {
-                        ForEach(profiles.filter { filter == nil || $0.kind == filter }) { profile in
-                            Divider()
-                            HStack {
-                                Text(CompanionQuota.runtimeName(profile.kind)).font(.system(size: 13, weight: .semibold))
-                                if profiles.filter({ $0.kind == profile.kind }).count > 1 {
-                                    Text(profile.profileId).lineLimit(1).foregroundStyle(.secondary)
-                                }
-                                Spacer()
-                                if profile.limits.isEmpty { Text(unavailable).foregroundStyle(.secondary) }
+                VStack(alignment: .leading, spacing: 7) {
+                    ForEach(profiles.filter { filter == nil || $0.kind == filter }) { profile in
+                        Divider()
+                        HStack {
+                            Text(CompanionQuota.runtimeName(profile.kind)).font(.system(size: 13, weight: .semibold))
+                            if profiles.filter({ $0.kind == profile.kind }).count > 1 {
+                                Text(profile.profileId).lineLimit(1).foregroundStyle(.secondary)
                             }
-                            ForEach(profile.limits.indices, id: \.self) { index in
-                                row(profile.limits[index], at: now)
-                            }
+                            Spacer()
+                            if profile.limits.isEmpty { Text(unavailable).foregroundStyle(.secondary) }
+                        }
+                        ForEach(profile.limits.indices, id: \.self) { index in
+                            row(profile.limits[index], at: now)
                         }
                     }
                 }
-                .frame(maxHeight: 202)
-                .scrollBounceBehavior(.basedOnSize)
             }
             if let time = usage.updatedAt {
                 Divider()
@@ -203,15 +143,9 @@ struct CompanionUsageOverlay: View {
                 }.font(.system(size: 10)).foregroundStyle(.secondary)
             }
         }
-        .font(.system(size: 11)).padding(13).frame(width: 292)
-        .background(alignment: .topTrailing) {
-            ZStack(alignment: .topTrailing) {
-                RoundedRectangle(cornerRadius: 2).fill(.white)
-                    .frame(width: 13, height: 13).rotationEffect(.degrees(45)).offset(x: -65, y: -5)
-                RoundedRectangle(cornerRadius: 15).fill(.white)
-            }
-            .compositingGroup().shadow(color: .black.opacity(0.18), radius: 8, y: 3)
-        }
+        .font(.system(size: 11)).padding(13).frame(maxWidth: .infinity)
+        .background(.white, in: RoundedRectangle(cornerRadius: 16))
+        .overlay(RoundedRectangle(cornerRadius: 16).strokeBorder(.black.opacity(0.07)))
     }
 
     private func row(_ limit: CompanionQuota.Limit, at now: Date) -> some View {

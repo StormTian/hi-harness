@@ -135,6 +135,8 @@ internal sealed partial class InstalledRuntime : IDisposable
             "pet.submitted" => english ? "Submitted" : "已提交",
             "pet.unconfirmed" => english ? "Could not verify approval. Review the request." : "未能确认结果，请查看请求。",
             "pet.result" => english ? "Updates" : "新消息",
+            "pet.compose" => english ? "Write a message" : "写消息",
+            "pet.more" => english ? "More actions" : "更多操作",
             "pet.viewMessages" => english ? "View messages" : "查看消息",
             "pet.open" => english ? "Open Main Chat" : "打开主聊",
             "pet.openMainConversation" => english ? "Open Main Chat" : "打开主会话",

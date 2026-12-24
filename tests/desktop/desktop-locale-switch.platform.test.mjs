@@ -42,6 +42,8 @@ onunhandledrejection = e => { document.querySelector('#result').textContent = St
   for (const [screen, mode] of [
     ['tasks', 'empty'],
     ['tasks', 'data'],
+    ['tasks', 'edit'],
+    ['runs', 'completion'],
     ['tasks', 'toast'],
     ['tasks', 'confirmation'],
     ['runtime', 'error'],
@@ -61,6 +63,7 @@ onunhandledrejection = e => { document.querySelector('#result').textContent = St
     ['runtime', 'acp-profiles'],
     ['runtime', 'acp-setup'],
     ['runtime', 'acp-setup-remote'],
+    ['preview', 'main'],
     ['references', 'main'],
     ['references', 'history'],
     ['skills', 'skills'],

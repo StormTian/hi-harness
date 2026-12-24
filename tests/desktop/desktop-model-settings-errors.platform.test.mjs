@@ -15,7 +15,7 @@ const chrome =
     ? '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome'
     : 'google-chrome');
 
-test('model settings save the side chat title choice and keep model errors in their originating view', async (t) => {
+test('main chat model settings keep custom management and leave runtime warnings in Runtime settings', async (t) => {
   const dir = await mkdtemp(join(tmpdir(), 'hh-settings-errors-'));
   t.after(() => rm(dir, { recursive: true, force: true }));
   await build({

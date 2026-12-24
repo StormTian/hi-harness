@@ -140,7 +140,7 @@ function PickerInput({
       autoFillDefaultTime: false,
       dateFormat: mode === 'date' ? 'Y-m-d' : 'H:i',
       ...(initial && { defaultDate: initial }),
-      appendTo: visible.closest('dialog') ?? document.body,
+      appendTo: visible.closest<HTMLElement>('[data-picker-root], dialog') ?? document.body,
       positionElement: visible,
       position: (self) => positionCalendar(self, visible),
       ignoredFocusElements: wrapper.current ? [wrapper.current] : [],

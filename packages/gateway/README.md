@@ -54,6 +54,8 @@ AccountController 提供本机注册、登录、退出与登录状态；注册�
 
 插件 UI 发现 `/v1/plugins/ui` 和版本化资源路由沿普通账号认证，独立于管理授权；仅当前 Agent 已启用项可下发资源，清单路径白名单、SHA-256 与 activationId 共同控制有效资源。协议见 [插件装载与 UI](../../docs/api/plugin-loading-ui.md)。
 
+POST /v1/goals/:goalId/edit 接受 title、description、完整 rules 数组和 expectedRevision，一次保存进行中或已暂停的目标，空数组清空规则。冲突或目标已结束返回 409。保存成功后若 notificationUnconfirmed 非空，保留新版本并提示对应会话尚未确认收到变更。
+
 POST /v1/goals/:goalId/state 接受 state（active/paused）和 expectedRevision，复用 goals_edit 的主体归属、版本及状态流转校验。直接暂停／恢复，不创建会话或调用模型；不存在返回 404，版本冲突和非法流转返回 409。暂停不终止在途执行。
 
 POST /v1/goals 只接受 title、description、rules，复用绑定当前主体和主聊的 goals_create，直接保存 ongoing Goal，不调用模型或创建执行。拒绝客户端指定归属或类型；未知结果不得直接重试。
@@ -108,6 +110,10 @@ GET /v1/chat/sidechats 与 POST /v1/chat/sidechats 使用既有账号/Agent 认�
 
 `POST /v1/memory-store/maintenance` 发起一次 Memory 图谱整理并返回 202；`GET /v1/memory-store/maintenance` 返回最近一次的状态，`trigger` 区分手动请求和新事实入库后的每日自动整理。
 `GET /v1/me/workspace` 按已认证的当前 Agent 返回其定义中的绝对 workspace，供本机原生附件桥保存及读取文件；不接受客户端指定目录或作用域。未配置 Agent 定义服务时明确不可用，不影响原有 `/v1/me` 身份接口。
+
+`GET /v1/chat/conversations/:id/file-roots` 供桌面宿主核验目录。打开、定位、下载文件或添加到聊天时，从 `messageId`、`artifactId` 和 `runId` 中只传一个。执行详情使用 `runId`。服务端按来源检查归属，找不到可信目录时返回空列表。无参数请求仍返回会话目录。设备直连无权访问。
+
+`POST /v1/chat/conversations/:id/preview-file` 供桌面预览助手回复中的文件。请求仅接受 `messageId` 与可见 Markdown 中链接起点的 UTF-16 偏移量 `offset`，沿用产物预览响应，拒绝设备直连和客户端自选路径。
 
 `GET /v1/conversations/:id/artifacts` 读取会话产物，`GET /v1/conversations/:id/artifacts/:artifactId/preview` 读取受权预览；沿用账号/Agent 认证，不接受原生工具专用凭据。预览按 ID 解析保存记录，不接受客户端任意路径。
 

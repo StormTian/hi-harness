@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import { bindCodexMemoryGet } from '../dist/bootstrap/memory/memory-get-description.js';
 import {
   createIssuedMemoryEvidence,
   withMemoryRead,
@@ -17,6 +18,40 @@ const call = (path) => ({
   runId: 'r',
   input: { path, from: 2, lines: 1 },
 });
+test('only the known Codex memory_get wording can be inherited with the current schema and handler', async () => {
+  const tools = withMemoryRead({ list: async () => [] }, () => undefined);
+  const current = (await tools.list(ctx, 'native')).find((tool) => tool.name === 'memory_get');
+  const legacy = {
+    ...current,
+    description:
+      '读取召回记忆全文或核查原文证据。仅在相关记忆确实缺少确切答案或两条记忆给出明确互斥数字/事实时，用短标签数组 ids（如 ["M1","M3"]）及聚焦 query 批量获取逐字证据与关联原文片段；也可传 path（短标签 "M1"、local/<memoryId> 或 remote/memory/<file>.md）读取全文，from 从1起（可传 memory_search 返回的 fromLine），lines最多120。',
+  };
+  const execute = async () => 'current handler';
+  const extension = { id: 'tools', version: '1', tools: [{ ...current, execute }] };
+  const bind = (source, target = extension) =>
+    bindCodexMemoryGet(
+      { describeActions: async () => ({ inheritedTools: [source] }) },
+      'saved-thread',
+      target,
+    );
+
+  const restored = await bind(legacy);
+  assert.equal(restored.tools[0].description, legacy.description);
+  assert.equal(await restored.tools[0].execute(), 'current handler');
+  assert.equal(extension.tools[0].description, current.description);
+  assert.notEqual(current.description, legacy.description);
+  for (const source of [
+    current,
+    { ...legacy, description: legacy.description + '!' },
+    { ...legacy, inputSchema: { type: 'object' } },
+    { ...legacy, name: 'other' },
+  ]) {
+    assert.deepEqual(await bind(source), extension);
+  }
+  const disabled = { ...extension, tools: [] };
+  assert.deepEqual(await bind(legacy, disabled), disabled);
+});
+
 test('memory_get routes local and remote relative paths with current trusted identity', async () => {
   const remoteCalls = [],
     localCalls = [];

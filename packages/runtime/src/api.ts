@@ -127,6 +127,8 @@ export interface RuntimeProfileConfiguration extends RuntimeProfile {
     input: {
       context: RequestContext;
       nativeSession: boolean;
+      /** Existing source thread for a dedicated writer or fork. */
+      nativeSessionId?: string;
       ephemeral?: boolean;
       model?: import('@hi-harness/harness-adapter').CustomModel;
       onConnectionLost?(): void;

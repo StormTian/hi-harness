@@ -63,6 +63,8 @@ ChatClient 提供 pluginCatalog/plugins/configurePlugin/setPluginEnabled/pluginU
 
 `setGoalState(goalId, state, expectedRevision)` 直接暂停、恢复或结束关注，返回已保存的 Goal；使用版本校验，不自动重试。
 
+`editGoal(goalId, {title, description, rules}, expectedRevision)` 一次保存完整目标表单。冲突保留草稿，成功返回的 `notificationUnconfirmed` 仅表示相应会话尚未确认收到变更。
+
 `goals(cursor?)` 支持完整分页；`followGoal({title, description, rules})` 经 POST /v1/goals 创建持续关注目标。所有权、ongoing 类型和主聊归属由宿主绑定；调用本身不启动模型或执行，未知结果不自动重试。
 
 respondApproval 支持 allow-always，仅用于支持长期授权的 Computer Use 应用访问请求。computerUseApps / revokeComputerUseApp 读取、撤销当前身份的已保存授权；不提供直接新增授权的接口，不自动重试。
@@ -105,6 +107,10 @@ sidechats() / manageSidechats(command) 读取及管理 hi harness 旁聊、逻�
 Memory 客户端提供 upsert/get/recall/remove/status 以及 list/graph/conflicts。共用可信 ChatTransport，不复制认证，不自动重试写入。接入顺序见 [Memory 接入指南](../../docs/api/memory-store-integration.md)。
 
 `createMemoryClient(transport).maintain()` 发起图谱整理并立即返回；`maintenance()` 读取最近一次整理的状态。不自动重试。
+桌面端和 Web 的 Markdown 渲染器共用 `numberFootnoteIdentifiers`，将脚注标识按文档内的出现顺序编号，避免重复引用生成的锚点与用户标签冲突。
+
+`previewMessageFile(conversationId, messageId, offset)` 按助手消息和可见 Markdown 中链接起点的 UTF-16 偏移量读取文件预览。旁聊先用 `stripSidechatSystemText` 去除系统上下文。
+
 `previewArtifact(conversationId, artifactId)` 通过当前账号连接读取产物预览。卡片元数据来自 ChatSnapshot.artifacts，沿既有会话同步刷新；客户端不把路径作为预览请求参数。
 
 send 的可选第七参数 eventReference 保存事件引用；event(id) 读取当前账号和 PA 下的原事件。

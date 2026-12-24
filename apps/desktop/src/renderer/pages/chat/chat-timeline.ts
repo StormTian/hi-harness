@@ -1,6 +1,44 @@
+import { stripSidechatSystemText } from '@hi-harness/contracts';
+import type { MessageKey } from '../../i18n/locale-messages.js';
 import { t } from '../../i18n/locale.js';
 import { referenceDraftText } from './references/reference-draft.js';
 import type { ChatMessage, ChatSnapshot, ConversationRunSummary } from '@hi-harness/contracts';
+
+export type SubmittedMessage = {
+  conversationId: string;
+  clientMessageId: string;
+  message: ChatMessage;
+  afterId?: string | undefined;
+  pendingTurn?: boolean;
+  status?: MessageKey | { pluginProgress: MessageKey } | { pluginError: MessageKey } | undefined;
+};
+
+export function mergeSubmissions(
+  messages: readonly ChatMessage[],
+  conversationId: string | undefined,
+  submitted: SubmittedMessage[],
+) {
+  if (!submitted.length) return { messages, remaining: submitted };
+  const confirmed = new Set(messages.map((message) => message.clientMessageId));
+  const positions = new Map(messages.map((message, index) => [message.id, index + 1]));
+  const displayed: ChatMessage[] = [];
+  let cursor = 0;
+  const remaining = submitted.filter((item) => {
+    if (item.conversationId !== conversationId) return true;
+    // Plugin progress and errors can outlive the acknowledgement of its command.
+    if (confirmed.has(item.clientMessageId)) return typeof item.status === 'object';
+    // Keep the service order even when clocks differ. A paged-out anchor
+    // precedes the newest page, as does a submission to an empty chat.
+    const position = item.afterId ? (positions.get(item.afterId) ?? 0) : 0;
+    while (cursor < position) displayed.push(messages[cursor++]!);
+    displayed.push(item.message);
+    return true;
+  });
+  return {
+    messages: displayed.length ? displayed.concat(messages.slice(cursor)) : messages,
+    remaining: remaining.length === submitted.length ? submitted : remaining,
+  };
+}
 
 export interface ChatNavigationTurn {
   id: string;
@@ -8,15 +46,33 @@ export interface ChatNavigationTurn {
   reply?: Pick<ChatMessage, 'id' | 'text'>;
 }
 
+function assistantReply(message: ChatMessage): string {
+  if (message.role !== 'assistant' || message.card || message.userInputRequest) return '';
+  if (
+    message.source?.kind !== 'speak' &&
+    (message.source || (message.origin && message.origin !== 'agent'))
+  )
+    return '';
+  return message.text.trim();
+}
+
 export function latestAssistantReply(messages: readonly ChatMessage[]): string {
   for (let index = messages.length - 1; index >= 0; index--) {
-    const message = messages[index]!;
-    if (message.role !== 'assistant' || message.card || message.userInputRequest) continue;
-    const spoken = message.source?.kind === 'speak';
-    if (!spoken && (message.source || (message.origin && message.origin !== 'agent'))) continue;
-    if (message.text.trim()) return message.text.trim();
+    const reply = assistantReply(messages[index]!);
+    if (reply) return reply;
   }
   return '';
+}
+
+export function assistantRepliesByRun(rows: readonly { message: ChatMessage }[]) {
+  const replies = new Map<string, string>();
+  for (const { message } of rows) {
+    const runId = message.source?.kind === 'speak' ? message.source.runId : message.runId;
+    if (!runId) continue;
+    const text = assistantReply(message);
+    if (text) replies.set(runId, text);
+  }
+  return replies;
 }
 
 export function chatNavigationTurns(
@@ -87,22 +143,6 @@ export function chatNavigationTurns(
       turn.reply = { id: message.id, text: message.text.trim() };
   }
   return result;
-}
-
-export function stripSidechatSystemText(text: string) {
-  const visible = text
-    .replace(
-      /^# AGENTS\.md instructions for [^\r\n]+\r?\n\s*<INSTRUCTIONS>[\s\S]*?<\/INSTRUCTIONS>/gm,
-      '',
-    )
-    .replace(/<!--\s*serverRequestId\s*=[\s\S]*?(?:-->|$)/g, '')
-    .replace(/<system-reminder\s*\/>/g, '')
-    .replace(/<system-reminder\s*>[\s\S]*?(?:<\/system-reminder\s*>|$)/g, '')
-    .replace(
-      /<(environment_context|resource_context|guardian_tool_descriptions|in-app-browser-context|external_browser_tabs|external_codex_apps_open_page|external_codex_apps_selected_page_part_\d+_of_\d+)\s*>[\s\S]*?<\/\1\s*>/g,
-      '',
-    );
-  return visible === text ? text : visible.trim();
 }
 
 export function sidechatDisplayMessages(messages: readonly ChatMessage[]): ChatMessage[] {
@@ -198,7 +238,7 @@ export function chatTimeline(
       ),
     });
   }
-  return { rows, firstReplyByRun, mergedRuns };
+  return { rows, mergedRuns };
 }
 
 export function sidechatRunPresentation(
@@ -264,4 +304,53 @@ export function sidechatRunPresentation(
   const hasCurrentFeed = Boolean(pendingMessage || (currentRun && anchors.has(currentRun.runId)));
   const failedTools = currentRun && !hasCurrentFeed ? currentRun.failedToolCalls : 0;
   return { sidechatRunRows, pendingMessage, replies, hasCurrentFeed, failedTools };
+}
+
+export type SeenMessage = Pick<ChatMessage, 'id' | 'role' | 'runId'>;
+
+// null requests an older window. undefined means there is no reliable question to target.
+export function unreadQuestion(
+  chat: Pick<ChatSnapshot, 'messages' | 'runs' | 'turnMessageId' | 'hasEarlier' | 'runId'>,
+  lastSeen: SeenMessage | undefined,
+): string | null | undefined {
+  const missing = chat.hasEarlier ? null : undefined;
+  const turns = chatNavigationTurns(
+    sidechatDisplayMessages(chat.messages),
+    chat.runs ?? [],
+    'history',
+  );
+  if (!lastSeen) {
+    // On first observation the review badge describes only the current turn.
+    const trigger = chat.runs?.find((run) => run.runId === chat.runId)?.trigger;
+    const id = chat.turnMessageId ?? (trigger?.kind === 'human' ? trigger.messageId : undefined);
+    if (turns.some((turn) => turn.id === id)) return id;
+    const question =
+      chat.runId && chat.messages.find((m) => m.role === 'user' && m.runId === chat.runId);
+    if (question && turns.some((turn) => turn.id === question.id)) return question.id;
+    return id && !chat.messages.some((m) => m.id === id) ? missing : undefined;
+  }
+  let boundary = chat.messages.findIndex((m) => m.id === lastSeen.id);
+  // A native echo and its locally verified question can have different IDs.
+  if (boundary < 0 && lastSeen.runId && lastSeen.role === 'user')
+    boundary = chat.messages.findIndex((m) => m.role === 'user' && m.runId === lastSeen.runId);
+  if (boundary < 0) return missing;
+  const unread = new Set(chat.messages.slice(boundary + 1).map((m) => m.id));
+  const turn = turns.find((t) => unread.has(t.id) || (t.reply && unread.has(t.reply.id)));
+  if (turn) return turn.id;
+  return unread.size && !turns.length ? missing : undefined;
+}
+
+// Keep the opening window stable when a live snapshot replaces just its newest page.
+export function retainOpeningPage(opening: ChatSnapshot, next: ChatSnapshot): ChatSnapshot {
+  if (!next.hasEarlier || opening.conversationId !== next.conversationId) return next;
+  const first = next.messages[0]?.id;
+  const start = opening.messages.findIndex((m) => m.id === first);
+  if (start <= 0) return next;
+  const runs = new Set(next.runs?.map((run) => run.runId));
+  return {
+    ...next,
+    messages: [...opening.messages.slice(0, start), ...next.messages],
+    runs: [...(opening.runs ?? []).filter((run) => !runs.has(run.runId)), ...(next.runs ?? [])],
+    hasEarlier: !!opening.hasEarlier,
+  };
 }

@@ -1,12 +1,14 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { mkdtemp, rm } from 'node:fs/promises';
+import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { pathToFileURL } from 'node:url';
 import { openSqliteStorage } from '../../plugins/storage/sqlite/dist/index.js';
 import { createRuntimeConversationService } from '../../packages/conversations/dist/index.js';
 import { startGateway } from '../../packages/gateway/dist/index.js';
 import { createChatClient, createGatewayClient } from '../../packages/client-sdk/dist/index.js';
+import { createChatInlineImages } from '../../apps/runtime-service/dist/bootstrap/conversations/chat-inline-images.js';
 
 const owner = {
   scope: { tenantId: 'sidechat-test', accountId: 'alice', agentId: 'pa' },
@@ -286,6 +288,7 @@ test('inline image reads recheck one native history page and its session identit
         messages: [
           { id: 'one', role: 'assistant', text: '![image](' + id + '.png)' },
           { id: 'two', role: 'user', text: '![image](user.png)' },
+          { id: 'three', role: 'assistant', text: '[Report](report.md)' },
         ],
         nextCursor: 'deeper',
       };
@@ -318,10 +321,331 @@ test('inline image reads recheck one native history page and its session identit
     null,
   );
   assert.equal(calls.length, 1);
+  const report = await f.bundle.chatImageSource(owner, first, 'native:three');
+  assert.equal(report.text, '[Report](report.md)');
+  assert.equal(report.root, '/project');
   version = 'v2';
   assert.equal(await f.bundle.chatImageSource(owner, first, 'native:one'), null);
-  assert.equal(calls.length, 2);
+  assert.equal(calls.length, 3);
 });
+
+test('file previews use the visible sidechat Markdown and only a verified history root', async (t) => {
+  const trusted = await mkdtemp(join(tmpdir(), 'hh-verified-'));
+  const submitted = await mkdtemp(join(tmpdir(), 'hh-submitted-'));
+  for (const dir of [trusted, submitted]) t.after(() => rm(dir, { recursive: true, force: true }));
+  await writeFile(join(trusted, 'report.md'), '# Verified');
+  await writeFile(join(submitted, 'report.md'), '# Untrusted');
+  await writeFile(join(trusted, 'second.md'), '# Second');
+  const session = { nativeSessionId: 'history', nativeSessionVersion: 'v1', title: 'History' };
+  const prefix = '<system-reminder/>\n\n';
+  const visible = '[First](report.md) 🗂️ [Second](second.md)';
+  const text = prefix + visible.replace(' 🗂️ ', ' 🗂️ <!--serverRequestId=x-->');
+  const f = await fixture(t, {
+    async readHistorySession() {
+      return {
+        session,
+        messages: [
+          { id: 'report', role: 'assistant', text },
+          {
+            id: 'auto',
+            role: 'assistant',
+            text: '<' + pathToFileURL(join(trusted, 'report.md')).href + '>',
+          },
+        ],
+      };
+    },
+  });
+  const { conversationId } = await f.bundle.conversations.bindConversation(owner, {
+    ...session,
+    profileId: 'pi',
+    cwd: submitted,
+  });
+  const files = createChatInlineImages(f.bundle.chatImageSource, async (_, source) => ({
+    root: source.root ?? source.conversation.historySession.cwd,
+  }));
+  const preview = (offset) =>
+    files.previewMessageFile(owner, conversationId, 'native:report', offset);
+  assert.equal((await f.bundle.chat.get(owner, conversationId)).fileRoots, undefined);
+  assert.equal((await preview(0)).kind, 'unavailable');
+  session.cwd = trusted;
+  assert.deepEqual((await f.bundle.chat.get(owner, conversationId)).fileRoots, [trusted]);
+  assert.deepEqual(await preview(0), { kind: 'markdown', content: '# Verified' });
+  assert.deepEqual(await files.previewMessageFile(owner, conversationId, 'native:auto', 0), {
+    kind: 'markdown',
+    content: '# Verified',
+  });
+  assert.deepEqual(await preview(visible.indexOf('[Second]')), {
+    kind: 'markdown',
+    content: '# Second',
+  });
+  assert.equal((await preview(text.indexOf('[First]'))).kind, 'unavailable');
+  delete session.cwd;
+  assert.equal((await preview(0)).kind, 'unavailable');
+});
+
+test('an unnamed Pi session keeps Q1 when the latest 200 messages start with the answer to Q1', async (t) => {
+  const history = Array.from({ length: 201 }, (_, index) => {
+    const user = index % 2 === 0;
+    return {
+      id: String(index),
+      role: user ? 'user' : 'assistant',
+      text: (user ? 'Q' : 'A') + (Math.floor(index / 2) + 1),
+    };
+  });
+  const session = { nativeSessionId: 'unnamed', nativeSessionVersion: 'unnamed' };
+  const titles = [];
+  const f = await fixture(t, {
+    async readHistorySession(_context, _profile, _id, cursor, limit) {
+      const end = cursor ? Number(cursor) : history.length;
+      const start = Math.max(0, end - limit);
+      const messages = history.slice(start, end);
+      const title = messages.find((message) => message.role === 'user').text;
+      titles.push(title);
+      return {
+        session: { ...session, title },
+        messages,
+        ...(start && { nextCursor: String(start) }),
+      };
+    },
+  });
+  const { conversationId } = await f.bundle.conversations.bindConversation(owner, {
+    ...session,
+    profileId: 'pi',
+    title: 'Q1',
+  });
+  const view = await f.bundle.chat.get(owner, conversationId, 201);
+  assert.deepEqual(titles, ['Q2', 'Q1']);
+  assert.equal(view.messages.length, 201);
+  assert.equal(view.messages[0].text, 'Q1');
+  assert.equal(view.messages.at(-1).text, 'Q101');
+  assert.equal(view.title, 'Q1');
+});
+
+test('an expanded desktop history reopens the first image and link using their provider cursor', async (t) => {
+  const calls = [];
+  const session = {
+    nativeSessionId: 'long',
+    nativeSessionVersion: 'v1',
+    title: 'History',
+    cwd: '/project',
+  };
+  const messages = Array.from({ length: 201 }, (_, i) => ({
+    id: String(i),
+    role: 'assistant',
+    text: i === 0 ? '![Chart](chart.png) [Report](report.md)' : 'Turn ' + i,
+  }));
+  const f = await fixture(t, {
+    async readHistorySession(_context, _profile, id, cursor, limit) {
+      assert.equal(id, session.nativeSessionId);
+      assert.ok(limit > 0 && limit <= 200);
+      calls.push([cursor, limit]);
+      const end = cursor === 'older-page' ? 1 : messages.length;
+      const start = Math.max(0, end - limit);
+      return {
+        session,
+        messages: messages.slice(start, end),
+        ...(start && { nextCursor: 'older-page' }),
+      };
+    },
+  });
+  const { conversationId } = await f.bundle.conversations.bindConversation(owner, {
+    ...session,
+    profileId: 'pi',
+  });
+  const view = await f.bundle.chat.get(owner, conversationId, 201);
+  assert.equal(view.messages.length, 201);
+  assert.equal(view.messages[0].id, 'native:0');
+  assert.deepEqual(calls, [
+    [undefined, 200],
+    ['older-page', 1],
+  ]);
+  calls.length = 0;
+  const source = await f.bundle.chatImageSource(owner, conversationId, 'native:0');
+  assert.equal(source.text, messages[0].text);
+  assert.deepEqual(calls, [['older-page', 1]]);
+});
+
+test('link-heavy pages survive narrow reads, appends and eviction by other conversations', async (t) => {
+  const calls = [];
+  const history = Array.from({ length: 1602 }, (_, i) => ({
+    id: String(i),
+    role: 'assistant',
+    text: '[Report](' + i + '.md)',
+  }));
+  const f = await fixture(t, {
+    async readHistorySession(_context, _profile, id, cursor, limit) {
+      assert.ok(limit > 0 && limit <= 200);
+      calls.push({ cursor, limit });
+      const end = cursor ? Number(cursor) : history.length;
+      const start = Math.max(0, end - limit);
+      return {
+        session: {
+          nativeSessionId: id,
+          nativeSessionVersion: 'v1',
+          title: 'Page at ' + start,
+          cwd: '/project',
+        },
+        messages: history.slice(start, end),
+        ...(start && { nextCursor: String(start) }),
+      };
+    },
+  });
+  const bind = async (nativeSessionId) => {
+    const { conversationId } = await f.bundle.conversations.bindConversation(owner, {
+      profileId: 'pi',
+      nativeSessionId,
+      nativeSessionVersion: 'v1',
+      title: 'History',
+    });
+    return conversationId;
+  };
+  const id = await bind('long');
+  const snapshot = await f.bundle.chat.get(owner, id, 1602);
+  assert.equal(snapshot.messages.length, 1602);
+  assert.equal(snapshot.title, 'History');
+  const read = async (n) =>
+    assert.equal((await f.bundle.chatImageSource(owner, id, 'native:' + n))?.text, history[n].text);
+  calls.length = 0;
+  for (const n of [0, 999, 1402, 1175, 1601]) await read(n);
+  assert.equal(calls.length, 5);
+  await f.bundle.chat.get(owner, id, 1);
+  history.push({ id: '1602', role: 'assistant', text: '[More](more.md)' });
+  calls.length = 0;
+  await read(1601);
+  assert.deepEqual(calls, [{ cursor: undefined, limit: 200 }]);
+  await read(1402);
+  assert.equal(calls.length, 3);
+  // Churn through more than a full page index in a second window.
+  const other = await bind('other');
+  for (let i = 1; i <= 130; i++)
+    await f.bundle.chat.get(owner, other, 1, {
+      paged: true,
+      source: 'native',
+      nativeCursor: String(i),
+    });
+  calls.length = 0;
+  await read(0);
+  assert.deepEqual(calls, [{ cursor: '2', limit: 2 }]);
+  // Discard all in-memory page hints. The last visible reply on the eighth
+  // page has also moved past the eight-request recovery budget after append.
+  await f.restart();
+  calls.length = 0;
+  await read(0);
+  await read(2);
+  assert.equal(calls.length, 2);
+  calls.length = 0;
+  await read(1175);
+  assert.ok(calls.length <= 8);
+  assert.equal(
+    await f.bundle.chatImageSource({ ...owner, principalId: 'other' }, id, 'native:0'),
+    null,
+  );
+});
+
+test('OpenCode preview retries a stale page from the head within the lookup budget', async (t) => {
+  const { WorkspaceError } = await import('../../packages/harness-adapter/dist/index.js');
+  const session = {
+    nativeSessionId: 'ext',
+    nativeSessionVersion: 'ext',
+    title: 'Imported',
+    cwd: '/project',
+  };
+  const calls = [];
+  let stale = false;
+  const f = await fixture(t, {
+    listProfiles: [{ kind: 'opencode', profileId: 'opencode', hostId: 'test' }],
+    async readHistorySession(_context, _profile, _id, cursor) {
+      calls.push(cursor);
+      if (stale && cursor === 'old')
+        throw new WorkspaceError('rejected', 'Invalid or stale OpenCode history cursor');
+      if (!cursor) return { session, messages: [], nextCursor: stale ? 'fresh' : 'old' };
+      return { session, messages: [{ id: 'a', role: 'assistant', text: '[Report](report.md)' }] };
+    },
+  });
+  const { conversationId } = await f.bundle.conversations.bindConversation(owner, {
+    ...session,
+    profileId: 'opencode',
+  });
+  await f.bundle.chat.get(owner, conversationId, 1);
+  stale = true;
+  calls.length = 0;
+  const source = await f.bundle.chatImageSource(owner, conversationId, 'native:a');
+  assert.equal(source.root, session.cwd);
+  assert.deepEqual(calls, ['old', undefined, 'fresh']);
+  calls.length = 0;
+  assert.equal(
+    await f.bundle.chatImageSource(
+      { ...owner, delegationRef: 'other' },
+      conversationId,
+      'native:a',
+    ),
+    null,
+  );
+  assert.equal(calls.length, 0);
+});
+
+for (const count of [1400, 1600]) {
+  test(
+    'OpenCode recovers the oldest of ' +
+      count +
+      ' replies after appends and bounds repeated invalidation',
+    async (t) => {
+      const { WorkspaceError } = await import('../../packages/harness-adapter/dist/index.js');
+      const session = {
+        nativeSessionId: 'ext',
+        nativeSessionVersion: 'ext',
+        title: 'Imported',
+        cwd: '/project',
+      };
+      let total = count;
+      let invalidateHead = false;
+      let calls = 0;
+      const f = await fixture(t, {
+        listProfiles: [{ kind: 'opencode', profileId: 'opencode', hostId: 'test' }],
+        async readHistorySession(_context, _profile, _id, cursor, limit) {
+          calls++;
+          const [revision, end] = cursor ? cursor.split(':').map(Number) : [total, total];
+          if (revision !== total)
+            throw new WorkspaceError('rejected', 'Invalid or stale OpenCode history cursor');
+          const start = Math.max(0, end - limit);
+          const page = {
+            session,
+            messages: Array.from({ length: end - start }, (_, i) => ({
+              id: String(start + i),
+              role: 'assistant',
+              text: start + i === 0 ? '[Report](report.md)' : 'reply',
+            })),
+            ...(start && { nextCursor: revision + ':' + start }),
+          };
+          if (!cursor && invalidateHead) {
+            total++;
+            if (invalidateHead === 'once') invalidateHead = false;
+          }
+          return page;
+        },
+      });
+      const { conversationId } = await f.bundle.conversations.bindConversation(owner, {
+        ...session,
+        profileId: 'opencode',
+      });
+      await f.bundle.chat.get(owner, conversationId, count);
+      const read = () => f.bundle.chatImageSource(owner, conversationId, 'native:0');
+      for (const race of [false, 'once']) {
+        total++;
+        invalidateHead = race;
+        assert.equal((await read()).text, '[Report](report.md)');
+        calls = 0;
+        assert.equal((await read()).root, session.cwd);
+        assert.equal(calls, 1);
+      }
+      total++;
+      invalidateHead = true;
+      calls = 0;
+      assert.equal(await read(), null);
+      assert.equal(calls, 5);
+    },
+  );
+}
 
 test('restoring an unconfigured sidechat commits its native model or the available default without replacing an explicit choice', async (t) => {
   const profileId = 'codex';

@@ -22,23 +22,17 @@ const nonInterfaceText = new Map([
   ],
   ['onboarding.tsx', new Set(['我最近主要在忙： 接下来最重要的是： 希望 hi harness 帮我：'])],
   [
-    'items-page.tsx',
-    new Set([
-      // Drafts passed to the assistant.
-      '请协助处理下面这条事项，仍由我负责完成。',
-      '请协助处理下面这条任务，仍由我负责完成。',
-      '事项：',
-      '事项编号：',
-      '任务：',
-      '任务编号：',
-      '目标编号：',
-    ]),
-  ],
-  [
     'message-references.ts',
     new Set([
       // Footer embedded in legacy chat messages. The UI strips it before rendering.
       '引用 {ref.sourceLabel} · {ref.title}',
+    ]),
+  ],
+  [
+    'schedule-status.ts',
+    new Set([
+      // Runtime's stored occurrence prefix, stripped before displaying the instruction.
+      '计划触发时刻：{plannedAt}',
     ]),
   ],
   [

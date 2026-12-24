@@ -35,6 +35,10 @@ internal sealed class InstalledTransport(InstalledRuntime runtime, CoreWebView2 
 
     private readonly Dictionary<string, string> assets = new(StringComparer.Ordinal);
 
+    private static bool IsWebPreview(Uri url) =>
+        url.Scheme is "https" or "http" && url.Host.Length > 0 && url.UserInfo.Length == 0 &&
+        url.Authority != InstalledRuntime.Origin.Authority;
+
     public void Bind()
     {
         var web = Path.Combine(runtime.Resources, "web");
@@ -44,7 +48,9 @@ internal sealed class InstalledTransport(InstalledRuntime runtime, CoreWebView2 
             CoreWebView2WebResourceRequestSourceKinds.All);
         core.WebResourceRequested += Forward;
         core.Settings.AreDevToolsEnabled = false;
-        core.FrameNavigationStarting += (_, args) => args.Cancel = args.Uri is not ("about:blank" or "about:srcdoc");
+        core.FrameNavigationStarting += (_, args) => args.Cancel =
+            args.Uri is not ("about:blank" or "about:srcdoc") &&
+            (args.IsUserInitiated || !Uri.TryCreate(args.Uri, UriKind.Absolute, out var url) || !IsWebPreview(url));
         core.PermissionRequested += (_, args) => args.State = CoreWebView2PermissionState.Deny;
     }
 
@@ -61,7 +67,7 @@ internal sealed class InstalledTransport(InstalledRuntime runtime, CoreWebView2 
         var headers = "Content-Type: " + type + "\r\nX-Content-Type-Options: nosniff";
         if (path == "/index.html")
         {
-            headers += $"\r\nContent-Security-Policy: default-src 'none'; media-src data:; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: {ModelIconSource}; font-src 'self' data:; connect-src 'self'{AnalyticsSource}; frame-src 'self' blob:; object-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'";
+            headers += $"\r\nContent-Security-Policy: default-src 'none'; media-src data:; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: {ModelIconSource}; font-src 'self' data:; connect-src 'self'{AnalyticsSource}; frame-src 'self' blob: https: http:; object-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'";
             // Set the saved host language before ES modules initialize renderer strings.
             var html = File.ReadAllText(file).Replace("<html lang=\"zh-CN\">", "<html lang=\"" + runtime.Language + "\">", StringComparison.Ordinal);
             html = html.Replace("<head>", $"<head><meta name=\"hh-launch-id\" content=\"{LaunchId}\">", StringComparison.Ordinal);
@@ -87,6 +93,13 @@ internal sealed class InstalledTransport(InstalledRuntime runtime, CoreWebView2 
             DesktopActions.IsApplicationPage(core.Source, InstalledRuntime.Origin) &&
             ModelIconSource.Length > 0 && e.Request.Uri.StartsWith(ModelIconSource, StringComparison.Ordinal) &&
             Regex.IsMatch(e.Request.Uri[ModelIconSource.Length..], @"\A[a-zA-Z0-9_-]+\z"))
+            return;
+        // Web previews never use the authenticated application transport.
+        if (e.Request.Method == "GET" && IsWebPreview(url) &&
+            e.RequestedSourceKind == CoreWebView2WebResourceRequestSourceKinds.Document &&
+            e.ResourceContext is (CoreWebView2WebResourceContext.Document or
+                CoreWebView2WebResourceContext.Stylesheet or CoreWebView2WebResourceContext.Image) &&
+            DesktopActions.IsApplicationPage(core.Source, InstalledRuntime.Origin))
             return;
         bool own = url.Scheme == "https" && url.UserInfo.Length == 0 && url.Authority == InstalledRuntime.Origin.Authority;
         string path = url.AbsolutePath;

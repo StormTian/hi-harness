@@ -16,26 +16,18 @@ internal sealed partial class CompanionWindow
     private readonly Border usage = new() {
         Background = Brushes.White, BorderBrush = PanelLine, BorderThickness = new Thickness(1),
         CornerRadius = new CornerRadius(15), Width = 292, Padding = new Thickness(13),
-        VerticalAlignment = VerticalAlignment.Top, HorizontalAlignment = HorizontalAlignment.Right,
-        Margin = new Thickness(0, 62, 13, 0), Visibility = Visibility.Collapsed,
-        Effect = new System.Windows.Media.Effects.DropShadowEffect { BlurRadius = 16, ShadowDepth = 3, Opacity = 0.16 }
+        HorizontalAlignment = HorizontalAlignment.Center, Visibility = Visibility.Collapsed
     };
-    private readonly DispatcherTimer usageExit = new() { Interval = TimeSpan.FromMilliseconds(180) };
     private readonly DispatcherTimer countdown = new() { Interval = TimeSpan.FromMinutes(1) };
     private readonly ComboBox filter = new() { MaxWidth = 120, FontSize = 11 };
     private readonly StackPanel balances = new();
     private readonly TextBlock usageTitle = PanelText("", 12, FontWeights.SemiBold);
     private readonly TextBlock updated = PanelText("", 10, FontWeights.Normal, PanelMuted);
-    private readonly Button usageButton = PanelButton(new System.Windows.Shapes.Path {
-        Data = Geometry.Parse("M1,14 L1,10 M7,14 L7,6 M13,14 L13,2"), StrokeThickness = 3,
-        StrokeStartLineCap = PenLineCap.Round, StrokeEndLineCap = PenLineCap.Round, Stroke = PanelMuted
-    }, 32, 32);
     private CancellationTokenSource? usageRequest;
     private PetQuota[] quotas = [];
     private string? usageIdentity;
-    private bool pinned;
 
-    private void SetupUsage(Border card)
+    private void SetupUsage()
     {
         var body = new StackPanel();
         var heading = new DockPanel { Margin = new Thickness(0, 0, 0, 8) };
@@ -43,60 +35,25 @@ internal sealed partial class CompanionWindow
         heading.Children.Add(filter);
         heading.Children.Add(usageTitle);
         body.Children.Add(heading);
-        body.Children.Add(new ScrollViewer { Content = balances, MaxHeight = 202,
-            HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled, VerticalScrollBarVisibility = ScrollBarVisibility.Auto });
+        // The shared viewport scrolls the whole card, including the header and timestamp.
+        body.Children.Add(balances);
         updated.Margin = new Thickness(0, 8, 0, 0);
         body.Children.Add(updated);
         usage.Child = body;
 
-        void Leave(object sender, MouseEventArgs e)
-        {
-            if (!pinned) usageExit.Start();
-        }
-        usageButton.MouseEnter += (_, _) => {
-            usageExit.Stop();
-            if (!usage.IsVisible) _ = ShowUsage();
-        };
-        usage.MouseEnter += (_, _) => usageExit.Stop();
-        usage.MouseLeave += Leave;
-        usageButton.MouseLeave += Leave;
-        usageExit.Tick += (_, _) => {
-            usageExit.Stop();
-            if (!pinned && !usage.IsMouseOver && !usageButton.IsMouseOver) HideUsage();
-        };
-        usageButton.Click += (_, _) => {
-            if (pinned) { HideUsage(); return; }
-            pinned = true;
-            if (!usage.IsVisible) _ = ShowUsage();
-        };
-        filter.DropDownOpened += (_, _) => pinned = true;
         filter.SelectionChanged += (_, _) => RenderLimits();
         countdown.Tick += (_, _) => RenderLimits();
         panel.Closed += (_, _) => HideUsage();
-        card.PreviewMouseDown += (_, e) => {
-            if (!usage.IsVisible || usage.IsMouseOver || usageButton.IsMouseOver) return;
-            HideUsage();
-            e.Handled = true;
-        };
-        card.PreviewKeyDown += (_, e) => {
-            if (e.Key != Key.Escape) return;
-            if (usage.IsVisible) { HideUsage(); card.Focus(); }
-            else panel.IsOpen = false;
-            e.Handled = true;
-        };
     }
 
     private void HideUsage()
     {
-        usageExit.Stop();
         countdown.Stop();
         usageRequest?.Cancel();
         usageRequest?.Dispose();
         usageRequest = null;
         usageIdentity = null;
-        pinned = false;
         usage.Visibility = Visibility.Collapsed;
-        ((System.Windows.Shapes.Path)usageButton.Content).Stroke = PanelMuted;
         quotas = [];
         filter.Items.Clear();
         balances.Children.Clear();
@@ -105,7 +62,6 @@ internal sealed partial class CompanionWindow
     private async Task ShowUsage()
     {
         usage.Visibility = Visibility.Visible;
-        ((System.Windows.Shapes.Path)usageButton.Content).Stroke = Brushes.RoyalBlue;
         usageTitle.Text = main.PetText("pet.usage");
         updated.Visibility = filter.Visibility = Visibility.Collapsed;
         balances.Children.Add(PanelText(main.PetText("pet.usageLoading"), 11, FontWeights.Normal, PanelMuted));
@@ -118,7 +74,7 @@ internal sealed partial class CompanionWindow
         }
         catch (Exception) { result = []; }
         if (token.IsCancellationRequested) return;
-        if (usageIdentity != pets.Identity) { HideUsage(); return; }
+        if (usageIdentity != pets.Identity) { panel.IsOpen = false; return; }
         quotas = result;
         balances.Children.Clear();
         if (quotas.Length == 0) {

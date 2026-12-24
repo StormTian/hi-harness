@@ -1,7 +1,8 @@
-import { goalEventMaterial } from '@hi-harness/context';
+import { goalEventMaterial, renderEventBatches } from '@hi-harness/context';
 import { observePreparation } from '@hi-harness/observability';
 import {
   ApplicationError,
+  DecidedEventsBatchSchema,
   type DecisionSnapshot,
   type Goal,
   type ReceivedEvent,
@@ -291,33 +292,89 @@ export function withEventContext(
           ),
         };
       }
-      if (goal) {
-        // Held deliveries store a serialized batch (or, on older versions, a clipped array).
-        // Resolve the trusted reference before replaying either format as session material.
-        const messages = await Promise.all(
-          input.messages.map(async (message) => {
-            if (
-              message.messageId === input.trigger.messageId ||
-              !message.sourceRef?.startsWith('event:') ||
-              !(message.text.startsWith('{"batch_id":') || message.text.startsWith('[{"tag":'))
-            )
-              return message;
-            return {
-              ...message,
-              text: goalEventMaterial(await targetBatch(message.sourceRef.slice(6))),
-            };
-          }),
-        );
-        input = { ...input, messages };
-      }
       const source = input.inputTrigger ?? input.runTrigger;
-      if (source?.kind !== 'event') return compiler.compile(context, input);
-      const eventBatch = await targetBatch(source.sourceId);
-      const pack = await compiler.compile(context, {
-        ...input,
-        trigger: { ...input.trigger, text: source.summary },
-        eventBatch,
-      });
+      const eventBatch = source?.kind === 'event' ? await targetBatch(source.sourceId) : undefined;
+      const batches = eventBatch ? [eventBatch] : [];
+      // Main already stores the target-specific batch. Reuse that snapshot without
+      // another storage lookup; legacy clips and non-batch messages stay unchanged.
+      function heldMain(text: string) {
+        if (!text.startsWith('{"batch_id":')) return;
+        try {
+          const parsed = DecidedEventsBatchSchema.safeParse(JSON.parse(text));
+          if (
+            parsed.success &&
+            parsed.data.events.every(
+              ({ decision_result: { target } }) =>
+                target.type === 'main_session' && target.id === input.conversation.conversationId,
+            )
+          )
+            return parsed.data;
+        } catch {
+          // A human-readable delivery summary can also start with a brace.
+        }
+        return;
+      }
+      const messages =
+        goal ||
+        (input.eventPaging &&
+          input.messages.some(
+            (m) => m.messageId !== input.trigger.messageId && m.sourceRef?.startsWith('event:'),
+          ))
+          ? await Promise.all(
+              input.messages.map(async (message) => {
+                if (
+                  message.messageId === input.trigger.messageId ||
+                  !message.sourceRef?.startsWith('event:') ||
+                  !(message.text.startsWith('{"batch_id":') || message.text.startsWith('[{"tag":'))
+                )
+                  return { message };
+                const queued =
+                  !message.steering && message.seq > (input.binding?.acceptedThroughSeq ?? 0);
+                if (!goal) return { message, batch: queued ? heldMain(message.text) : undefined };
+                // Goal material must always be rebuilt from the trusted, target-filtered batch.
+                const batch = await targetBatch(message.sourceRef.slice(6));
+                return input.eventPaging && queued
+                  ? { message, batch }
+                  : { message: { ...message, text: goalEventMaterial(batch) } };
+              }),
+            )
+          : undefined;
+      for (const item of messages ?? []) if (item.batch) batches.push(item.batch);
+      const projection =
+        input.eventPaging && batches.length ? renderEventBatches(batches, goal) : undefined;
+      function compile(rendered?: typeof projection) {
+        let index = eventBatch ? 1 : 0;
+        return compiler.compile(context, {
+          ...input,
+          ...(messages
+            ? {
+                messages: messages.map(({ message, batch }) => {
+                  if (!batch) return message;
+                  const text = rendered?.texts[index++];
+                  if (goal) return { ...message, text: text ?? goalEventMaterial(batch) };
+                  return rendered?.partial ? { ...message, text: text! } : message;
+                }),
+              }
+            : {}),
+          ...(eventBatch && source?.kind === 'event'
+            ? {
+                trigger: { ...input.trigger, text: source.summary },
+                eventBatch,
+                ...(rendered ? { eventBatchText: rendered.texts[0]! } : {}),
+              }
+            : {}),
+        });
+      }
+      let pack = await compile(projection);
+      // A custom compiler can narrow the profile's catalog for this particular run.
+      // Reuse the resolved deliveries, without granting the missing tool.
+      if (
+        projection?.partial &&
+        pack.runtime?.toolNames &&
+        !pack.runtime.toolNames.includes('events_search')
+      )
+        pack = await compile();
+      if (!eventBatch) return pack;
       const instructions = eventBatch.events.flatMap(({ event, decision_result }) => {
         const body = event.body;
         return decision_result.tag === 'do' &&

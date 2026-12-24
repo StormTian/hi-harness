@@ -68,3 +68,7 @@ export function forwardRailWheel(
   scroller.scrollTop += dy;
   return true;
 }
+
+export function openingScroll(unreadId: string | undefined, mounted: boolean) {
+  return unreadId && mounted ? 'question' : 'bottom';
+}

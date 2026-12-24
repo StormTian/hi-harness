@@ -1287,7 +1287,7 @@ export function createOutputService(deps: OutputDependencies): OutputService {
       r.expression = {
         version: r.expression!.version,
         conversation,
-        preview: conversation.slice(0, 160),
+        preview: desktopPreview(conversation),
       };
     }
     async function expireMember(r: Record) {
@@ -1780,7 +1780,11 @@ export function createOutputService(deps: OutputDependencies): OutputService {
       const target = await deps.digest.main(context);
       const text = parts?.text ?? r.input.content.text;
       const waiting = await finish(context, id, (v) => {
-        v.expression = { version: v.version + 1, conversation: text, preview: text.slice(0, 160) };
+        v.expression = {
+          version: v.version + 1,
+          conversation: text,
+          preview: desktopPreview(text),
+        };
         if (parts?.outcomes) v.actionOutcomes = parts.outcomes;
         v.status = 'deferred';
         v.digestTarget = target;

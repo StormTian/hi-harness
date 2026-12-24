@@ -22,6 +22,7 @@ import {
 } from '@hi-harness/memory/generation';
 import type { PlannedMemoryStore, SqliteStorageHandle } from '@hi-harness/storage';
 import { centerExcerpt } from './memory-context.js';
+import { memoryGetDescription } from './memory-get-description.js';
 import { createOriginalReads } from './original-context.js';
 import { normalizeMemoryTag, type RecalledMemoryTags } from './recalled-tags.js';
 import type { RuntimeServiceDependencies } from '../../api.js';
@@ -354,8 +355,7 @@ export function withMemoryRead(
         ),
         {
           name: 'memory_get',
-          description:
-            '读取召回记忆全文或核查原文证据。仅在相关记忆确实缺少确切答案或两条记忆给出明确互斥数字/事实时，用本轮召回原样提供的短标签数组 ids 及聚焦 query 批量获取逐字证据与关联原文片段；也可传 path（本轮召回提供的短标签、local/<memoryId> 或 remote/memory/<file>.md）读取全文，from 从1起（可传 memory_search 返回的 fromLine），lines最多120。',
+          description: memoryGetDescription,
           inputSchema: z.toJSONSchema(input, { target: 'draft-7', io: 'input' }) as Record<
             string,
             JsonValue

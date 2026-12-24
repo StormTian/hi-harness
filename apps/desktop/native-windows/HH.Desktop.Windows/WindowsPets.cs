@@ -17,7 +17,7 @@ namespace HH.Desktop.Windows;
 internal sealed class WindowsPets : IDisposable
 {
     private sealed record Preferences(string? Desired = null, double Scale = 1, bool LabelAutoHide = false,
-        DateTimeOffset? MutedUntil = null, string[]? ReadResults = null, bool PreviewReplies = true);
+        DateTimeOffset? MutedUntil = null, string[]? ReadResults = null, bool PreviewReplies = true, string[]? SeenActions = null);
     private readonly InstalledRuntime? runtime;
     private readonly string data;
     private readonly DesktopWindow owner;
@@ -55,14 +55,18 @@ internal sealed class WindowsPets : IDisposable
         if (muted) InterruptDelivery();
     }
     internal bool IsResultRead(JsonElement item) => PetSnapshot.IsResultRead(item, preferences.ReadResults);
-    internal bool MarkResultsRead(IEnumerable<JsonElement> items)
+    internal bool IsSeen(JsonElement item) => PetSnapshot.IsSeen(item, preferences.ReadResults, preferences.SeenActions);
+    private bool MarkSeen(IEnumerable<JsonElement> items)
     {
         if (identity == null) return false;
-        var unread = items.Where(item => !item.GetProperty("requiresAction").GetBoolean() && !IsResultRead(item))
-            .Select(item => Field(item, "key")).ToArray();
-        if (unread.Length == 0) return false;
+        var unread = items.Where(item => !IsSeen(item)).ToLookup(item => item.GetProperty("requiresAction").GetBoolean(),
+            item => Field(item, "key"));
+        if (unread.Count == 0) return false;
         try {
-            Save(preferences with { ReadResults = [.. preferences.ReadResults ?? [], .. unread] });
+            Save(preferences with {
+                ReadResults = [.. preferences.ReadResults ?? [], .. unread[false]],
+                SeenActions = [.. preferences.SeenActions ?? [], .. unread[true]]
+            });
             return true;
         } catch (Exception error) when (error is IOException or UnauthorizedAccessException) {
             Console.Error.WriteLine("pet_mark_read: " + error.GetType().Name);
@@ -162,13 +166,13 @@ internal sealed class WindowsPets : IDisposable
             var pending = live.GetProperty("items").EnumerateArray().Select(PetApproval.FromItem).ToHashSet();
             foreach (var key in decisions.Keys.Where(key => !pending.Contains(key)).ToArray()) decisions.Remove(key);
         }
-        var readChanged = attention?.MarkViewed(owner.ViewedCompanionConversation, MarkResultsRead) == true;
+        var readChanged = attention?.MarkViewed(owner.ViewedCompanionConversation, MarkSeen) == true;
         AttentionChanged?.Invoke(Attention, notify, readChanged);
     }
 
     private PetOutputs.Target? SelectOutput(string expected, JsonElement item)
     {
-        if (identity != expected || IsMuted || owner.IsMainForeground || owner.PetReading || IsResultRead(item)) return null;
+        if (identity != expected || IsMuted || owner.IsMainForeground || owner.PetReading || IsSeen(item)) return null;
         if (!owner.PetVisible) return prepareToast?.Invoke(expected, item);
         if (!PetBubble.Eligible(item)) return null;
         return new("companion_bubble", (current, preview) => owner.ShowPetBubble(current, expected, preview));

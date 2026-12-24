@@ -3,6 +3,7 @@ import { t } from '../../../i18n/locale.js';
 import { FileReference } from './message-markdown.js';
 import { attachmentImage, ChatImage } from '../chat-image.js';
 import {
+  attachmentIdFromPath,
   extractAttachmentLinks,
   type ParsedAttachmentLink,
 } from '@hi-harness/contracts/chat-attachment';
@@ -116,9 +117,13 @@ export function UserMessage({
               return <ReferenceChip key={index} reference={part} inline onPreview={onPreview} />;
             if ('image' in part)
               return <ChatImage key={index} image={part.image} name={part.name} />;
+            const attachmentId = attachmentIdFromPath(part.path);
+            if (!attachmentId) return part.name;
             return (
               <div className="message-markdown" key={index}>
-                <FileReference path={part.path}>{part.name}</FileReference>
+                <FileReference path={part.path} fileScope={{ attachmentId }}>
+                  {part.name}
+                </FileReference>
               </div>
             );
           })}

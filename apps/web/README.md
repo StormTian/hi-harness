@@ -10,6 +10,8 @@ pnpm --filter @hi-harness/web dev
 
 Deploy the contents of `apps/web/dist/site/` to a trusted HTTPS origin. Serve the directory with a trailing slash and keep its assets together. The browser must support WebCrypto Ed25519 and X25519, IndexedDB and non-exportable signing keys. Serve the Web application from an origin you trust to deliver the client code. Never put Hub credentials in the bundle. Image previews need `blob:` in `img-src`.
 
+Assistant replies preserve spaces in inline code and render standalone `<br>` lines as breaks. Numbered tasks keep their list numbers alongside read-only checkboxes. Footnote references and return links stay within their reply, including repeated references and labels ending in a number.
+
 ## Pair and reconnect
 
 Sign in to the managing desktop and open Settings → Multi-device. Generate an encrypted Direct or Hub invitation per browser. In the Web client, choose **Scan QR code**, allow camera access and frame the pairing code. The browser decodes the image locally and starts pairing. Use HTTPS or localhost for camera access. You can also paste the fresh `hhpair://v1?d=…` link or open the Web URL with `#/pair?d=…` appended. The client removes the fragment before connecting. Demo Mode uses only in-memory examples.

@@ -40,6 +40,7 @@ interface PickerProps {
   directoryError?: boolean | undefined;
   selected: RuntimeModelSelection | undefined;
   scope: 'goal' | 'history' | 'main';
+  sidechatRuntimeIds?: readonly string[] | undefined;
   label: string;
   placeholder: string;
   disabled: boolean;
@@ -136,8 +137,12 @@ export function ModelPicker(props: PickerProps) {
     : (activeModel?.levelLabel ??
       (activeModel?.levelKey ? formatEffortLabel(activeModel.levelKey) : undefined));
   const availableProfiles = useMemo(
-    () => profiles.filter((p) => !history || p.profileId === profileId),
-    [profiles, history, profileId],
+    () =>
+      profiles.filter(
+        (p) =>
+          !history || p.profileId === profileId || props.sidechatRuntimeIds?.includes(p.profileId),
+      ),
+    [profiles, history, profileId, props.sidechatRuntimeIds],
   );
   const resolvedTab =
     tab === UNCONNECTED_OPENCODE_PROFILE_ID
@@ -391,7 +396,7 @@ export function ModelPicker(props: PickerProps) {
               profiles={profiles}
               active={profileId}
               tab={resolvedTab}
-              history={history}
+              availableProfiles={availableProfiles}
               loading={Boolean(props.directoryLoading)}
               browse={browse}
               preload={(id) => {

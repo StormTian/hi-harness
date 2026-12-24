@@ -37,7 +37,7 @@ export function UiSelect({
   describedBy?: string | undefined;
   id?: string;
   placeholder?: string;
-  appearance?: 'toolbar' | 'field' | 'compact';
+  appearance?: 'toolbar' | 'field' | 'compact' | 'inline';
   triggerIcon?: ReactNode;
   hideTriggerValue?: boolean;
   required?: boolean;
@@ -95,7 +95,7 @@ export function UiSelect({
           className="ui-select-menu"
           aria-label={accessibleLabel}
           position="popper"
-          side={appearance === 'field' || triggerIcon ? 'bottom' : 'top'}
+          side={appearance === 'field' || appearance === 'inline' || triggerIcon ? 'bottom' : 'top'}
           align={appearance === 'compact' ? 'end' : 'start'}
           sideOffset={6}
           collisionPadding={12}

@@ -6,6 +6,8 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
 import { createHarnessRuntime, runHarnessInference } from '@hi-harness/execution';
+import { legacyMemoryGetDescription } from '../../apps/runtime-service/dist/bootstrap/memory/memory-get-description.js';
+import { withMemoryRead } from '../../apps/runtime-service/dist/bootstrap/memory/memory-read.js';
 import { createRuntimeHost } from '../../apps/runtime-service/dist/harnesses.js';
 import { createRuntimeConversationService } from '../../packages/conversations/dist/index.js';
 import { openSqliteStorage } from '../../plugins/storage/sqlite/dist/index.js';
@@ -64,7 +66,11 @@ test(
       traceId: 'test',
     };
     const storage = await openSqliteStorage({ dataRoot: join(root, 'data') });
-    async function open() {
+    const tools = withMemoryRead({ list: async () => [] }, () => undefined);
+    const memoryGet = (await tools.list(context, 'native')).find(
+      (tool) => tool.name === 'memory_get',
+    );
+    async function open(description = memoryGet.description) {
       const host = createRuntimeHost({
         bindRuntime: createHarnessRuntime,
         completeInference: runHarnessInference,
@@ -83,7 +89,11 @@ test(
             },
           },
         ],
-        tools: { list: async () => [], invoke: async () => assert.fail('unexpected tool') },
+        sidechatToolNames: ['memory_get'],
+        tools: {
+          list: async () => [{ ...memoryGet, description }],
+          invoke: async () => assert.fail('unexpected tool'),
+        },
       });
       const bundle = createRuntimeConversationService({
         storage,
@@ -115,7 +125,8 @@ test(
         },
       };
     }
-    let app = await open();
+    // Existing threads and their forks inherit the pre-upgrade tool declaration.
+    let app = await open(legacyMemoryGetDescription);
     try {
       const { conversationId } = await app.client.createHistoryDraft('codex', randomUUID());
       await app.client.manageSidechats({ action: 'rename', conversationId, name: 'Original' });
@@ -167,7 +178,8 @@ test(
       assert.match(JSON.stringify(requests[2]), /keep-this/);
       assert.doesNotMatch(JSON.stringify(requests[2]), /original-only|answer-2/);
       assert.deepEqual((await app.client.get(conversationId)).messages, source.messages);
-      await turn(conversationId, 'continue-original');
+      const continued = await turn(conversationId, 'continue-original');
+      assert.equal(continued.nativeSessionId, source.nativeSessionId);
       assert.match(JSON.stringify(requests[3]), /original-only/);
       assert.doesNotMatch(JSON.stringify(requests[3]), /branch-only/);
       const inherited = next.messages[1];

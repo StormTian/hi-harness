@@ -88,6 +88,7 @@ export const sourceKeysSchema = z
   .array(z.array(z.string().min(1).max(256)).min(1).max(12))
   .max(200);
 export const startIdeaSchema = z.strictObject({
+  previewOnly: z.literal(true).optional(),
   requestId: z.string().min(1).max(200),
   activationId: z.string().min(1).max(128),
   locale: ideaLocale.optional(),

@@ -144,6 +144,8 @@ Pet 目录合并发行内置资源与 dataRoot 下账号隔离的导入资源；
 
 目标页面的规则、任务增删改及状态变更由 goal-edits 装配沿原业务工具保存。成功后把字段增量以 platform 来源交付固定主聊和对应 Goal session，正文用 system-reminder 包裹，明确继续原工作、仅补充已生效状态、不重复修改；空闲持久暂存，活动执行走已有追加链。无变化与失败不通知。通知失败单独返回 notificationWarnings，不把已保存的修改报告成可重试失败；不承诺跨业务保存与两会话投递的原子事务。
 
+桌面会话文件预览从已保存的助手回复提取链接，按原执行的工作目录核验路径，复用产物预览的格式、大小与文件读取限制。续聊主聊或 Goal 时，链接位置以旁聊去除系统前缀后的正文为准，仍沿用原执行的权限。旁聊缺少宿主核验的工作目录时拒绝预览，客户端提交的历史目录不能用于授权。
+
 用户输出统一由 `request_output` 经 `bootstrap/conversations/unified-output` 装配，替代 `speak` 与独立卡片、产物入口。宿主核验来源后直接交付或进行独立无工具审核，注册渠道执行并将持久回执交回原会话；后台 Goal 仍通过 `goals_notify` 交给 Main。规则、渠道和本版边界见 [统一输出](../../docs/architecture/runtime/output.md)。
 
 页面判断设置由 bootstrap/decisions/decision-settings 管理，按 tenant/account/Agent/principal 保存到 Storage，凭据存入 dataRoot/auth/decision-models.json。尚未保存时沿用部署配置，首次保存后使用 PA 配置；下一次判断读取新值。禁用保留未判断事件与同服务凭据，切换服务或端点要求重新提供凭据。完整服务和独立采集服务提供相同设置接口。
