@@ -309,7 +309,6 @@ export const channelPlugin: ChannelPluginFactory = {
         const secrets = action.secrets
           ? await store.mergeSecrets(context, connectionId, action.secrets)
           : await store.loadSecrets(context, connectionId);
-        await store.saveConfig(context, connectionId, action.config);
         let connected = false;
         let serverInfo: McpServerInfo | undefined;
         let connectError: string | undefined;

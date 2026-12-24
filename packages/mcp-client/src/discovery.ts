@@ -96,6 +96,34 @@ export function normalizeMcpCallResult(result: McpCallResult): JsonValue {
   return { content: blocks };
 }
 
+function abortReason(signal: AbortSignal): unknown {
+  return signal.reason ?? new DOMException('This operation was aborted', 'AbortError');
+}
+
+/**
+ * Wait for the shared listing on this caller's own signal. The listing keeps
+ * running for the other waiters, so one caller's deadline or cancellation
+ * cannot fail an unrelated caller on the same connection.
+ */
+function waitForListing<T>(listing: Promise<T>, signal?: AbortSignal): Promise<T> {
+  if (!signal) return listing;
+  if (signal.aborted) return Promise.reject(abortReason(signal));
+  return new Promise<T>((resolve, reject) => {
+    const onAbort = () => reject(abortReason(signal));
+    signal.addEventListener('abort', onAbort, { once: true });
+    listing.then(
+      (value) => {
+        signal.removeEventListener('abort', onAbort);
+        resolve(value);
+      },
+      (error) => {
+        signal.removeEventListener('abort', onAbort);
+        reject(error);
+      },
+    );
+  });
+}
+
 /** Bridges an MCP client's tool catalog to ChannelAdapter.discover and invokeTool. */
 export function createMcpToolCatalog(
   client: McpClient,
@@ -114,8 +142,11 @@ export function createMcpToolCatalog(
     const now = Date.now();
     if (cached && cached.expiresAt > now) return cached.tools;
     if (!inFlight) {
+      // The listing belongs to the client, not to whichever caller started it:
+      // it runs on the client's own lifecycle and request timeout. Callers only
+      // decide how long they wait for it.
       const pending = client
-        .listTools(signal)
+        .listTools()
         .then((items) => {
           const annotated = items.map((tool) => ({
             ...tool,
@@ -123,7 +154,7 @@ export function createMcpToolCatalog(
           }));
           if (inFlight !== pending) {
             if (!retry) throw new ChannelError('unavailable');
-            return loadTools(signal, false);
+            return loadTools(undefined, false);
           }
           cached = { expiresAt: Date.now() + ttlMs, tools: annotated };
           return annotated;
@@ -131,9 +162,12 @@ export function createMcpToolCatalog(
         .finally(() => {
           if (inFlight === pending) inFlight = undefined;
         });
+      // A caller that aborts before the listing settles must not leave its
+      // rejection unhandled.
+      pending.catch(() => {});
       inFlight = pending;
     }
-    return inFlight;
+    return waitForListing(inFlight, signal);
   }
 
   return {
